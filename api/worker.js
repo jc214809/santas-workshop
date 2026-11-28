@@ -76,6 +76,38 @@ function extract(html, pageUrl) {
     imageUrl: image ? new URL(image, finalUrl).href : ''
   };
 }
+function htmlText(s) {
+  return decode(String(s).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
+}
+function parseJSON(raw) {
+  try { return JSON.parse(raw); } catch {}
+  try { return JSON.parse(decode(raw)); } catch { return null; }
+}
+// Amazon publishes no JSON-LD Product, so read its own page markup.
+function amazonDetails(html) {
+  const details = {};
+  const title = html.match(/id="productTitle"[^>]*>([\s\S]*?)<\/span>/i)?.[1];
+  if (title && htmlText(title)) details.name = htmlText(title).slice(0, 200);
+  // The buy box's offer data: the price Amazon is selling at on this page.
+  const box = parseJSON(html.match(/class="[^"]*twister-plus-buying-options-price-data[^"]*"[^>]*>([\s\S]*?)<\/div>/i)?.[1] || '');
+  const offer = box && typeof box === 'object' ? Object.values(box).flat().find(o => o && typeof o.priceAmount === 'number') : null;
+  if (offer && Number.isFinite(offer.priceAmount) && offer.priceAmount >= 0) {
+    details.price = Math.round(offer.priceAmount * 100) / 100;
+    if (/RENEWED|USED/i.test(offer.buyingOptionType || '')) details.note = 'Amazon’s featured offer on this page is renewed or used, not new.';
+  } else {
+    const shown = html.match(/id="apex-pricetopay-accessibility-label"[^>]*>\s*\$([\d,]+\.\d{2})/i)?.[1];
+    if (shown) details.price = Number(shown.replace(/,/g, ''));
+  }
+  if (details.price != null) details.currency = 'USD';
+  const image = html.match(/data-old-hires="(https:[^"]+)"/i)?.[1] || html.match(/"hiRes":"(https:[^"]+)"/)?.[1];
+  if (image) details.imageUrl = decode(image);
+  return details;
+}
+function withStoreDetails(product, html) {
+  if (product.store !== 'Amazon') return product;
+  const details = amazonDetails(html);
+  return { ...product, ...details };
+}
 async function fetchProduct(input) {
   let url = new URL(input);
   for (let redirects = 0; redirects <= 4; redirects++) {
@@ -95,7 +127,7 @@ async function fetchProduct(input) {
     if (!type.includes('text/html')) throw new Error('The link did not return a product web page.');
     const html = await response.text();
     if (html.length > MAX_BYTES) throw new Error('The product page is too large to process.');
-    return extract(html, response.url || url.href);
+    return withStoreDetails(extract(html, response.url || url.href), html);
   }
   throw new Error('Could not reach the product page.');
 }

@@ -20,6 +20,8 @@ How "Fetch details" turns a store URL into form fields.
   - If those are missing, it falls back to `og:title`/`twitter:title`/`<title>`, `og:image`, and `product:price:amount`.
   - Currency defaults to `USD`.
   - It returns `{url, name, store, price, currency, imageUrl}`, where `url` is the final URL after redirects.
+- **Store-specific details (`withStoreDetails`):** runs after `extract()` and overrides its fields for stores whose pages lack JSON-LD.
+  - **Amazon (`amazonDetails`):** name from `#productTitle`; price from the buy-box JSON in `.twister-plus-buying-options-price-data` (`priceAmount`), falling back to `#apex-pricetopay-accessibility-label`; image from `data-old-hires` or `"hiRes"`. If the buy-box `buyingOptionType` is `RENEWED…`/`USED…`, it adds a `note`, which the app shows in the lookup status. A captcha page has none of these, so the price stays `null`.
 - **Target rendered price (`renderedTargetPrice`):**
   - Runs only when static extraction found no price on a `www.target.com/p/.../-/A-<digits>` page.
   - It uses the `BROWSER` binding (`quickAction('scrape')`) on the above-the-fold price selector.
@@ -30,4 +32,4 @@ How "Fetch details" turns a store URL into form fields.
 
 ## Testing
 
-`tests.cjs` mocks the product API in its `fetch` stub (any URL starting `https://santas-workshop-product-api.`). The Worker itself has no automated tests. When you change `extract()`, check it against saved HTML from real product pages. The live Worker only changes after the deploy workflow runs.
+`tests.cjs` mocks the product API in its `fetch` stub (any URL starting `https://santas-workshop-product-api.`). `tests/worker.test.cjs` runs `api/worker.js` in a `vm` sandbox with `fetch` serving `tests/fixtures/*.html`, which are trimmed copies of real store pages. Add a fixture and a case for each store-specific parser. Before deploying a parser change, also check it against a full saved page: fixtures only keep the parts the parser reads. The live Worker only changes after the deploy workflow runs.

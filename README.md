@@ -82,7 +82,7 @@ The website and source are public. The current source ships without gift data. O
 - `fetch_product.py`: standard-library local helper for product URL fetching and optional JSON backup imports.
 - `tests.cjs`: dependency-free checks for seed data, validation, totals, safe links and rendering.
 
-Run `node --check app.js`, `node tests.cjs`, `node tests/claude_md.test.cjs`, and `python3 -m py_compile fetch_product.py` to validate the app and helper. Live Google OAuth and collaborative Sheets access require the configured Google project and real accounts; automated tests do not simulate Google’s service.
+Run `node --check app.js`, `node tests.cjs`, `node tests/worker.test.cjs`, `node tests/claude_md.test.cjs`, and `python3 -m py_compile fetch_product.py` to validate the app and helper. Live Google OAuth and collaborative Sheets access require the configured Google project and real accounts; automated tests do not simulate Google’s service.
 
 ## Add manually or fetch from a link
 

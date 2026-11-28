@@ -12,6 +12,7 @@ Santa's Workshop is a buildless Christmas shopping planner served from GitHub Pa
 python3 -m http.server 8748          # local preview at http://localhost:8748 (origin must be on the OAuth client)
 node --check app.js                  # syntax check
 node tests.cjs                       # app tests (vm sandbox, fake DOM, mocked Google + product API)
+node tests/worker.test.cjs           # Worker lookups against tests/fixtures/ store pages
 node tests/claude_md.test.cjs        # this file's size and pointers
 python3 -m py_compile fetch_product.py
 ```
@@ -62,6 +63,7 @@ Read the note before changing its area. Update it in the same PR.
 | `styles.css` | Festive responsive styling, CSS tree scene, lookup tracker |
 | `tests.cjs` | Dependency-free app tests |
 | `tests/claude_md.test.cjs` | Keeps CLAUDE.md short and its pointers real |
+| `tests/worker.test.cjs`, `tests/fixtures/` | Worker tests; fixtures are trimmed real store pages |
 | `api/worker.js` | Cloudflare Worker: `GET /fetch?url=` product metadata, `GET /health` |
 | `api/wrangler.toml` | Worker config, including the `BROWSER` (Browser Rendering) binding |
 | `.github/workflows/deploy-product-api.yml` | Manual Worker deploy + health check |
