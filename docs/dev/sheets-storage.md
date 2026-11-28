@@ -35,4 +35,5 @@
 
 - `version: 1`, at most 500 recipients, and at most 5,000 gifts + watchlist items. IDs must be unique.
 - Prices are `null` or a finite number from 0 to 1e9. `null` means unknown, and `0` is a real zero.
-- Gift `recipientId` must reference a recipient or be `null`. Statuses: `Searching`, `Purchased`, `Wrapped`, `Delivered`. Anything but `Searching` counts as bought.
+- Gifts store `recipientIds`, a de-duplicated list of recipient IDs. An empty list means **Up for grabs**. Every ID must reference a recipient. Rows from before shared gifts have a single `recipientId` (`null` or an ID). `validate()` converts them on load, and the next save writes `recipientIds`. Watchlist items have neither.
+- Budgets: `totals(gifts, personId)` counts each shared gift at `paid / recipientIds.length` toward a person. The overall stats count it once. Deleting a recipient removes them from every gift's list, so a gift left with no one moves to Up for grabs. Statuses: `Searching`, `Purchased`, `Wrapped`, `Delivered`. Anything but `Searching` counts as bought.

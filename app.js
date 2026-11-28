@@ -17,7 +17,7 @@ function validate(data){
  if(data.recipients.length>500||data.gifts.length+data.watchlist.length>5000)throw Error('Backup contains too many records.');
  const recipients=data.recipients.map(r=>({id:id(r.id),name:text(r.name,200),budget:price(r.budget)}));
  const people=new Set(recipients.map(r=>r.id));
- function item(g,personal){if(!statuses.includes(g.status))throw Error('Invalid gift status.');if(!g.name?.trim())throw Error('A gift needs a name.');if(!personal&&g.recipientId!==null&&!people.has(g.recipientId))throw Error('Gift points to an unknown recipient.');const url=text(g.url,2000),imageUrl=text(g.imageUrl||'',2000);if(url&&!validURL(url))throw Error('Product links must start with http or https.');if(imageUrl&&!validURL(imageUrl))throw Error('Image links must start with http or https.');return {id:id(g.id),name:text(g.name,200),...(!personal?{recipientId:g.recipientId}:{}),status:g.status,store:text(g.store,200),paid:price(g.paid),target:price(g.target),url,imageUrl,notes:text(g.notes),icon:text(g.icon||'🎁',20)}}
+ function item(g,personal){if(!statuses.includes(g.status))throw Error('Invalid gift status.');if(!g.name?.trim())throw Error('A gift needs a name.');const recipientIds=personal?[]:[...new Set(Array.isArray(g.recipientIds)?g.recipientIds:g.recipientId==null?[]:[g.recipientId])];if(recipientIds.some(r=>!people.has(r)))throw Error('Gift points to an unknown recipient.');const url=text(g.url,2000),imageUrl=text(g.imageUrl||'',2000);if(url&&!validURL(url))throw Error('Product links must start with http or https.');if(imageUrl&&!validURL(imageUrl))throw Error('Image links must start with http or https.');return {id:id(g.id),name:text(g.name,200),...(!personal?{recipientIds}:{}),status:g.status,store:text(g.store,200),paid:price(g.paid),target:price(g.target),url,imageUrl,notes:text(g.notes),icon:text(g.icon||'🎁',20)}}
  return {version:1,recipients,gifts:data.gifts.map(g=>item(g,false)),watchlist:data.watchlist.map(g=>item(g,true))};
 }
 let state=null,view='christmas',editing=null,session=null,busy=false,signingIn=false,lookup=null;
@@ -38,9 +38,10 @@ function lock(){
  document.querySelectorAll('[data-view]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.view===view)));
  render();
 }
-function totals(gifts){return {spent:gifts.filter(bought).reduce((n,g)=>n+(g.paid??0),0),unknown:gifts.filter(g=>bought(g)&&g.paid===null).length}}
+function totals(gifts,personId=null){const share=g=>personId&&g.recipientIds?.length>1?1/g.recipientIds.length:1;return {spent:gifts.filter(bought).reduce((n,g)=>n+(g.paid??0)*share(g),0),unknown:gifts.filter(g=>bought(g)&&g.paid===null).length}}
 function storeLogo(url){const u=validURL(url);return u?`<img class="store-logo" src="${esc(new URL('/favicon.ico',u).href)}" alt="" width="16" height="16" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}
-function giftHTML(g,personal=false){return `<article class="gift">${g.imageUrl?`<img class="gift-photo" src="${esc(validURL(g.imageUrl))}" alt="${esc(g.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true">`:`<div class="gift-art" aria-hidden="true">${esc(g.icon)}</div>`}<div class="gift-content"><p class="gift-title">${esc(g.name)}</p><p class="gift-meta">${storeLogo(g.url)}${esc(g.store||'Retailer not set')}</p>${g.notes?`<p class="gift-notes">${esc(g.notes)}</p>`:''}${g.url?`<a class="product-link" href="${esc(validURL(g.url))}" target="_blank" rel="noopener noreferrer">Product website</a>`:''}<div class="gift-bottom"><span class="badge ${g.status==='Searching'?'searching':''}">${esc(g.status)}</span><button class="gift-edit" data-edit="${esc(g.id)}" data-personal="${personal}" aria-label="Edit ${esc(g.name)}">Edit</button><span class="price ${bought(g)&&g.paid===null?'unknown':''}">${bought(g)?g.paid===null?'Paid price unknown':`${money(g.paid)} paid`:g.target===null?'Target not set':`${money(g.target)} target`}</span></div></div></article>`}
+function sharedLine(g,personId){if(!personId||(g.recipientIds?.length??0)<2)return '';const names=g.recipientIds.filter(id=>id!==personId).map(id=>state.recipients.find(r=>r.id===id)?.name).filter(Boolean);return `<p class="gift-shared">Shared with ${esc(names.join(', '))} · split ${g.recipientIds.length} ways</p>`}
+function giftHTML(g,personal=false,personId=null){return `<article class="gift">${g.imageUrl?`<img class="gift-photo" src="${esc(validURL(g.imageUrl))}" alt="${esc(g.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true">`:`<div class="gift-art" aria-hidden="true">${esc(g.icon)}</div>`}<div class="gift-content"><p class="gift-title">${esc(g.name)}</p><p class="gift-meta">${storeLogo(g.url)}${esc(g.store||'Retailer not set')}</p>${sharedLine(g,personId)}${g.notes?`<p class="gift-notes">${esc(g.notes)}</p>`:''}${g.url?`<a class="product-link" href="${esc(validURL(g.url))}" target="_blank" rel="noopener noreferrer">Product website</a>`:''}<div class="gift-bottom"><span class="badge ${g.status==='Searching'?'searching':''}">${esc(g.status)}</span><button class="gift-edit" data-edit="${esc(g.id)}" data-personal="${personal}" aria-label="Edit ${esc(g.name)}">Edit</button><span class="price ${bought(g)&&g.paid===null?'unknown':''}">${bought(g)?g.paid===null?'Paid price unknown':`${money(g.paid)} paid`:g.target===null?'Target not set':`${money(g.target)} target`}</span></div></div></article>`}
 function render(){
  const connected=isConnected();
  for(const id of ['item-actions','stats','workspace'])$(id).hidden=!connected;
@@ -59,7 +60,7 @@ function render(){
  $('section-eyebrow').textContent=view==='personal'?'A LITTLE SOMETHING FOR YOU':'THE NICE LIST';$('section-title').textContent=view==='personal'?'Your personal wishful thinking.':'A little something for everyone.';
  $('add-person').hidden=view==='personal';
  if(view==='personal'){$('cards').innerHTML=`<section class="recipient wide"><div class="recipient-head"><span class="avatar">☆</span><div><h3>Personal watchlist</h3><small>Separate from Christmas budgets · historical quotes only</small></div></div><div class="gift-list">${state.watchlist.filter(g=>matches(g)).map(g=>giftHTML(g,true)).join('')||'<p class="empty">No matching items. Add something you’re watching.</p>'}</div></section>`}
- else{const groups=[...state.recipients,{id:null,name:'Unassigned ideas',budget:null}];$('cards').innerHTML=groups.map(r=>{const gifts=state.gifts.filter(g=>g.recipientId===r.id),shown=gifts.filter(g=>matches(g,r.name)),t=totals(gifts);if((query||filter!=='all')&&!shown.length)return '';return `<section class="recipient ${r.id===null?'wide':''}"><div class="recipient-head"><span class="avatar" aria-hidden="true">${r.id===null?'✧':esc(r.name.charAt(0).toUpperCase())}</span><div><h3>${esc(r.name)}</h3><small>${gifts.length} gift${gifts.length===1?'':'s'} · ${gifts.filter(bought).length} purchased</small></div>${r.id!==null?`<button data-person="${esc(r.id)}" aria-label="Edit ${esc(r.name)} recipient">Edit person</button>`:''}</div><div class="gift-list">${shown.map(g=>giftHTML(g)).join('')||'<p class="empty">A little magic starts with an idea. Add their first gift.</p>'}</div><div class="recipient-foot"><span>${money(t.spent)} known spend${t.unknown?` · ${t.unknown} price${t.unknown===1?'':'s'} unknown`:''}${r.id!==null?`<br>${r.budget===null?'Budget not set':`${money(r.budget)} budget · ${money(Math.max(0,r.budget-t.spent))} remaining${t.spent>r.budget?' · over budget':''}`}`:''}</span><button data-add-for="${esc(r.id??'')}">＋ Add gift</button></div></section>`}).join('')||'<p class="empty wide">No matches. Try another search or status.</p>'}
+ else{const groups=[...state.recipients,{id:null,name:'Up for grabs',budget:null}];$('cards').innerHTML=groups.map(r=>{const gifts=state.gifts.filter(g=>r.id===null?!g.recipientIds.length:g.recipientIds.includes(r.id)),shown=gifts.filter(g=>matches(g,r.name)),t=totals(gifts,r.id);if((query||filter!=='all')&&!shown.length)return '';return `<section class="recipient ${r.id===null?'wide':''}"><div class="recipient-head"><span class="avatar" aria-hidden="true">${r.id===null?'✧':esc(r.name.charAt(0).toUpperCase())}</span><div><h3>${esc(r.name)}</h3><small>${gifts.length} gift${gifts.length===1?'':'s'} · ${gifts.filter(bought).length} purchased</small></div>${r.id!==null?`<button data-person="${esc(r.id)}" aria-label="Edit ${esc(r.name)} recipient">Edit person</button>`:''}</div><div class="gift-list">${shown.map(g=>giftHTML(g,false,r.id)).join('')||'<p class="empty">A little magic starts with an idea. Add their first gift.</p>'}</div><div class="recipient-foot"><span>${money(t.spent)} known spend${t.unknown?` · ${t.unknown} price${t.unknown===1?'':'s'} unknown`:''}${r.id!==null?`<br>${r.budget===null?'Budget not set':`${money(r.budget)} budget · ${money(Math.max(0,r.budget-t.spent))} remaining${t.spent>r.budget?' · over budget':''}`}`:''}</span><button data-add-for="${esc(r.id??'')}">＋ Add gift</button></div></section>`}).join('')||'<p class="empty wide">No matches. Try another search or status.</p>'}
  $('storage-state').textContent=busy?'Working with Google Sheets…':`Google Sheets · ${money(budget)} total set budgets`;
  for(const id of ['load-shared','disconnect','open-sheet'])$(id).hidden=false;
  $('load-shared').disabled=busy;
@@ -73,9 +74,9 @@ function openEditor(kind,id=null,recipientId=null,linkMode=false){
  const personal=kind==='watchlist',list=kind==='recipient'?state.recipients:personal?state.watchlist:state.gifts,obj=list.find(x=>x.id===id);editing={kind,id};
  $('dialog-title').textContent=`${id?'Edit':'Add'} ${kind==='recipient'?'recipient':personal?'watchlist item':'gift'}`;$('delete-item').hidden=!id;
  if(kind==='recipient')$('fields').innerHTML=input('Name','name',obj?.name??'','text','required maxlength="200"')+input('Christmas budget ($, blank = unknown)','budget',obj?.budget,'number','min="0" max="1000000000" step="0.01"');
- else{const g=obj||{name:'',recipientId,status:'Searching',store:'',paid:null,target:null,url:'',imageUrl:'',notes:'',icon:'🎁'};
+ else{const g=obj||{name:'',recipientIds:recipientId?[recipientId]:[],status:'Searching',store:'',paid:null,target:null,url:'',imageUrl:'',notes:'',icon:'🎁'};
  const urlField=(linkMode?input('Product link','url',g.url,'url','required maxlength="2000" placeholder="Paste a store link"'):input('Product link (optional)','url',g.url,'url','maxlength="2000"'))+`<button type="button" id="fetch-product" class="fetch-product">Fetch details</button>`;
- $('fields').innerHTML=(linkMode?urlField:'')+input('Gift name','name',g.name,'text','required maxlength="200"')+(!personal?`<label>Recipient<select name="recipientId"><option value="">Unassigned idea</option>${state.recipients.map(r=>`<option value="${esc(r.id)}" ${r.id===g.recipientId?'selected':''}>${esc(r.name)}</option>`).join('')}</select></label>`:'')+`<div class="field-row"><label>Status<select name="status">${statuses.map(s=>`<option ${s===g.status?'selected':''}>${s}</option>`).join('')}</select></label>${input('Store','store',g.store,'text','maxlength="200"')}</div><div class="field-row">${input('Paid price ($, blank = unknown)','paid',g.paid,'number','min="0" max="1000000000" step="0.01"')}${input('Target price ($)','target',g.target,'number','min="0" max="1000000000" step="0.01"')}</div>`+(linkMode?'':urlField)+input('Product image link (optional)','imageUrl',g.imageUrl,'url','maxlength="2000"')+input('Icon / emoji','icon',g.icon,'text','maxlength="20"')+`<label>Notes<textarea name="notes" rows="3" maxlength="4000">${esc(g.notes)}</textarea></label>`;}
+ $('fields').innerHTML=(linkMode?urlField:'')+input('Gift name','name',g.name,'text','required maxlength="200"')+(!personal?`<fieldset class="recipient-picks"><legend>For</legend>${state.recipients.map(r=>`<label class="pick"><input type="checkbox" name="recipientIds" value="${esc(r.id)}" ${g.recipientIds.includes(r.id)?'checked':''}>${esc(r.name)}</label>`).join('')}<p class="help">Pick more than one to share a gift; its price is split evenly. Leave all unchecked for Up for grabs.</p></fieldset>`:'')+`<div class="field-row"><label>Status<select name="status">${statuses.map(s=>`<option ${s===g.status?'selected':''}>${s}</option>`).join('')}</select></label>${input('Store','store',g.store,'text','maxlength="200"')}</div><div class="field-row">${input('Paid price ($, blank = unknown)','paid',g.paid,'number','min="0" max="1000000000" step="0.01"')}${input('Target price ($)','target',g.target,'number','min="0" max="1000000000" step="0.01"')}</div>`+(linkMode?'':urlField)+input('Product image link (optional)','imageUrl',g.imageUrl,'url','maxlength="2000"')+input('Icon / emoji','icon',g.icon,'text','maxlength="20"')+`<label>Notes<textarea name="notes" rows="3" maxlength="4000">${esc(g.notes)}</textarea></label>`;}
  $('editor').showModal();
  const fetchButton=$('fetch-product');
  if(fetchButton)fetchButton.onclick=fetchProductDetails;
@@ -202,7 +203,7 @@ async function fetchProductDetails(){
 $('edit-form').addEventListener('submit',async event=>{
  event.preventDefault();
  if(!isConnected()||busy||!editing)return;
- const item=Object.fromEntries(new FormData(event.target));
+ const data=new FormData(event.target),item=Object.fromEntries(data);
  item.name=item.name.trim();
  if(!item.name)return;
  const {kind,id}=editing;
@@ -213,7 +214,7 @@ $('edit-form').addEventListener('submit',async event=>{
   item.paid=number('paid');
   item.target=number('target');
   item.icon=item.icon||'🎁';
-  if(kind==='gifts')item.recipientId=item.recipientId||null;
+  if(kind==='gifts')item.recipientIds=data.getAll('recipientIds');
  }
  const next=clone(state);
  const list=kind==='recipient'?next.recipients:next[kind];
@@ -225,11 +226,11 @@ $('edit-form').addEventListener('submit',async event=>{
 $('delete-item').onclick=async()=>{
  if(!isConnected()||busy||!editing)return;
  const {kind,id}=editing;
- if(!confirm(kind==='recipient'?'Delete this recipient? Their gifts will move to Unassigned ideas.':'Delete this item?'))return;
+ if(!confirm(kind==='recipient'?'Delete this recipient? Gifts only for them move to Up for grabs; shared gifts stay with the others.':'Delete this item?'))return;
  const next=clone(state);
  const list=kind==='recipient'?'recipients':kind;
  next[list]=next[list].filter(item=>item.id!==id);
- if(kind==='recipient')next.gifts.forEach(gift=>{if(gift.recipientId===id)gift.recipientId=null});
+ if(kind==='recipient')next.gifts.forEach(gift=>{gift.recipientIds=gift.recipientIds.filter(r=>r!==id)});
  if(await saveToSheet(next,'Deleted from Google Sheets.'))$('editor').close();
 };
 for(const id of ['close-dialog','cancel'])$(id).onclick=()=>{if(!busy)$('editor').close()};
