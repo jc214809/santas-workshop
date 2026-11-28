@@ -4,11 +4,16 @@ How "Fetch details" turns a store URL into form fields.
 
 ## Flow
 
-1. `openEditor(kind, id, recipientId, linkMode)` renders the gift/watchlist form. Every gift/watchlist form has a `#fetch-product` button next to its product-link field (`urlField`). `linkMode` (from **Add from link**) makes that field required and puts it at the top; otherwise it sits in its usual place as optional, so existing items can be re-fetched while editing.
+1. `openEditor(kind, id, recipientId, linkMode)` renders the gift/watchlist form, with a `#fetch-product` button next to the product link (`urlField`). In `linkMode` (**Add from link**), the form gets the class `link-only` and shows only the required link, **Fetch details** and **Enter details manually** (`#manual-entry`). The other fields wait in `#more-fields`, and the dialog's Save button is hidden by CSS. `showAllFields()` reveals everything and makes the link optional. When editing, the link field sits in its usual place.
 2. `fetchProductDetails()` validates the link with `validURL()`. It then calls `GET ${PRODUCT_API_URL}/fetch?url=<encoded>` with an `AbortController`. The request times out after 40 s, and a "still checking" message appears after 4.5 s.
 3. While a fetch is running, `lookup` holds the controller and `#edit-form` is `inert`. The `#lookup-tracker` panel lists each field as Checking / Found / Unavailable (`lookupFields`, `showLookupFields`).
 4. On success, it replaces `url` with the Worker's resolved `product.url` (if it passes `validURL`) and fills `name`, `store`, `imageUrl`, and `target` (USD only). For a non-USD price it adds a note to `notes`. Nothing is saved until the user clicks **Save changes**.
-5. After a successful fetch, the panel asks what was paid (`askPaid`). A found USD price appears as a one-tap "I paid $X" button. There's also an "Another amount" field and an "I haven't bought it yet" skip. If no USD price was found, it asks "What did you pay?" with no button. `setPaid` fills `paid` and moves a `Searching` item to `Purchased`, because paid prices only count for bought items. Any Worker `note` (e.g. Amazon renewed) is kept in the status line. A failed fetch skips the question.
+5. After a successful fetch, `askFinish(price)` shows the finish step in the panel:
+   - **"Did you pay $X?"** Radios for the found USD price, another amount, or "I haven't bought it yet". For a new item nothing is pre-selected. For an existing item the choice reflects its status and paid price.
+   - **"Who is it for?"** Checkboxes. Gifts only; none checked means Up for grabs.
+   - **Save** (`#quick-save`) uses `finishChoices()` and saves straight to Sheets through `saveEditor(overrides)`, the same function the form's submit uses, then closes the dialog. Paying moves a `Searching` item to `Purchased`. If the name is empty or the save fails, it shows the full form instead.
+   - **Review all details** copies the answers into the form and shows every field.
+   - **A failed fetch** shows **Enter details manually** (`#lookup-manual`) instead. `lookupNote` keeps any Worker `note` (e.g. Amazon renewed) in the status line.
 6. `isCurrent()` drops any response that arrives after the dialog closed, a different item opened, or the session ended. `resetLookup()` aborts and unhides the form.
 
 ## Worker (`api/worker.js`)
