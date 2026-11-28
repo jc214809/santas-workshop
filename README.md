@@ -16,7 +16,7 @@ A complete, buildless Christmas shopping app for GitHub Pages. Open on a phone o
 
 ## GitHub Pages deployment
 
-1. Put `index.html`, `styles.css`, `app.js`, the icon files (`icon.svg`, `favicon-32.png`, `apple-touch-icon.png`), `.nojekyll` and this README in the repository root on `main`.
+1. Put `index.html`, `styles.css`, the `js/` folder, the icon files (`icon.svg`, `favicon-32.png`, `apple-touch-icon.png`), `.nojekyll` and this README in the repository root on `main`.
 2. In GitHub, open **Settings → Pages**.
 3. Select **Deploy from a branch**, choose **main**, choose **/ (root)** and Save.
 4. Wait for GitHub’s Pages deployment to finish. For this repository the site is `https://jc214809.github.io/santas-workshop/`.
@@ -87,11 +87,11 @@ The website and source are public. The current source ships without gift data. O
 - `index.html`: accessible structure and dialogs.
 - `styles.css`: responsive festive design.
 - `icon.svg`: the gift logo, used in the header and as the browser-tab icon. `favicon-32.png` and `apple-touch-icon.png` are PNG copies for older browsers and iPhone home screens.
-- `app.js`: data validation, UI, JSON backup tools, and Google Sheets sign-in and storage.
+- `js/`: the app's scripts, one job per file (data validation, rendering, the editor, product lookup, screenshots, Google sign-in, Sheets storage and sharing), loaded in order by `index.html`. See `CLAUDE.md` for the file map.
 - `fetch_product.py`: standard-library local helper for product URL fetching and optional JSON backup imports.
 - `tests.cjs`: dependency-free checks for seed data, validation, totals, safe links and rendering.
 
-Run `node --check app.js`, `node tests.cjs`, `node tests/worker.test.cjs`, `node tests/claude_md.test.cjs`, and `python3 -m py_compile fetch_product.py` to validate the app and helper. Live Google OAuth and collaborative Sheets access require the configured Google project and real accounts; automated tests do not simulate Google’s service.
+Run `for f in js/*.js; do node --check "$f"; done`, `node tests.cjs`, `node tests/worker.test.cjs`, `node tests/claude_md.test.cjs`, and `python3 -m py_compile fetch_product.py` to validate the app and helper. Live Google OAuth and collaborative Sheets access require the configured Google project and real accounts; automated tests do not simulate Google’s service.
 
 ## Add a gift: link, screenshot or by hand
 
@@ -135,6 +135,6 @@ The Worker source and manual deployment workflow are in `api/` and `.github/work
 
 1. Create or use a Cloudflare account and create an API token with **Workers Scripts: Edit** and **Account Settings: Read** permissions.
 2. In the GitHub repository, open **Settings → Secrets and variables → Actions** and add repository secrets named `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
-3. Under **Actions → Deploy product details API → Run workflow**, deploy the Worker. The workflow checks the Worker and reports its URL in the run summary. Set `PRODUCT_API_URL` in `app.js` to that URL and push the update to `main`. GitHub Pages republishes the site after that push.
+3. Under **Actions → Deploy product details API → Run workflow**, deploy the Worker. The workflow checks the Worker and reports its URL in the run summary. Set `PRODUCT_API_URL` in `js/lookup.js` to that URL and push the update to `main`. GitHub Pages republishes the site after that push.
 
 The API currently allows common store domains including Target and only accepts HTTPS. It returns public product metadata, does not sign in or purchase, and does not store submitted URLs. A store may still block automated requests or omit product data. The Worker does not need an API key or secret for public product-page fetching.

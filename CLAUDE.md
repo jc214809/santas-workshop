@@ -10,7 +10,7 @@ Santa's Workshop is a buildless Christmas shopping planner served from GitHub Pa
 
 ```bash
 python3 -m http.server 8765          # local preview at http://localhost:8765 (the localhost origin on the shared OAuth client; other ports get origin_mismatch)
-node --check app.js                  # syntax check
+for f in js/*.js; do node --check "$f"; done   # syntax check
 node tests.cjs                       # app tests (vm sandbox, fake DOM, mocked Google + product API)
 node tests/worker.test.cjs           # Worker lookups against tests/fixtures/ store pages
 node tests/claude_md.test.cjs        # this file's size and pointers
@@ -21,12 +21,12 @@ Run all of these before saying a change is done. There is no CI test workflow; t
 
 Deploy:
 - **Site:** push to `main`. GitHub Pages publishes from the branch root. There's no build step.
-- **Worker:** Actions → *Deploy product details API* → Run workflow (manual `workflow_dispatch`). Changes in `api/` are **not live until someone runs it**. Its URL is hardcoded as `PRODUCT_API_URL` in `app.js`.
+- **Worker:** Actions → *Deploy product details API* → Run workflow (manual `workflow_dispatch`). Changes in `api/` are **not live until someone runs it**. Its URL is hardcoded as `PRODUCT_API_URL` in `js/lookup.js`.
 
 ## Hard rules
 
-- Keep it buildless: plain `index.html` + `styles.css` + `app.js` with relative asset paths. No frameworks, packages or build tooling without a clear reason.
-- Never put a client secret, API key or Cloudflare token in the repo. The Google OAuth client ID in `app.js` is public by design (shared with Disney Planning).
+- Keep it buildless: plain `index.html` + `styles.css` + classic scripts in `js/` with relative asset paths. No frameworks, packages, modules or build tooling without a clear reason. Prettier (`npx --yes prettier@3.3.3 --write "js/*.js" tests.cjs index.html`, config `.prettierrc.json`) is run on demand; there's no `package.json`.
+- Never put a client secret, API key or Cloudflare token in the repo. The Google OAuth client ID (`DEFAULT_CLIENT` in `js/signin.js`) is public by design (shared with Disney Planning).
 - The repo and site are public. Never commit gift data, workbook IDs, exported JSON backups or screenshots showing someone's list.
 - Every user-supplied string rendered to HTML goes through `esc()`, and every link through `validURL()` (http/https only). The one exception is gift photos: `validImage()` also allows an inline `data:image/jpeg;base64` thumbnail (≤ `PHOTO_MAX` chars) cropped from a screenshot.
 - Product prices fill **target price**, never paid price. Only USD prices auto-fill.
@@ -39,8 +39,9 @@ Deploy:
 
 ## Cross-cutting gotchas
 
-- `app.js` is dense, long-line code (many statements per line). Match that style in the file. Edit with exact-string replacements; line-based sed edits are fragile here.
-- `tests.cjs` runs `app.js` inside `vm.createContext` with a hand-made `document`/`fetch`/`localStorage`. A browser global the app starts using (e.g. `AbortController`) must be added to that context or tests throw `ReferenceError`. Functions a test calls must be added to the `globalThis.test={…}` export line.
+- Style: Prettier-formatted, one statement per line, descriptive names, small functions with a comment saying why. Each `js/` file has one responsibility and starts with `'use strict'` and a one-line summary.
+- `js/` files are classic scripts sharing one global scope (no import/export), loaded with `defer` in the order listed in `index.html`. Top-level code that runs at load may only use what earlier files define; wiring that needs several files goes in `js/main.js` (last). A new file needs a `<script>` tag in the right place.
+- `tests.cjs` runs the `js/` files (in `index.html`'s order, read from the page) inside `vm.createContext` with a hand-made `document`/`fetch`/`localStorage`. A browser global the app starts using (e.g. `AbortController`) must be added to that context or tests throw `ReferenceError`. Functions a test calls must be added to the `globalThis.test={…}` export line.
 - The test `fetch` mock asserts a Google `Authorization` header unless the URL is the product API, so new non-Google fetches need their own branch in the mock.
 - `busy` (a Sheets save in flight) and `lookup` (a product fetch in flight) gate the editor. Async results check `isCurrent()`/`session` before touching the form, so a closed dialog or signed-out session never gets late writes.
 - The README's "Add a gift: link, screenshot or by hand" section still describes the local Python helper (`fetch_product.py --serve`). The app actually calls the Worker. The helper is now only useful for command-line backup enrichment.
@@ -59,7 +60,22 @@ Read the note before changing its area. Update it in the same PR.
 | Path | What it is |
 | --- | --- |
 | `index.html` | Markup: header (`#connect`, and `#account-actions` with Open workbook … Sign out), hero, stats, workspace, `#editor` dialog (with `#lookup-tracker`), `#settings` sign-in dialog (with `#workbook-choices` picker) |
-| `app.js` | Everything client-side: validation (`validate`), rendering (`render`, `giftHTML`), editor (`openEditor`), product lookup (`fetchProductDetails`), screenshot OCR (`readScreenshot`), Google auth + Sheets I/O (`googleRequest`, `findWorkbook`, `readRemote`, `saveToSheet`) |
+| `js/util.js` | `$`, `esc`, `validURL`, `validImage`, `money`, `clone` |
+| `js/model.js` | Statuses, `validate`, `totals`, `bought`, size and price limits |
+| `js/state.js` | Shared state (`state`, `view`, `session`, `busy`, `lookup`…), `notice`, `isConnected`, `lock` (sign-out) |
+| `js/render.js` | `render` and its parts: stats, gift cards (`giftHTML`, `priceText`), recipient sections, spending summary, `markView`, `isPhone` |
+| `js/editor.js` | Editor dialog: `openEditor` and its field builders, `showWay`, `updateEditPhoto`, `saveEditor`, delete |
+| `js/lookup.js` | `cleanProductURL`, product fetch (`fetchProductDetails`), lookup panel (`showLookupFields`, `startLookupPanel`) and finish step (`askFinish`, `finishChoices`) |
+| `js/ranker.js` | Learned ranking of screenshot options (`ranked`, `learnChoice`) |
+| `js/screenshot-text.js` | Names, prices and order total from OCR text (`screenshotOptions`) |
+| `js/photo-finder.js` | Product photos in a screenshot (`findPhotoBoxes`, `cropPhotos`) |
+| `js/screenshot.js` | Tesseract loading, `readScreenshot`, screenshot choices, paste/drop |
+| `js/sheets.js` | `googleRequest`, `readRemote`, `decodeRows`, `syncTask`, `saveToSheet` |
+| `js/signin.js` | Connect dialog and token flow (`onSignInToken`); scopes and `DEFAULT_CLIENT` |
+| `js/invite.js`, `js/workbook-search.js` | Invite links; finding the workbook in Drive (`findWorkbook`, `chooseWorkbook`) |
+| `js/sharing.js` | Add editor (`addEditor`, `driveRequest`) |
+| `js/main.js` | Load-time wiring (list buttons, tabs, import/export, refresh, sign-out) and the first `render()` |
+| `.prettierrc.json` | Prettier settings |
 | `styles.css` | Festive responsive styling, CSS tree scene, lookup tracker |
 | `icon.svg`, `favicon-32.png`, `apple-touch-icon.png` | Brand mark: header logo and SVG favicon; PNG fallback and 180px iOS home-screen icon rendered from it. Re-render the PNGs if the SVG changes |
 | `tests.cjs` | Dependency-free app tests |

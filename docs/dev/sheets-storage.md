@@ -2,7 +2,8 @@
 
 ## Sign-in
 
-- Google Identity Services token client (`google.accounts.oauth2.initTokenClient`) with scope `openid https://www.googleapis.com/auth/spreadsheets` plus `DRIVE_SCOPE` (`drive.file`). Granular consent lets the user untick Drive, so the callback checks `hasGrantedAllScopes(result,DRIVE_SCOPE)`. If Drive was granted, the sign-in token is also stored as `current.drive`, so Add editor needs no second consent. There's no client secret, and the client ID is `DEFAULT_CLIENT` in `app.js`.
+- Code: `js/signin.js` (Connect dialog, `onSignInToken`), `js/workbook-search.js` (`findWorkbook`, `chooseWorkbook`), `js/invite.js`, `js/sharing.js` (Add editor), `js/sheets.js` (`googleRequest`, `readRemote`, `saveToSheet`).
+- Google Identity Services token client (`google.accounts.oauth2.initTokenClient`) with scope `openid https://www.googleapis.com/auth/spreadsheets` plus `DRIVE_SCOPE` (`drive.file`). Granular consent lets the user untick Drive, so the callback checks `hasGrantedAllScopes(result,DRIVE_SCOPE)`. If Drive was granted, the sign-in token is also stored as `current.drive`, so Add editor needs no second consent. There's no client secret, and the client ID is `DEFAULT_CLIENT` in `js/signin.js`.
 - After sign-in, `openidconnect.googleapis.com/v1/userinfo` gives `sub`. The workbook ID is remembered in `localStorage` under `santas-workshop-workbook-v2:<sub>`, so each Google account on a browser gets its own workbook.
 - Workbook choice:
   1. A pasted Sheets link or ID.
