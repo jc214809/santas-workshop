@@ -1,8 +1,16 @@
 'use strict';
 // The list data model: statuses, validation and budget totals.
+
 const statuses = ['Searching', 'Purchased', 'Wrapped', 'Delivered'];
 const emptyList = () => ({ version: 1, recipients: [], gifts: [], watchlist: [] });
-const bought = x => x.status !== 'Searching';
+// Anything past "Searching" has been bought.
+const bought = gift => gift.status !== 'Searching';
+
+const MAX_RECIPIENTS = 500;
+const MAX_ITEMS = 5000;
+const MAX_PRICE = 1e9;
+
+// Checks a whole list (from the workbook or a JSON backup) and returns a clean copy, or throws.
 function validate(data) {
   if (
     !data ||
@@ -12,63 +20,78 @@ function validate(data) {
     !Array.isArray(data.watchlist)
   )
     throw Error('Expected a version 1 Santa’s Workshop backup.');
-  const text = (v, max = 4000) => {
-    if (typeof v !== 'string' || v.length > max) throw Error('Invalid or oversized text field.');
-    return v;
-  };
-  const price = v => {
-    if (v === null) return null;
-    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1e9)
-      throw Error('Prices must be positive numbers or null.');
-    return v;
-  };
-  const ids = new Set();
-  const id = v => {
-    text(v, 100);
-    if (!v || ids.has(v)) throw Error('Missing or duplicate record ID.');
-    ids.add(v);
-    return v;
-  };
-  if (data.recipients.length > 500 || data.gifts.length + data.watchlist.length > 5000)
+  if (data.recipients.length > MAX_RECIPIENTS || data.gifts.length + data.watchlist.length > MAX_ITEMS)
     throw Error('Backup contains too many records.');
-  const recipients = data.recipients.map(r => ({ id: id(r.id), name: text(r.name, 200), budget: price(r.budget) }));
-  const people = new Set(recipients.map(r => r.id));
-  function item(g, personal) {
-    if (!statuses.includes(g.status)) throw Error('Invalid gift status.');
-    if (!g.name?.trim()) throw Error('A gift needs a name.');
-    const recipientIds = personal
-      ? []
-      : [...new Set(Array.isArray(g.recipientIds) ? g.recipientIds : g.recipientId == null ? [] : [g.recipientId])];
-    if (recipientIds.some(r => !people.has(r))) throw Error('Gift points to an unknown recipient.');
-    const url = text(g.url, 2000),
-      imageUrl = text(g.imageUrl || '', /^data:/.test(g.imageUrl || '') ? PHOTO_MAX : 2000);
+
+  const text = (value, max = 4000) => {
+    if (typeof value !== 'string' || value.length > max) throw Error('Invalid or oversized text field.');
+    return value;
+  };
+  // null means "unknown"; 0 is a real zero.
+  const price = value => {
+    if (value === null) return null;
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > MAX_PRICE)
+      throw Error('Prices must be positive numbers or null.');
+    return value;
+  };
+  const seenIds = new Set();
+  const uniqueId = value => {
+    text(value, 100);
+    if (!value || seenIds.has(value)) throw Error('Missing or duplicate record ID.');
+    seenIds.add(value);
+    return value;
+  };
+
+  const recipients = data.recipients.map(person => ({
+    id: uniqueId(person.id),
+    name: text(person.name, 200),
+    budget: price(person.budget),
+  }));
+  const recipientIdSet = new Set(recipients.map(person => person.id));
+
+  // Rows from before shared gifts have a single recipientId; they load as a recipientIds list.
+  const giftRecipients = gift => {
+    const ids = Array.isArray(gift.recipientIds) ? gift.recipientIds : gift.recipientId == null ? [] : [gift.recipientId];
+    return [...new Set(ids)];
+  };
+
+  function item(gift, personal) {
+    if (!statuses.includes(gift.status)) throw Error('Invalid gift status.');
+    if (!gift.name?.trim()) throw Error('A gift needs a name.');
+    const recipientIds = personal ? [] : giftRecipients(gift);
+    if (recipientIds.some(id => !recipientIdSet.has(id))) throw Error('Gift points to an unknown recipient.');
+    const url = text(gift.url, 2000);
+    const imageUrl = text(gift.imageUrl || '', /^data:/.test(gift.imageUrl || '') ? PHOTO_MAX : 2000);
     if (url && !validURL(url)) throw Error('Product links must start with http or https.');
     if (imageUrl && !validImage(imageUrl)) throw Error('Image links must start with http or https.');
     return {
-      id: id(g.id),
-      name: text(g.name, 200),
+      id: uniqueId(gift.id),
+      name: text(gift.name, 200),
       ...(!personal ? { recipientIds } : {}),
-      status: g.status,
-      store: text(g.store, 200),
-      paid: price(g.paid),
-      target: price(g.target),
+      status: gift.status,
+      store: text(gift.store, 200),
+      paid: price(gift.paid),
+      target: price(gift.target),
       url,
       imageUrl,
-      notes: text(g.notes),
-      icon: text(g.icon || '🎁', 20),
+      notes: text(gift.notes),
+      icon: text(gift.icon || '🎁', 20),
     };
   }
+
   return {
     version: 1,
     recipients,
-    gifts: data.gifts.map(g => item(g, false)),
-    watchlist: data.watchlist.map(g => item(g, true)),
+    gifts: data.gifts.map(gift => item(gift, false)),
+    watchlist: data.watchlist.map(gift => item(gift, true)),
   };
 }
+
+// What's been spent. With a personId, a shared gift counts only that person's share (paid / number of people).
 function totals(gifts, personId = null) {
-  const share = g => (personId && g.recipientIds?.length > 1 ? 1 / g.recipientIds.length : 1);
+  const share = gift => (personId && gift.recipientIds?.length > 1 ? 1 / gift.recipientIds.length : 1);
   return {
-    spent: gifts.filter(bought).reduce((n, g) => n + (g.paid ?? 0) * share(g), 0),
-    unknown: gifts.filter(g => bought(g) && g.paid === null).length,
+    spent: gifts.filter(bought).reduce((sum, gift) => sum + (gift.paid ?? 0) * share(gift), 0),
+    unknown: gifts.filter(gift => bought(gift) && gift.paid === null).length,
   };
 }
