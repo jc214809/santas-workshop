@@ -95,6 +95,15 @@ async function signIn(id, sheet = '') {
   assert.equal(await saveToSheet(list, 'Saved'), true);
   assert.match(element('cards').innerHTML, /A private test gift/);
   assert.match(rows[2][1], /A private test gift/);
+  // Store logo comes from the product link's site and is skipped without a link.
+  assert.doesNotMatch(element('cards').innerHTML, /store-logo/);
+  const withLink = JSON.parse(JSON.stringify(list));
+  withLink.gifts.push({ id: 'linked', name: 'Linked gift', recipientId: null, status: 'Searching', store: 'Target',
+    paid: null, target: null, url: 'https://www.target.com/p/toy/-/A-1?x=1', notes: '', icon: '🎁' });
+  assert.equal(await saveToSheet(withLink, 'Saved'), true);
+  const logos = element('cards').innerHTML.match(/class="store-logo" src="[^"]+"/g);
+  assert.deepEqual(logos, ['class="store-logo" src="https://www.target.com/favicon.ico"']);
+  assert.equal(await saveToSheet(list, 'Saved'), true);
 
   element('disconnect').onclick();
   assert.equal(element('workspace').hidden, true);
