@@ -61,6 +61,7 @@ Read the note before changing its area. Update it in the same PR.
 | `index.html` | Markup: hero, stats, workspace, `#editor` dialog (with `#lookup-tracker`), `#settings` sign-in dialog |
 | `app.js` | Everything client-side: validation (`validate`), rendering (`render`, `giftHTML`), editor (`openEditor`), product lookup (`fetchProductDetails`), Google auth + Sheets I/O (`googleRequest`, `readRemote`, `saveToSheet`) |
 | `styles.css` | Festive responsive styling, CSS tree scene, lookup tracker |
+| `icon.svg`, `favicon-32.png`, `apple-touch-icon.png` | Brand mark: header logo and SVG favicon; PNG fallback and 180px iOS home-screen icon rendered from it. Re-render the PNGs if the SVG changes |
 | `tests.cjs` | Dependency-free app tests |
 | `tests/claude_md.test.cjs` | Keeps CLAUDE.md short and its pointers real |
 | `tests/worker.test.cjs`, `tests/fixtures/` | Worker tests; fixtures are trimmed real store pages |

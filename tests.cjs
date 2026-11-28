@@ -87,6 +87,12 @@ async function signIn(id, sheet = '') {
 
 (async () => {
   assert.equal(element('workspace').hidden, true);
+
+  // Every icon the page links to exists (header logo, favicons, Apple touch icon).
+  const html = fs.readFileSync(__dirname + '/index.html', 'utf8');
+  const icons = [...html.matchAll(/<link rel="(?:icon|apple-touch-icon)" href="([^"]+)"/g), ...html.matchAll(/<img class="brand-icon" src="([^"]+)"/g)].map(m => m[1]);
+  assert.equal(icons.length, 4);
+  for (const icon of icons) assert.ok(fs.existsSync(__dirname + '/' + icon), `missing ${icon}`);
   const { validate, emptyList, totals, validURL, esc, saveToSheet } = context.test;
   const list = emptyList();
   list.gifts.push({
