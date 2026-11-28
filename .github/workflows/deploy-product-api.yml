@@ -2,7 +2,7 @@ name: Deploy product details API
 on:
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -16,30 +16,20 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      - name: Configure the app endpoint
+      - name: Check the live Worker and report its endpoint
+        shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           SUBDOMAIN=$(curl --fail --silent --show-error \
             -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
-          test -n "$SUBDOMAIN" && test "$SUBDOMAIN" != "null"
-          API_URL="https://santas-workshop-product-api.$SUBDOMAIN.workers.dev"
-          python3 - "$API_URL" <<'PY'
-          from pathlib import Path
-          import sys
-          p=Path('app.js')
-          s=p.read_text()
-          import re
-          s,n=re.subn(r"const PRODUCT_API_URL='[^']*';", f"const PRODUCT_API_URL='{sys.argv[1]}';", s, count=1)
-          if n != 1: raise SystemExit('Could not set API endpoint in app.js')
-          p.write_text(s)
-          PY
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add app.js
-          if ! git diff --cached --quiet; then
-            git commit -m "Configure hosted product API endpoint"
-            git push
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -er '.result.subdomain')
+          if [[ ! "$SUBDOMAIN" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+            echo "Cloudflare did not return a valid workers.dev subdomain."
+            exit 1
           fi
+          API_URL="https://santas-workshop-product-api.$SUBDOMAIN.workers.dev"
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --max-time 15 "$API_URL/health" | jq -e '.ok == true'
+          echo "Product API URL: $API_URL"
+          echo "Product API URL: $API_URL" >> "$GITHUB_STEP_SUMMARY"

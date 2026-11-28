@@ -119,6 +119,6 @@ The Worker source and manual deployment workflow are in `api/` and `.github/work
 
 1. Create or use a Cloudflare account and create an API token with **Workers Scripts: Edit** and **Account Settings: Read** permissions.
 2. In the GitHub repository, open **Settings → Secrets and variables → Actions** and add repository secrets named `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
-3. Under **Actions → Deploy product details API → Run workflow**, deploy the Worker. The workflow configures the app endpoint automatically, then GitHub Pages redeploys with **Add from link** connected.
+3. Under **Actions → Deploy product details API → Run workflow**, deploy the Worker. The workflow checks the Worker and reports its URL in the run summary. Set `PRODUCT_API_URL` in `app.js` to that URL and push the update to `main`. GitHub Pages republishes the site after that push.
 
 The API currently allows common store domains including Target and only accepts HTTPS. It returns public product metadata, does not sign in or purchase, and does not store submitted URLs. A store may still block automated requests or omit product data. The Worker does not need an API key or secret for public product-page fetching.
