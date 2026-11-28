@@ -2,7 +2,7 @@ const ALLOWED_ORIGIN = 'https://jc214809.github.io';
 const ALLOWED_HOSTS = [
   'target.com', 'amazon.com', 'walmart.com', 'bestbuy.com', 'lego.com',
   'sharkninja.com', 'ray-ban.com', 'kohls.com', 'costco.com', 'ebay.com',
-  'apple.com', 'beats.com', 'macy.com', 'bestbuy.ca'
+  'apple.com', 'beats.com', 'macy.com', 'bestbuy.ca', 'samsclub.com'
 ];
 const MAX_BYTES = 4_000_000;
 
@@ -66,7 +66,7 @@ function extract(html, pageUrl) {
   const priceNum = rawPrice === undefined || rawPrice === null || rawPrice === '' ? null : Number(rawPrice);
   const finalUrl = new URL(pageUrl);
   const host = finalUrl.hostname.replace(/^www\./, '').split('.')[0];
-  const labels = { target: 'Target', amazon: 'Amazon', walmart: 'Walmart', bestbuy: 'Best Buy', lego: 'LEGO', sharkninja: 'Ninja', 'ray-ban': 'Ray-Ban', kohls: 'Kohl’s', costco: 'Costco', ebay: 'eBay', apple: 'Apple', beats: 'Beats', macys: 'Macy’s' };
+  const labels = { target: 'Target', amazon: 'Amazon', walmart: 'Walmart', bestbuy: 'Best Buy', lego: 'LEGO', sharkninja: 'Ninja', 'ray-ban': 'Ray-Ban', kohls: 'Kohl’s', costco: 'Costco', samsclub: 'Sam’s Club', ebay: 'eBay', apple: 'Apple', beats: 'Beats', macys: 'Macy’s' };
   return {
     url: finalUrl.href,
     name: decode(String(name).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 200),
@@ -103,10 +103,39 @@ function amazonDetails(html) {
   if (image) details.imageUrl = decode(image);
   return details;
 }
+// Walmart and Sam's Club share a platform: the product is in the Next.js page data. Other
+// products on the page (carousels, ads) carry their own priceInfo, so read only this path.
+function walmartDetails(html) {
+  const raw = html.match(/<script\b[^>]*id=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i)?.[1];
+  const product = raw ? parseJSON(raw)?.props?.pageProps?.initialData?.data?.product : null;
+  const details = {};
+  if (!product || typeof product !== 'object') return details;
+  if (typeof product.name === 'string' && product.name.trim()) details.name = htmlText(product.name).slice(0, 200);
+  const current = product.priceInfo?.currentPrice;
+  if (typeof current?.price === 'number' && Number.isFinite(current.price) && current.price >= 0) {
+    details.price = Math.round(current.price * 100) / 100;
+    details.currency = typeof current.currencyUnit === 'string' ? current.currencyUnit.toUpperCase() : 'USD';
+  }
+  const image = product.imageInfo?.thumbnailUrl;
+  if (typeof image === 'string' && image.startsWith('https://')) details.imageUrl = image;
+  return details;
+}
+// Bot-check pages come back as HTTP 200 and would otherwise be saved as a product named
+// "Robot or human?". Recognise them by title or redirect path.
+const BLOCK_TITLES = /^(robot or human\??|access denied|just a moment\.*|access to this page has been denied\.?|robot check|attention required!?.*)$/i;
+function isBlockPage(html, pageUrl) {
+  const title = htmlText(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '');
+  return BLOCK_TITLES.test(title.replace(/\s*[|\-–]\s*[^|\-–]*$/, '').trim()) || BLOCK_TITLES.test(title) || /^\/blocked\b/.test(new URL(pageUrl).pathname);
+}
 function withStoreDetails(product, html) {
-  if (product.store !== 'Amazon') return product;
-  const details = amazonDetails(html);
-  return { ...product, ...details };
+  if (product.store === 'Amazon') return { ...product, ...amazonDetails(html) };
+  if (product.store === 'Walmart' || product.store === 'Sam’s Club') {
+    // Product pages are identified by their path; drop affiliate and tracking parameters.
+    const url = new URL(product.url);
+    if (url.pathname.startsWith('/ip/')) url.search = '';
+    return { ...product, ...walmartDetails(html), url: url.href };
+  }
+  return product;
 }
 async function fetchProduct(input) {
   let url = new URL(input);
@@ -127,7 +156,10 @@ async function fetchProduct(input) {
     if (!type.includes('text/html')) throw new Error('The link did not return a product web page.');
     const html = await response.text();
     if (html.length > MAX_BYTES) throw new Error('The product page is too large to process.');
-    return withStoreDetails(extract(html, response.url || url.href), html);
+    const pageUrl = response.url || url.href;
+    const product = extract(html, pageUrl);
+    if (isBlockPage(html, pageUrl)) throw new Error(`${product.store} blocked the automatic lookup. Enter the details yourself.`);
+    return withStoreDetails(product, html);
   }
   throw new Error('Could not reach the product page.');
 }
