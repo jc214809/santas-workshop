@@ -99,6 +99,8 @@ Keep that terminal window open. The helper runs on your computer at `127.0.0.1`;
 3. Open Santa’s Workshop and click **Add from link**.
 4. Paste the product page URL and click **Fetch details**. Review the detected name, store, price, image and link, then click **Save changes**.
 
+Existing gifts and watchlist items also have a **Fetch details** button next to their product link, so you can refresh details while editing. A fetch replaces the link with the store's resolved product URL (for example, Target links lose tracking parameters).
+
 The helper checks product metadata published by the store. It does not sign in to stores or submit data to them. Detected listing prices are saved as target prices, never paid prices. Only USD prices fill the app’s price field automatically. Verify price and availability before buying.
 
 Some stores block automated requests, require JavaScript, personalize prices, or publish no product metadata. In those cases, the app shows an error or leaves fields blank; use **Add manually** or edit the details yourself. The app hides a failed image and the gift card remains usable. The helper accepts public HTTP(S) addresses and refuses private/local network destinations. It has no external Python package dependencies.

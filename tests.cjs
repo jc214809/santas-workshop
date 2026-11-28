@@ -27,7 +27,7 @@ let account;
 let rows = [];
 let created = 0;
 const context = vm.createContext({
-  URL, Intl, Date, setTimeout() {}, clearTimeout() {},
+  URL, Intl, Date, AbortController, setTimeout() {}, clearTimeout() {},
   crypto: require('node:crypto').webcrypto,
   document: { getElementById: element, querySelectorAll() { return []; } },
   localStorage: {
@@ -36,6 +36,13 @@ const context = vm.createContext({
   },
   window: { addEventListener() {} },
   fetch: async (url, options) => {
+    if (url.startsWith('https://santas-workshop-product-api.')) {
+      assert.equal(new URL(url).searchParams.get('url'), 'https://www.target.com/p/toy/-/A-123?ref=share');
+      return { ok: true, json: async () => ({
+        name: 'Fetched toy', store: 'Target', price: 19.99, currency: 'USD',
+        imageUrl: 'https://target.scene7.com/toy.jpg', url: 'https://www.target.com/p/toy/-/A-123',
+      }) };
+    }
     assert.equal(options.headers.Authorization, 'Bearer account-token');
     const parsed = new URL(url);
     let data;
@@ -59,7 +66,7 @@ context.window.google = context.google = { accounts: { oauth2: {
   initTokenClient(config) { callback = config.callback; return { requestAccessToken() {} }; },
 }}};
 vm.runInContext(fs.readFileSync(__dirname + '/app.js', 'utf8') +
-  '\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet};', context);
+  '\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails};', context);
 
 async function signIn(id, sheet = '') {
   account = id;
@@ -101,5 +108,20 @@ async function signIn(id, sheet = '') {
   assert.equal(created, 1);
   assert.match(element('cards').innerHTML, /A private test gift/);
   assert.equal(readKeys.includes('santas-workshop-v1'), false);
-  console.log('Passed sign-in gating, Sheets saves, sign-out and account isolation.');
+
+  // Fetch works while editing an existing gift and fills the store's product link.
+  const field = value => ({ value });
+  const form = element('edit-form');
+  form.elements = { url: field('https://www.target.com/p/toy/-/A-123?ref=share'), name: field('A private test gift'),
+    store: field(''), imageUrl: field(''), target: field(''), notes: field('') };
+  element('editor').showModal = function () { this.open = true; };
+  element('lookup-title').focus = () => {};
+  context.test.openEditor('gifts', 'gift');
+  assert.match(element('fields').innerHTML, /Product link \(optional\)/);
+  assert.match(element('fields').innerHTML, /id="fetch-product"/);
+  await context.test.fetchProductDetails();
+  assert.equal(form.elements.url.value, 'https://www.target.com/p/toy/-/A-123');
+  assert.equal(form.elements.name.value, 'Fetched toy');
+  assert.equal(form.elements.target.value, 19.99);
+  console.log('Passed sign-in gating, Sheets saves, sign-out, account isolation and fetch while editing.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
