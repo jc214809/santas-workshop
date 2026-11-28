@@ -9,6 +9,36 @@ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const money=x=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(x);
 const bought=x=>x.status!=='Searching';
 function validURL(s){if(!s)return '';try{const u=new URL(s);return ['https:','http:'].includes(u.protocol)?u.href:''}catch{return ''}}
+// Product links: unwrap affiliate redirects and drop tracking, affiliate and cashback parameters,
+// keeping whatever a store needs to identify the product or variant.
+const TRACKING_PARAMS=/^(utm_.+|gclid|gbraid|wbraid|dclid|fbclid|msclkid|yclid|twclid|ttclid|igshid|mc_cid|mc_eid|_ga|_gl|irclickid|irgwc|cjevent|cjdata|sscid|afsrc|sharedid|subid|clickid|ref|ref_|ranmid|raneaid|ransiteid|pubname)$/i;
+const REDIRECT_PARAMS={'click.linksynergy.com':'murl','linksynergy.walmart.com':'murl','go.skimresources.com':'url','redirect.viglink.com':'u','www.anrdoezrs.net':'url','www.dpbolvw.net':'url','www.jdoqocy.com':'url','www.kqzyfj.com':'url','www.tkqlhce.com':'url'};
+function cleanProductURL(raw){
+ let u;
+ try{u=new URL(validURL(raw))}catch{return ''}
+ for(let hops=0;hops<3;hops++){
+  // Impact links (goto.<store>.com, *.sjv.io, *.pxf.io) carry the destination in "u".
+  const key=REDIRECT_PARAMS[u.hostname]||(/^goto\.|\.(sjv\.io|pxf\.io|7eer\.net)$/.test(u.hostname)?'u':null);
+  const inner=key&&validURL(u.searchParams.get(key)||'');
+  if(!inner)break;
+  u=new URL(inner);
+ }
+ const host=u.hostname.replace(/^www\./,'');
+ if(/(^|\.)amazon\.[a-z.]+$/.test(host)){
+  const asin=u.pathname.match(/\/(?:dp|gp\/product|gp\/aw\/d)\/([A-Z0-9]{10})(?=[/?]|$)/i)?.[1];
+  if(asin){u.pathname=`/dp/${asin.toUpperCase()}`;u.search=''}
+ }else if(/(^|\.)(walmart|samsclub)\.com$/.test(host)&&u.pathname.startsWith('/ip/')){
+  u.search='';
+ }else if(/(^|\.)target\.com$/.test(host)&&u.pathname.startsWith('/p/')){
+  const variant=u.searchParams.get('preselect');
+  u.search='';
+  if(variant)u.searchParams.set('preselect',variant);
+ }else{
+  const rakuten=[...u.searchParams.keys()].some(k=>/^ran(mid|eaid|siteid)$/i.test(k));
+  for(const k of [...u.searchParams.keys()])if(TRACKING_PARAMS.test(k)||(rakuten&&/^(pid|siteid)$/i.test(k)))u.searchParams.delete(k);
+ }
+ return u.href;
+}
 function validate(data){
  if(!data||data.version!==1||!Array.isArray(data.recipients)||!Array.isArray(data.gifts)||!Array.isArray(data.watchlist))throw Error('Expected a version 1 Santa’s Workshop backup.');
  const text=(v,max=4000)=>{if(typeof v!=='string'||v.length>max)throw Error('Invalid or oversized text field.');return v};
@@ -194,9 +224,10 @@ $('paid-other').addEventListener('keydown',event=>{if(event.key==='Enter'){event
 
 async function fetchProductDetails(){
  const form=$('edit-form');
- const url=validURL(form.elements.url.value.trim());
+ const url=cleanProductURL(form.elements.url.value.trim());
  const status=$('edit-status');
  if(!url){status.textContent='Paste a valid product link first.';return}
+ form.elements.url.value=url;
  if(lookup||!isConnected())return;
 
  const controller=new AbortController();
@@ -220,7 +251,7 @@ async function fetchProductDetails(){
   const product=await response.json();
   if(!isCurrent())return;
   if(!response.ok)throw Error(product.error||'Could not fetch product details.');
-  const productUrl=validURL(product.url);
+  const productUrl=cleanProductURL(product.url);
   if(productUrl)form.elements.url.value=productUrl;
   if(product.name)form.elements.name.value=product.name;
   if(product.store)form.elements.store.value=product.store;
@@ -263,6 +294,7 @@ async function saveEditor(overrides={}){
   item.paid=number('paid');
   item.target=number('target');
   item.icon=item.icon||'🎁';
+  if(item.url)item.url=cleanProductURL(item.url)||item.url;
   if(kind==='gifts')item.recipientIds=data.getAll('recipientIds');
   Object.assign(item,overrides);
  }

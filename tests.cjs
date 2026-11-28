@@ -49,7 +49,8 @@ const context = vm.createContext({
   window: { addEventListener() {} },
   fetch: async (url, options) => {
     if (url.startsWith('https://santas-workshop-product-api.')) {
-      assert.equal(new URL(url).searchParams.get('url'), 'https://www.target.com/p/toy/-/A-123?ref=share');
+      // The app sends the cleaned link (tracking such as ref= removed).
+      assert.equal(new URL(url).searchParams.get('url'), 'https://www.target.com/p/toy/-/A-123');
       return { ok: productOk, json: async () => productResponse };
     }
     assert.equal(options.headers.Authorization, 'Bearer account-token');
@@ -75,7 +76,7 @@ context.window.google = context.google = { accounts: { oauth2: {
   initTokenClient(config) { callback = config.callback; return { requestAccessToken() {} }; },
 }}};
 vm.runInContext(fs.readFileSync(__dirname + '/app.js', 'utf8') +
-  '\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices};', context);
+  '\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,cleanProductURL};', context);
 
 async function signIn(id, sheet = '') {
   account = id;
@@ -98,6 +99,23 @@ async function signIn(id, sheet = '') {
   assert.equal(validURL('javascript:alert(1)'), '');
   assert.equal(esc('<script>'), '&lt;script&gt;');
   assert.throws(() => validate({ version: 2 }));
+
+  // Product links lose tracking, affiliate and cashback parameters but keep what identifies the product.
+  const clean = context.test.cleanProductURL;
+  assert.equal(clean('https://www.samsclub.com/ip/ninja-slushi-professional-frozen-drink-maker-5-preset-programs/17774305385?pid=aff_rak&siteID=AysPbYF8vuM-nsAvPRg6ruPrRsLEbty2IA&ranMID=38733&ranEAID=AysPbYF8vuM&ranSiteID=AysPbYF8vuM-nsAvPRg6ruPrRsLEbty2IA&pubNAME=Rakuten+Rewards'),
+    'https://www.samsclub.com/ip/ninja-slushi-professional-frozen-drink-maker-5-preset-programs/17774305385');
+  assert.equal(clean('https://www.amazon.com/Beats-Solo-4/dp/b0dqbrq7h8/ref=sr_1_3?crid=X&keywords=beats&tag=someone-20&th=1'), 'https://www.amazon.com/dp/B0DQBRQ7H8');
+  assert.equal(clean('https://www.amazon.com/gp/product/B0D1XD1ZV3?psc=1&linkCode=ll1&tag=x-20'), 'https://www.amazon.com/dp/B0D1XD1ZV3');
+  assert.equal(clean('https://www.target.com/p/toy/-/A-93342491?preselect=93342490&clkid=abc&lnk=snippet#lnk=sametab'), 'https://www.target.com/p/toy/-/A-93342491?preselect=93342490#lnk=sametab');
+  assert.equal(clean('https://www.walmart.com/ip/slushi/9421461204?athbdg=L1600&wmlspartner=x'), 'https://www.walmart.com/ip/slushi/9421461204');
+  assert.equal(clean('https://www.ulta.com/p/primer-pimprod2030073?sku=2591795&utm_source=email&utm_medium=x&gclid=1&fbclid=2'), 'https://www.ulta.com/p/primer-pimprod2030073?sku=2591795');
+  assert.equal(clean('https://shop.example.com/item?pid=12345&color=red'), 'https://shop.example.com/item?pid=12345&color=red');
+  assert.equal(clean('https://shop.example.com/item?pid=12345&ranMID=1&siteID=x'), 'https://shop.example.com/item');
+  assert.equal(clean('https://click.linksynergy.com/deeplink?id=abc&mid=38733&murl=' + encodeURIComponent('https://www.samsclub.com/ip/x/17774305385?pid=aff_rak')), 'https://www.samsclub.com/ip/x/17774305385');
+  assert.equal(clean('https://goto.target.com/c/1/2/3?u=' + encodeURIComponent('https://www.target.com/p/x/-/A-1?afid=y') + '&subId1=z'), 'https://www.target.com/p/x/-/A-1');
+  assert.equal(clean('https://click.linksynergy.com/deeplink?murl=javascript%3Aalert(1)'), 'https://click.linksynergy.com/deeplink?murl=javascript%3Aalert(1)');
+  assert.equal(clean('javascript:alert(1)'), '');
+  assert.equal(clean('not a url'), '');
 
   // Old rows with a single recipientId load as a recipientIds list; unknown or duplicate recipients are handled.
   const legacy = emptyList();
@@ -272,5 +290,5 @@ async function signIn(id, sheet = '') {
   assert.equal(element('lookup-tracker').hidden, true);
   assert.equal(form.elements.url.required, false);
   productOk = true;
-  console.log('Passed sign-in gating, Sheets saves, sign-out, account isolation, fetch while editing, link-first add with quick save, shared gifts and Up for grabs.');
+  console.log('Passed sign-in gating, Sheets saves, sign-out, account isolation, fetch while editing, link-first add with quick save, link cleanup, shared gifts and Up for grabs.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
