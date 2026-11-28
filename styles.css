@@ -18,6 +18,7 @@
 .lookup-fields{list-style:none;display:grid;gap:6px;margin:0 0 16px;padding:0}
 .lookup-fields li{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#f4f2eb;border-radius:8px;padding:6px 10px}
 .lookup-badge{font-size:.85rem;font-weight:700}
+.lookup-paid{display:grid;gap:10px;margin-bottom:12px}.lookup-paid[hidden]{display:none}.paid-question{font-weight:700;margin:0!important}.paid-other{display:flex;gap:8px;align-items:end;flex-wrap:wrap}.paid-other label{flex:1 1 140px}#paid-error:empty{display:none}
 .lookup-badge[data-status="Checking"]{color:#7c5c21}
 .lookup-badge[data-status="Found"]{color:#23634f}
 .lookup-badge[data-status="Unavailable"]{color:#73594d}
