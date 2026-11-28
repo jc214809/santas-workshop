@@ -137,7 +137,7 @@ def main():
         if price is not None and price<0: raise ValueError('Price cannot be negative.')
         item={'id':str(uuid.uuid4()),'name':name,'status':'Searching','store':found['store'],'paid':None,'target':price,'url':found['url'],'imageUrl':found['imageUrl'] or '', 'notes':f"Imported from product page. Price/currency detected: {price} {found['currency']}. Verify price and availability before buying.",'icon':'🎁'}
         if args.list=='christmas':
-            item['recipientId']=args.recipient
+            item['recipientIds']=[args.recipient] if args.recipient else []
             if args.recipient and not any(r.get('id')==args.recipient for r in data['recipients']): raise ValueError('Recipient ID is not in this backup.')
             data['gifts'].append(item)
         else: data['watchlist'].append(item)

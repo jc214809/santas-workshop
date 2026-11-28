@@ -93,10 +93,50 @@ async function signIn(id, sheet = '') {
   assert.equal(esc('<script>'), '&lt;script&gt;');
   assert.throws(() => validate({ version: 2 }));
 
+  // Old rows with a single recipientId load as a recipientIds list; unknown or duplicate recipients are handled.
+  const legacy = emptyList();
+  legacy.recipients.push({ id: 'mom', name: 'Mom', budget: 100 }, { id: 'dad', name: 'Dad', budget: null });
+  legacy.gifts.push({ id: 'g1', name: 'Scarf', recipientId: 'mom', status: 'Searching', store: '', paid: null, target: null, url: '', notes: '', icon: '🎁' },
+    { id: 'g2', name: 'Idea', recipientId: null, status: 'Searching', store: '', paid: null, target: null, url: '', notes: '', icon: '🎁' },
+    { id: 'g3', name: 'Puzzle', recipientIds: ['mom', 'dad', 'mom'], status: 'Searching', store: '', paid: null, target: null, url: '', notes: '', icon: '🎁' });
+  const migrated = validate(legacy);
+  assert.equal(JSON.stringify(migrated.gifts.map(g => [g.recipientIds, 'recipientId' in g])), JSON.stringify([[['mom'], false], [[], false], [['mom', 'dad'], false]]));
+  legacy.gifts[2].recipientIds = ['mom', 'grandpa'];
+  assert.throws(() => validate(legacy), /unknown recipient/);
+
   await signIn('alice', 'old-workbook-for-alice');
   assert.equal(element('workspace').hidden, false);
   assert.equal(await saveToSheet(list, 'Saved'), true);
   assert.match(element('cards').innerHTML, /A private test gift/);
+  assert.match(element('cards').innerHTML, /<h3>Up for grabs<\/h3>/);
+  assert.doesNotMatch(element('cards').innerHTML, /Unassigned ideas/);
+
+  // A shared gift shows under each person, splits its price across their budgets, and counts once overall.
+  const shared = JSON.parse(JSON.stringify(list));
+  shared.recipients.push({ id: 'mom', name: 'Mom', budget: 100 }, { id: 'dad', name: 'Dad', budget: 80 });
+  shared.gifts.push({ id: 'tv', name: 'Shared TV', recipientIds: ['mom', 'dad'], status: 'Purchased', store: '',
+    paid: 120, target: null, url: '', notes: '', icon: '🎁' });
+  assert.equal(await saveToSheet(shared, 'Saved'), true);
+  const cards = element('cards').innerHTML;
+  const section = name => cards.split('<section').find(part => part.includes(`<h3>${name}</h3>`));
+  assert.match(section('Mom'), /Shared TV/);
+  assert.match(section('Mom'), /Shared with Dad · split 2 ways/);
+  assert.match(section('Mom'), /\$60\.00 known spend/);
+  assert.match(section('Mom'), /\$40\.00 remaining/);
+  assert.match(section('Dad'), /Shared with Mom · split 2 ways/);
+  assert.match(section('Dad'), /\$20\.00 remaining/);
+  assert.doesNotMatch(section('Up for grabs'), /Shared TV/);
+  assert.match(element('stats').innerHTML, /\$120\.00/);
+
+  // The editor offers a checkbox per person, with the gift's recipients checked.
+  element('editor').showModal = function () { this.open = true; };
+  context.test.openEditor('gifts', 'tv');
+  assert.match(element('fields').innerHTML, /name="recipientIds" value="mom" checked/);
+  assert.match(element('fields').innerHTML, /name="recipientIds" value="dad" checked/);
+  context.test.openEditor('gifts', null, 'dad');
+  assert.match(element('fields').innerHTML, /value="mom" >Mom/);
+  assert.match(element('fields').innerHTML, /value="dad" checked>Dad/);
+  assert.equal(await saveToSheet(list, 'Saved'), true);
   assert.match(rows[2][1], /A private test gift/);
   // Store logo comes from the product link's site and is skipped without a link.
   assert.doesNotMatch(element('cards').innerHTML, /store-logo/);
@@ -177,5 +217,5 @@ async function signIn(id, sheet = '') {
   await context.test.fetchProductDetails();
   assert.equal(element('paid-question').textContent, 'What did you pay?');
   assert.equal(element('paid-found').hidden, true);
-  console.log('Passed sign-in gating, Sheets saves, sign-out, account isolation, fetch while editing and the paid-price question.');
+  console.log('Passed sign-in gating, Sheets saves, sign-out, account isolation, fetch while editing, the paid-price question, shared gifts and Up for grabs.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
