@@ -141,8 +141,9 @@ function openEditor(kind,id=null,recipientId=null,linkMode=false){
  if(kind==='recipient')$('fields').innerHTML=input('Name','name',obj?.name??'','text','required maxlength="200"')+input('Christmas budget ($, blank = unknown)','budget',obj?.budget,'number','min="0" max="1000000000" step="0.01"');
  else{const g=obj||{name:'',recipientIds:recipientId?[recipientId]:[],status:'Searching',store:'',paid:null,target:null,url:'',imageUrl:'',notes:'',icon:'🎁'};
  const urlField=(linkMode?input('Product link','url',g.url,'url','required maxlength="2000" placeholder="Paste a store link"'):input('Product link (optional)','url',g.url,'url','maxlength="2000"'))+`<button type="button" id="fetch-product" class="fetch-product">Fetch details</button>`;
- $('fields').innerHTML=(linkMode?`<div class="add-ways" role="group" aria-label="How do you want to add it?"><button type="button" class="add-way" data-way="link" aria-pressed="true"><span aria-hidden="true">🔗</span> Store link</button><button type="button" class="add-way" data-way="shot" aria-pressed="false"><span aria-hidden="true">📷</span> Screenshot</button></div><div id="way-link" class="add-panel">${urlField}<p class="help">Amazon, Target, Walmart and most big stores. TikTok Shop blocks link lookups, so use a screenshot for it.</p></div><div id="way-shot" class="add-panel" hidden><button type="button" id="screenshot-entry" class="drop-zone"><strong>Choose a screenshot</strong><span>or drag one here · paste with ⌘V</span></button><p class="help">A product or order page. The name, price and photo are read on this device; the image isn’t uploaded or kept.</p></div><p class="add-manual">Rather type it? <button type="button" id="manual-entry" class="text-button">Enter details manually</button></p><div id="more-fields" hidden>`:'')+input('Gift name','name',g.name,'text','required maxlength="200"')+(!personal?`<fieldset class="recipient-picks"><legend>For</legend>${state.recipients.map(r=>`<label class="pick"><input type="checkbox" name="recipientIds" value="${esc(r.id)}" ${g.recipientIds.includes(r.id)?'checked':''}>${esc(r.name)}</label>`).join('')}<p class="help">Pick more than one to share a gift; its price is split evenly. Leave all unchecked for Up for grabs.</p></fieldset>`:'')+`<div class="field-row"><label>Status<select name="status">${statuses.map(s=>`<option ${s===g.status?'selected':''}>${s}</option>`).join('')}</select></label>${input('Store','store',g.store,'text','maxlength="200"')}</div><div class="field-row">${input('Paid price ($, blank = unknown)','paid',g.paid,'number','min="0" max="1000000000" step="0.01"')}${input('Target price ($)','target',g.target,'number','min="0" max="1000000000" step="0.01"')}</div>`+(linkMode?'':urlField)+input('Product image link (optional)','imageUrl',g.imageUrl,'url','maxlength="2000"')+input('Icon / emoji','icon',g.icon,'text','maxlength="20"')+`<label>Notes<textarea name="notes" rows="3" maxlength="4000">${esc(g.notes)}</textarea></label>`+(linkMode?'</div>':'');}
+ $('fields').innerHTML='<figure id="edit-photo" class="edit-photo" hidden></figure>'+(linkMode?`<div class="add-ways" role="group" aria-label="How do you want to add it?"><button type="button" class="add-way" data-way="link" aria-pressed="true"><span aria-hidden="true">🔗</span> Store link</button><button type="button" class="add-way" data-way="shot" aria-pressed="false"><span aria-hidden="true">📷</span> Screenshot</button></div><div id="way-link" class="add-panel">${urlField}<p class="help">Amazon, Target, Walmart and most big stores. TikTok Shop blocks link lookups, so use a screenshot for it.</p></div><div id="way-shot" class="add-panel" hidden><button type="button" id="screenshot-entry" class="drop-zone"><strong>Choose a screenshot</strong><span>or drag one here · paste with ⌘V</span></button><p class="help">A product or order page. The name, price and photo are read on this device; the image isn’t uploaded or kept.</p></div><p class="add-manual">Rather type it? <button type="button" id="manual-entry" class="text-button">Enter details manually</button></p><div id="more-fields" hidden>`:'')+input('Gift name','name',g.name,'text','required maxlength="200"')+(!personal?`<fieldset class="recipient-picks"><legend>For</legend>${state.recipients.map(r=>`<label class="pick"><input type="checkbox" name="recipientIds" value="${esc(r.id)}" ${g.recipientIds.includes(r.id)?'checked':''}>${esc(r.name)}</label>`).join('')}<p class="help">Pick more than one to share a gift; its price is split evenly. Leave all unchecked for Up for grabs.</p></fieldset>`:'')+`<div class="field-row"><label>Status<select name="status">${statuses.map(s=>`<option ${s===g.status?'selected':''}>${s}</option>`).join('')}</select></label>${input('Store','store',g.store,'text','maxlength="200"')}</div><div class="field-row">${input('Paid price ($, blank = unknown)','paid',g.paid,'number','min="0" max="1000000000" step="0.01"')}${input('Target price ($)','target',g.target,'number','min="0" max="1000000000" step="0.01"')}</div>`+(linkMode?'':urlField)+input('Product image link (optional)','imageUrl',g.imageUrl,'url','maxlength="2000"')+input('Icon / emoji','icon',g.icon,'text','maxlength="20"')+`<label>Notes<textarea name="notes" rows="3" maxlength="4000">${esc(g.notes)}</textarea></label>`+(linkMode?'</div>':'');}
  $('edit-form').classList.toggle('link-only',kind!=='recipient'&&linkMode);
+ updateEditPhoto();
  $('editor').showModal();
  const fetchButton=$('fetch-product');
  if(fetchButton)fetchButton.onclick=fetchProductDetails;
@@ -166,17 +167,41 @@ function showWay(way){
  (way==='link'?$('edit-form').elements.url:$('screenshot-entry'))?.focus?.();
 }
 
+// Large product photo at the top of the gift/watchlist form, following the image field.
+function updateEditPhoto(){
+ const figure=$('edit-photo'),field=$('edit-form').elements?.imageUrl;
+ if(!figure)return;
+ const src=field?validImage(field.value.trim()):'';
+ figure.hidden=!src;
+ figure.innerHTML=src?`<img src="${esc(src)}" alt="Product photo" referrerpolicy="no-referrer" onerror="this.parentNode.hidden=true">`:'';
+}
+$('edit-form').addEventListener('input',event=>{if(event.target?.name==='imageUrl')updateEditPhoto()});
+// Picking a different name, price or photo updates "What we found".
+$('shot-choices').addEventListener('change',()=>{
+ if(!shotChoices)return;
+ const pick=id=>Number($(id).querySelector('input:checked')?.value)||0,{names,prices,photos}=shotChoices;
+ showLookupFields({...shownLookup,name:names[pick('pick-name-list')]?.text??shownLookup.name,price:prices[pick('pick-price-list')]?.value??shownLookup.price,imageUrl:photos.length?photos[pick('pick-photo-list')]?.url||'':shownLookup.imageUrl});
+});
 const lookupFields=[
  ['name','Product name'],['store','Store'],['price','Listed price'],
  ['currency','Currency'],['imageUrl','Product image'],['url','Product link']
 ];
+const hostName=url=>{try{return new URL(url).hostname.replace(/^www\./,'')}catch{return ''}};
+const lookupValue=text=>`<span class="lookup-value" title="${esc(text)}">${esc(text)}</span>`;
+const lookupPhoto=url=>validImage(url)?`<img class="lookup-thumb" src="${esc(validImage(url))}" alt="Product photo" referrerpolicy="no-referrer">`:'';
+// The values found (not just Found/Unavailable) stay at the top of the panel while you finish.
+let shownLookup={};
 function showLookupFields(products={},pending=false){
+ shownLookup=pending?{}:products;
+ $('lookup-found-title').hidden=pending;
  $('lookup-fields').innerHTML=lookupFields.map(([key,label])=>{
   const found=key==='currency'?products.price!=null&&Boolean(products.currency):
    key==='price'?typeof products.price==='number':Boolean(products[key]);
   const status=pending?'Checking':found?'Found':'Unavailable';
-  return `<li><span>${label}</span><span class="lookup-badge" data-status="${status}">${status}</span></li>`;
+  const value=status!=='Found'?'':key==='imageUrl'?lookupPhoto(products.imageUrl):lookupValue(key==='price'?money(products.price):key==='url'?hostName(products.url):String(products[key]));
+  return `<li><span class="lookup-label">${label}</span>${value}<span class="lookup-badge" data-status="${status}">${status}</span></li>`;
  }).join('');
+ if(!pending)updateEditPhoto();
 }
 function resetLookup(){
  if(lookup)lookup.abort();
@@ -435,22 +460,50 @@ function findPhotoBoxes({data,width,height}){
   const sd=Math.sqrt(Math.max(0,sq/n-(sum/n)**2));
   kind[ty*cols+tx]=sd>12&&chroma/n>24?2:sd>3?1:0;
  }
- const seen=new Uint8Array(kind.length),min=Math.max(48,Math.min(width,height)*0.04),boxes=[];
- for(let start=0;start<kind.length;start++){
-  if(kind[start]!==2||seen[start])continue;
-  let x0=cols,y0=rows,x1=0,y1=0,seeds=0;const stack=[start];seen[start]=1;
-  while(stack.length){const k=stack.pop(),x=k%cols,y=(k-x)/cols;if(kind[k]===2)seeds++;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
-   for(const [nx,ny] of [[x+1,y],[x-1,y],[x,y+1],[x,y-1]]){const j=ny*cols+nx;if(nx>=0&&ny>=0&&nx<cols&&ny<rows&&kind[j]&&!seen[j]){seen[j]=1;stack.push(j)}}}
-  const bx=x0*T,by=y0*T,w=Math.min(width,(x1+1)*T)-bx,h=Math.min(height,(y1+1)*T)-by;
-  if(w<min||h<min||w/h>2||h/w>2||seeds<(x1-x0+1)*(y1-y0+1)*0.2)continue;
-  boxes.push({x:bx,y:by,w,h,seedShare:seeds/((x1-x0+1)*(y1-y0+1))});
+ const min=Math.max(48,Math.min(width,height)*0.04),boxes=[],near4=[[1,0],[-1,0],[0,1],[0,-1]],near8=[...near4,[1,1],[1,-1],[-1,1],[-1,-1]];
+ // Pass 1 grows through any textured tile (keeps a photo's plain edges). On order pages a photo touches its title text and
+ // card border, merges with them and is rejected, so pass 2 grows through colourful tiles only, then pushes out to the photo's edge.
+ for(const [grows,near] of [[k=>kind[k]>0,near4],[k=>kind[k]===2,near8]]){
+  const seen=new Uint8Array(kind.length);
+  for(let start=0;start<kind.length;start++){
+   if(kind[start]!==2||seen[start])continue;
+   let x0=cols,y0=rows,x1=0,y1=0,seeds=0;const stack=[start];seen[start]=1;
+   while(stack.length){const k=stack.pop(),x=k%cols,y=(k-x)/cols;if(kind[k]===2)seeds++;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
+    for(const [dx,dy] of near){const nx=x+dx,ny=y+dy,j=ny*cols+nx;if(nx>=0&&ny>=0&&nx<cols&&ny<rows&&grows(j)&&!seen[j]){seen[j]=1;stack.push(j)}}}
+   const bx=x0*T,by=y0*T,w=Math.min(width,(x1+1)*T)-bx,h=Math.min(height,(y1+1)*T)-by;
+   if(w<min||h<min||w/h>2||h/w>2||seeds<(x1-x0+1)*(y1-y0+1)*0.2)continue;
+   const box=near===near8?growBox(data,width,height,{x:bx,y:by,w,h}):{x:bx,y:by,w,h};
+   // Skip a pass-2 box that's nearly the same as one already found. A tighter box inside a bigger one is kept:
+   // the bigger one may be the photo plus its title or price.
+   if(boxes.some(b=>{const i=overlap(b,box);return i/(b.w*b.h+box.w*box.h-i)>0.85}))continue;
+   boxes.push({...box,seedShare:seeds/((x1-x0+1)*(y1-y0+1))});
+  }
  }
- return ranked('photo',boxes.map(box=>{const b=trimBox(data,width,box);return {...b,f:[Math.min(1,b.w*b.h/(width*height)*8),1-Math.min(1,Math.abs(Math.log(b.w/b.h))/Math.LN2),box.seedShare,1-b.y/height]}}));
+ return tightFirst(ranked('photo',boxes.map(box=>{const b=trimBox(data,width,box);return {...b,f:[Math.min(1,b.w*b.h/(width*height)*8),1-Math.min(1,Math.abs(Math.log(b.w/b.h))/Math.LN2),box.seedShare,1-b.y/height]}})));
+}
+const overlap=(a,b)=>Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x))*Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));
+// A box that sits inside a noticeably bigger one goes ahead of it: the bigger one has picked up something next to the photo.
+function tightFirst(list){
+ const order=[...list],inside=(b,a)=>overlap(a,b)>=0.9*b.w*b.h&&a.w*a.h>=1.3*b.w*b.h;
+ for(let i=0;i<order.length;i++){const j=order.findIndex((b,k)=>k>i&&inside(b,order[i]));if(j>0){order.splice(i,0,...order.splice(j,1));i--}}
+ return order;
+}
+// True when the area's brightness barely varies: page background or a gap, not photo or text.
+function plainArea(data,width,ax,ay,bx,by){let n=0,s=0,q=0;for(let py=ay;py<=by;py++)for(let px=ax;px<=bx;px++){const i=(py*width+px)*4,l=(data[i]*299+data[i+1]*587+data[i+2]*114)/1000;n++;s+=l;q+=l*l}return q/n-(s/n)**2<9}
+// Push each edge out until a plain line (the gap around the photo), at most half the box again per side.
+function growBox(data,width,height,box){
+ let {x,y,w,h}=box;const mx=w>>1,my=h>>1;
+ const plain=(ax,ay,bx,by)=>plainArea(data,width,ax,ay,bx,by);
+ for(let i=0;i<my&&y>0&&!plain(x,y-1,x+w-1,y-1);i++){y--;h++}
+ for(let i=0;i<my&&y+h<height&&!plain(x,y+h,x+w-1,y+h);i++)h++;
+ for(let i=0;i<mx&&x>0&&!plain(x-1,y,x-1,y+h-1);i++){x--;w++}
+ for(let i=0;i<mx&&x+w<width&&!plain(x+w,y,x+w,y+h-1);i++)w++;
+ return {x,y,w,h};
 }
 // Pull each edge in past plain rows/columns (the page around the photo).
 function trimBox(data,width,box){
  let {x,y,w,h}=box;
- const plain=(ax,ay,bx,by)=>{let n=0,s=0,q=0;for(let py=ay;py<=by;py++)for(let px=ax;px<=bx;px++){const i=(py*width+px)*4,l=(data[i]*299+data[i+1]*587+data[i+2]*114)/1000;n++;s+=l;q+=l*l}return q/n-(s/n)**2<9};
+ const plain=(ax,ay,bx,by)=>plainArea(data,width,ax,ay,bx,by);
  while(h>1&&plain(x,y,x+w-1,y)){y++;h--}
  while(h>1&&plain(x,y+h-1,x+w-1,y+h-1))h--;
  while(w>1&&plain(x,y,x,y+h-1)){x++;w--}
@@ -458,9 +511,11 @@ function trimBox(data,width,box){
  return {x,y,w,h};
 }
 const findPhotoBox=image=>{const b=findPhotoBoxes(image)[0];return b?{x:b.x,y:b.y,w:b.w,h:b.h}:null};
-// Crops the top photo options to ≤200px JPEG data URLs that fit a Sheets cell.
+// Crops the top photo options to ≤200px JPEG data URLs that fit a Sheets cell. Up to six: picking the right one beats
+// missing it (only the chosen one is saved).
+const PHOTO_OPTIONS=6;
 function cropPhotos(canvas){
- return findPhotoBoxes(canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height)).slice(0,3).map(box=>({url:cropBox(canvas,box),f:box.f})).filter(p=>p.url);
+ return findPhotoBoxes(canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height)).slice(0,PHOTO_OPTIONS).map(box=>({url:cropBox(canvas,box),f:box.f})).filter(p=>p.url);
 }
 function cropBox(canvas,box){
  const scale=Math.min(1,200/Math.max(box.w,box.h)),out=document.createElement('canvas');
@@ -488,7 +543,7 @@ function applyShotChoices(){
  if(names[n])form.elements.name.value=names[n].text;
  if(prices[p])form.elements.target.value=prices[p].value;
  if(photos.length)form.elements.imageUrl.value=photos[ph]?.url||'';
- learnChoice('name',names,n);learnChoice('price',prices,p);if(ph<photos.length)learnChoice('photo',photos,ph);
+ learnChoice('name',names,n);learnChoice('price',prices,p);if(ph<photos.length)learnChoice('photo',photos,ph);updateEditPhoto();
  shotChoices=null;
 }
 async function readScreenshot(file){

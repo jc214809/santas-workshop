@@ -142,6 +142,20 @@ context.window.google = context.google = { accounts: { oauth2: {
 vm.runInContext(fs.readFileSync(__dirname + '/app.js', 'utf8') +
   '\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null}};', context);
 
+// A synthetic order-details page: grey page, white bordered card, an 80×80 photo at (40,60) whose top 20px is a pale
+// wall and the rest colourful, title lines starting 4px to its right (sharing a tile with the photo edge), and a divider below. No real screenshot is used.
+function orderPagePixels(titleWidth = 240) {
+  const W = 400, H = 220, data = new Uint8ClampedArray(W * H * 4);
+  const paint = (x0, y0, w, h, colour) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) data.set(colour(x, y), (y * W + x) * 4); };
+  paint(0, 0, W, H, () => [236, 238, 236, 255]);
+  paint(20, 30, 360, 170, () => [255, 255, 255, 255]);
+  for (const [x, y, w, h] of [[20, 30, 360, 1], [20, 199, 360, 1], [20, 30, 1, 170], [379, 30, 1, 170]]) paint(x, y, w, h, () => [200, 200, 200, 255]);
+  paint(40, 60, 80, 20, (x, y) => { const v = 236 + ((x * 7 + y * 3) % 9); return [v, v, v - 4, 255]; });
+  paint(40, 80, 80, 60, (x, y) => [(x * 37) % 256, (y * 53) % 256, ((x + y) * 29) % 256, 255]);
+  for (let y = 62; y < 140; y += 12) paint(124, y, titleWidth, 5, () => [30, 30, 30, 255]);
+  paint(30, 160, 340, 1, () => [210, 210, 210, 255]);
+  return { data, width: W, height: H };
+}
 const SIGN_IN_SCOPES ='openid https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file';
 function startSignIn(id, sheet = '', scope = SIGN_IN_SCOPES) {
   account = id;
@@ -523,6 +537,15 @@ async function choicesShown() {
   resetForm();
   element('editor').showModal = function () { this.open = true; };
   element('lookup-title').focus = () => {};
+  // Opening a saved gift with a photo shows it large at the top of the form; a bad link shows nothing.
+  form.elements.imageUrl.value = 'https://example.com/photo.jpg';
+  context.test.openEditor('gifts', 'gift');
+  assert.match(element('fields').innerHTML, /^<figure id="edit-photo" class="edit-photo" hidden><\/figure>/);
+  assert.equal(element('edit-photo').hidden, false);
+  form.elements.imageUrl.value = 'javascript:alert(1)';
+  context.test.openEditor('gifts', 'gift');
+  assert.equal(element('edit-photo').hidden, true);
+  resetForm();
   context.test.openEditor('gifts', 'gift');
   assert.match(element('fields').innerHTML, /Product link \(optional\)/);
   assert.match(element('fields').innerHTML, /id="fetch-product"/);
@@ -530,6 +553,15 @@ async function choicesShown() {
   assert.equal(form.elements.url.value, 'https://www.target.com/p/toy/-/A-123');
   assert.equal(form.elements.name.value, 'Fetched toy');
   assert.equal(form.elements.target.value, 19.99);
+  // The panel keeps what was found at the top: values, not just "Found".
+  assert.equal(element('lookup-found-title').hidden, false);
+  assert.match(element('lookup-fields').innerHTML, /Product name<\/span><span class="lookup-value" title="Fetched toy">Fetched toy<\/span><span class="lookup-badge" data-status="Found">/);
+  assert.match(element('lookup-fields').innerHTML, /Listed price<\/span><span class="lookup-value" title="\$19\.99">\$19\.99/);
+  assert.match(element('lookup-fields').innerHTML, /<img class="lookup-thumb" src="https:\/\/target\.scene7\.com\/toy\.jpg"/);
+  assert.match(element('lookup-fields').innerHTML, /Product link<\/span><span class="lookup-value" title="target\.com">/);
+  // …and the large photo at the top of the form follows the image field.
+  assert.equal(element('edit-photo').hidden, false);
+  assert.match(element('edit-photo').innerHTML, /<img src="https:\/\/target\.scene7\.com\/toy\.jpg" alt="Product photo"/);
 
   // Editing an existing Searching item: the finish step starts on "not bought yet".
   assert.equal(element('lookup-finish').hidden, false);
@@ -742,6 +774,19 @@ async function choicesShown() {
   paint(40, 50, 80, 80, () => [255, 255, 255, 255]);
   assert.equal(context.test.findPhotoBox({ data: pixels, width: W, height: H }), null, 'text, a flat button and an icon are not photos');
 
+  // Order-page layout (TikTok order details): the photo sits in a bordered card with its title 4px away and a divider
+  // below, and its top is a pale wall. Growing through every textured tile merged it all into one too-wide region.
+  const orderPage = orderPagePixels();
+  const box = context.test.findPhotoBox(orderPage);
+  assert.ok(box, 'the product photo on an order page is found');
+  assert.ok(box.x >= 38 && box.x + box.w <= 122, `stays out of the title text: ${JSON.stringify(box)}`);
+  assert.ok(box.y >= 58 && box.y + box.h <= 142 && box.h >= 56 && box.w >= 76, `covers the colourful photo: ${JSON.stringify(box)}`);
+  // A short title beside the photo merges into a box that's still photo-shaped (124×80). The tight photo-only box inside
+  // it must survive (it used to be dropped as a duplicate) and come first.
+  const shortTitle = orderPagePixels(40);
+  const top = context.test.findPhotoBox(shortTitle);
+  assert.ok(top && top.x >= 38 && top.x + top.w <= 122, `photo without its title comes first: ${JSON.stringify(top)}`);
+
   // Photos: http(s) links, or an inline JPEG that fits a cell; nothing else.
   const jpeg = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
   assert.equal(context.test.validImage(jpeg), jpeg);
@@ -776,9 +821,12 @@ async function choicesShown() {
   assert.equal(infos.at(-1)[1].photoChars, jpeg.length);
   assert.match(element('pick-photo-list').innerHTML, /<img class="pick-photo" src="data:image\/jpeg;base64,/);
   assert.match(element('pick-photo-list').innerHTML, /value="1" >No photo/);
+  assert.match(element('lookup-fields').innerHTML, /Product image<\/span><img class="lookup-thumb" src="data:image\/jpeg;base64,/);
+  assert.match(element('edit-photo').innerHTML, /src="data:image\/jpeg;base64,/);
   element('pick-photo-list').querySelector = () => ({ value: '1' });
   element('review-details').onclick();
   assert.equal(form.elements.imageUrl.value, '');
+  assert.equal(element('edit-photo').hidden, true, 'no photo picked: no large photo');
   element('pick-photo-list').querySelector = () => ({});
   // Large text is read once; an existing image link is kept.
   context.test.openEditor('gifts', null, null, true);
