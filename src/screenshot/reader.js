@@ -1,6 +1,6 @@
 'use strict';
 // Add from a screenshot: Tesseract.js reads the image in the browser (nothing is uploaded), loaded only on first
-// use. The text goes to screenshot-text.js, the pixels to photo-finder.js, and the results to the lookup panel.
+// use. The text goes to text.js, the pixels to photo-finder.js, and the results to the lookup panel.
 
 const TESSERACT_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
 const TESSERACT_SRI = 'sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F';

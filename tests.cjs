@@ -241,11 +241,11 @@ context.window.google = context.google = {
     },
   },
 };
-// Load the app's scripts the way the page does: the js/ files in index.html's order, sharing one global scope.
+// Load the app's scripts the way the page does: the src/ files in index.html's order, sharing one global scope.
 const scripts = [
-  ...fs.readFileSync(__dirname + '/index.html', 'utf8').matchAll(/<script src="(js\/[^"]+)" defer><\/script>/g),
+  ...fs.readFileSync(__dirname + '/index.html', 'utf8').matchAll(/<script src="(src\/[^"]+)" defer><\/script>/g),
 ].map(m => m[1]);
-assert.ok(scripts.length > 5, 'index.html lists the js/ scripts');
+assert.ok(scripts.length > 5, 'index.html lists the src/ scripts');
 for (const file of scripts)
   vm.runInContext(fs.readFileSync(__dirname + '/' + file, 'utf8'), context, { filename: file });
 vm.runInContext(
