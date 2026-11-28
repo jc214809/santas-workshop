@@ -131,9 +131,8 @@ GitHub Pages cannot execute Python or host a live API. The product API is a smal
 
 The Worker source and manual deployment workflow are in `api/` and `.github/workflows/deploy-product-api.yml`. To deploy it:
 
-1. Create or use a Cloudflare account and create an API token with permission to deploy Workers.
+1. Create or use a Cloudflare account and create an API token with **Workers Scripts: Edit** and **Account Settings: Read** permissions.
 2. In the GitHub repository, open **Settings → Secrets and variables → Actions** and add repository secrets named `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
-3. Under **Actions → Deploy product details API → Run workflow**, deploy the Worker. The endpoint will be `https://santas-workshop-product-api.<your-account-subdomain>.workers.dev`.
-4. Replace `PRODUCT_API_URL` near the top of `app.js` with that endpoint, commit and push the change. GitHub Pages then uses the hosted API for **Add from link**.
+3. Under **Actions → Deploy product details API → Run workflow**, deploy the Worker. The workflow configures the app endpoint automatically, then GitHub Pages redeploys with **Add from link** connected.
 
 The API currently allows common store domains including Target and only accepts HTTPS. It returns public product metadata, does not sign in or purchase, and does not store submitted URLs. A store may still block automated requests or omit product data. The Worker does not need an API key or secret for public product-page fetching.

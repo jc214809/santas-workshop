@@ -2,7 +2,7 @@ name: Deploy product details API
 on:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -11,7 +11,35 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npx --yes wrangler@4 deploy --config api/wrangler.toml
+      - name: Deploy Worker
+        run: npx --yes wrangler@4 deploy --config api/wrangler.toml
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Configure the app endpoint
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          SUBDOMAIN=$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
+          test -n "$SUBDOMAIN" && test "$SUBDOMAIN" != "null"
+          API_URL="https://santas-workshop-product-api.$SUBDOMAIN.workers.dev"
+          python3 - "$API_URL" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path('app.js')
+          s=p.read_text()
+          import re
+          s,n=re.subn(r"const PRODUCT_API_URL='[^']*';", f"const PRODUCT_API_URL='{sys.argv[1]}';", s, count=1)
+          if n != 1: raise SystemExit('Could not set API endpoint in app.js')
+          p.write_text(s)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app.js
+          if ! git diff --cached --quiet; then
+            git commit -m "Configure hosted product API endpoint"
+            git push
+          fi
