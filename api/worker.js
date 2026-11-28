@@ -143,9 +143,20 @@ function tiktokDetails(html) {
   if (typeof image === 'string' && image.startsWith('https://')) details.imageUrl = image;
   return details;
 }
+// What a TikTok page without a product holds instead (component types, error codes), for the error detail.
+function tiktokPageSummary(html) {
+  const raw = html.match(/<script\b[^>]*id=["']__MODERN_ROUTER_DATA__["'][^>]*>([\s\S]*?)<\/script>/i)?.[1];
+  const data = raw ? parseJSON(raw) : null;
+  if (!data || typeof data !== 'object') return {};
+  const routes = Object.keys(data.loaderData || {});
+  const components = Object.values(data.loaderData || {}).flatMap(page => Array.isArray(page?.page_config?.components_map) ? page.page_config.components_map : []);
+  const info = components.find(c => c?.component_type === 'product_info')?.component_data;
+  return { routes: routes.slice(0, 5), components: components.map(c => c?.component_type).slice(0, 20),
+    productError: info ? { code: info.error_code, message: String(info.error_message || '').slice(0, 120), keys: Object.keys(info).slice(0, 12) } : null };
+}
 // Bot-check pages come back as HTTP 200 and would otherwise be saved as a product named
 // "Robot or human?". Recognise them by title or redirect path.
-const BLOCK_TITLES = /^(robot or human\??|access denied|just a moment\.*|access to this page has been denied\.?|robot check|attention required!?.*|let us know you(?:'|’)re not a robot)$/i;
+const BLOCK_TITLES = /^(robot or human\??|access denied|just a moment\.*|access to this page has been denied\.?|robot check|attention required!?.*|let us know you(?:'|’)re not a robot|security check)$/i;
 function isBlockPage(html, pageUrl) {
   const title = htmlText(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '');
   return BLOCK_TITLES.test(title.replace(/\s*[|\-–]\s*[^|\-–]*$/, '').trim()) || BLOCK_TITLES.test(title) || /^\/(blocked|are-you-human)\b/.test(new URL(pageUrl).pathname);
@@ -160,7 +171,11 @@ function withStoreDetails(product, html) {
   }
   if (product.store === 'TikTok Shop') {
     const details = tiktokDetails(html);
-    if (!details) throw new Error('That TikTok link isn’t a TikTok Shop product. Open the product in TikTok Shop and use Share → Copy link.');
+    if (!details) {
+      const page = new URL(product.url);
+      throw Object.assign(new Error('That TikTok link isn’t a TikTok Shop product. Open the product in TikTok Shop and use Share → Copy link.'),
+        { detail: { page: `${page.host}${page.pathname}`, title: htmlText(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').slice(0, 120), hasRouterData: html.includes('__MODERN_ROUTER_DATA__'), bytes: html.length, ...tiktokPageSummary(html) } });
+    }
     // The product ID is in the path; the query is share and tracking data.
     const url = new URL(product.url);
     if (/\/pdp\/|\/view\/product\//.test(url.pathname)) url.search = '';
@@ -171,7 +186,7 @@ function withStoreDetails(product, html) {
 async function fetchProduct(input) {
   let url = new URL(input);
   for (let redirects = 0; redirects <= 4; redirects++) {
-    if (!allowed(url)) throw new Error('This store URL is not supported yet.');
+    if (!allowed(url)) throw Object.assign(new Error('This store URL is not supported yet.'), redirects ? { detail: { redirectedTo: `${url.protocol}//${url.host}${url.pathname}` } } : {});
     const response = await fetch(url.href, {
       redirect: 'manual', signal: AbortSignal.timeout(15000),
       headers: { 'User-Agent': BROWSER_UA, 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9' }
@@ -244,7 +259,8 @@ export default {
       const product = await fetchProduct(productUrl);
       return Response.json(await renderedTargetPrice(product, env.BROWSER), { headers });
     } catch (error) {
-      return Response.json({ error: error.message || 'Product details could not be fetched.' }, { status: 400, headers });
+      // `detail` (where the lookup ended up) is for debugging; the app shows only `error`.
+      return Response.json({ error: error.message || 'Product details could not be fetched.', ...(error.detail ? { detail: error.detail } : {}) }, { status: 400, headers });
     }
   }
 };

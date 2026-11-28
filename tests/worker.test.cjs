@@ -113,6 +113,24 @@ async function lookup(url, env = {}) {
   ({ status, body } = await lookup(tiktokVideo));
   assert.equal(status, 400);
   assert.match(body.error, /isn’t a TikTok Shop product/);
+  assert.equal(body.detail.title, 'Cute sweater haul | TikTok');
+  assert.equal(body.detail.page, 'www.tiktok.com/@someone/video/7400000000000000000');
+  assert.equal(body.detail.hasRouterData, false);
+
+  // TikTok's "Security Check" bot wall is a block, not a "not a product" page.
+  pages = { [tiktokPage]: { body: '<html><head><title>Security Check</title></head><body><div id="captcha"></div></body></html>' } };
+  ({ status, body } = await lookup(tiktokPage));
+  assert.equal(status, 400);
+  assert.equal(body.error, 'TikTok Shop blocked the automatic lookup. Enter the details yourself.');
+
+  // A redirect off the allowlist names where it went (for debugging); a bad first URL doesn't.
+  pages = { [tiktokShare]: { status: 302, body: '', headers: { Location: 'https://www.example.com/landing?x=1' } } };
+  ({ status, body } = await lookup(tiktokShare));
+  assert.equal(status, 400);
+  assert.equal(body.error, 'This store URL is not supported yet.');
+  assert.equal(body.detail.redirectedTo, 'https://www.example.com/landing');
+  ({ body } = await lookup('https://www.example.com/item'));
+  assert.equal(body.detail, undefined);
 
   console.log('Passed Worker checks: Amazon markup, price fallback, empty page, Sam’s Club and Walmart page data, bot-check pages, TikTok Shop.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
