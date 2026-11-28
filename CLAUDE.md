@@ -55,6 +55,7 @@ Read the note before changing its area. Update it in the same PR.
 | --- | --- |
 | Product link lookup: Worker, allowlist, extraction, Target rendered price, client tracker, add from screenshot (Tesseract.js) | `docs/dev/product-lookup.md` |
 | Google sign-in, finding the workbook in Drive, workbook format, save/conflict flow | `docs/dev/sheets-storage.md` |
+| UI refresh: design tokens, buttons, dialogs, layout, list rows, add/edit flows (phased plan) | `docs/dev/ui-plan.md` |
 
 ## File map
 
