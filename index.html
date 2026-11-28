@@ -22,6 +22,16 @@
 </section>
 <footer><span>✦ A little more organized. A little more merry.</span><span id="footer-note">Lists are stored in Google Sheets</span></footer>
 </main>
-<dialog id="editor"><form id="edit-form"><div class="dialog-head"><h2 id="dialog-title"></h2><button type="button" id="close-dialog" aria-label="Close dialog">✕</button></div><div id="fields"></div><p id="edit-status" class="help" role="status"></p><div class="dialog-actions"><button type="button" id="delete-item" class="danger">Delete</button><button type="button" id="cancel">Cancel</button><button type="submit" class="primary">Save changes</button></div></form></dialog>
+<dialog id="editor"><form id="edit-form"><div class="dialog-head"><h2 id="dialog-title"></h2><button type="button" id="close-dialog" aria-label="Close dialog">✕</button></div><div id="fields"></div><p id="edit-status" class="help" role="status"></p><div class="dialog-actions"><button type="button" id="delete-item" class="danger">Delete</button><button type="button" id="cancel">Cancel</button><button type="submit" class="primary">Save changes</button></div></form>
+<section id="lookup-tracker" class="lookup-tracker" aria-labelledby="lookup-title" hidden>
+  <div class="lookup-ticket">
+    <span class="lookup-pizza" aria-hidden="true">🍕</span>
+    <h2 id="lookup-title" tabindex="-1">Product lookup</h2>
+    <p id="lookup-progress" role="status"></p>
+    <ul id="lookup-fields" class="lookup-fields"></ul>
+    <button type="button" id="lookup-dismiss">Cancel lookup</button>
+  </div>
+</section>
+</dialog>
 <dialog id="settings"><form id="settings-form"><div class="dialog-head"><h2>Connect your workshop</h2><button type="button" id="close-settings" aria-label="Close settings">✕</button></div><p>Use your Google account to open your workshop. Changes save directly to the connected spreadsheet.</p><label>Existing spreadsheet (optional)<input id="sheet-id" placeholder="Paste a Google Sheets link, or leave blank"></label><p id="sign-in-status" class="help" role="status"></p><p class="help">Leave blank to reopen the workbook remembered for your Google account on this browser, or create a new one. Keep your workbook restricted to keep gifts a surprise.</p><div class="dialog-actions"><button type="button" id="cancel-settings">Cancel</button><button class="primary" type="submit">Sign in &amp; connect</button></div></form></dialog>
 </body></html>

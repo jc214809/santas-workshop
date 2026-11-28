@@ -20,7 +20,7 @@ function validate(data){
  function item(g,personal){if(!statuses.includes(g.status))throw Error('Invalid gift status.');if(!g.name?.trim())throw Error('A gift needs a name.');if(!personal&&g.recipientId!==null&&!people.has(g.recipientId))throw Error('Gift points to an unknown recipient.');const url=text(g.url,2000),imageUrl=text(g.imageUrl||'',2000);if(url&&!validURL(url))throw Error('Product links must start with http or https.');if(imageUrl&&!validURL(imageUrl))throw Error('Image links must start with http or https.');return {id:id(g.id),name:text(g.name,200),...(!personal?{recipientId:g.recipientId}:{}),status:g.status,store:text(g.store,200),paid:price(g.paid),target:price(g.target),url,imageUrl,notes:text(g.notes),icon:text(g.icon||'🎁',20)}}
  return {version:1,recipients,gifts:data.gifts.map(g=>item(g,false)),watchlist:data.watchlist.map(g=>item(g,true))};
 }
-let state=null,view='christmas',editing=null,session=null,busy=false,signingIn=false;
+let state=null,view='christmas',editing=null,session=null,busy=false,signingIn=false,lookup=null;
 function notice(message){$('notice').textContent=message;$('notice').classList.toggle('visible',!!message)}
 function isConnected(){return Boolean(state&&session&&Date.now()<session.expiresAt)}
 function lock(){
@@ -28,6 +28,7 @@ function lock(){
  session=null;
  state=null;
  editing=null;
+ resetLookup();
  $('editor').close();
  $('fields').replaceChildren();
  $('edit-status').textContent='';
@@ -74,8 +75,87 @@ function openEditor(kind,id=null,recipientId=null,linkMode=false){
  else{const g=obj||{name:'',recipientId,status:'Searching',store:'',paid:null,target:null,url:'',imageUrl:'',notes:'',icon:'🎁'};
  $('fields').innerHTML=(linkMode?input('Product link','url',g.url,'url','required maxlength="2000" placeholder="Paste a store link"')+`<button type="button" id="fetch-product" class="fetch-product">Fetch details</button>`:'')+input('Gift name','name',g.name,'text','required maxlength="200"')+(!personal?`<label>Recipient<select name="recipientId"><option value="">Unassigned idea</option>${state.recipients.map(r=>`<option value="${esc(r.id)}" ${r.id===g.recipientId?'selected':''}>${esc(r.name)}</option>`).join('')}</select></label>`:'')+`<div class="field-row"><label>Status<select name="status">${statuses.map(s=>`<option ${s===g.status?'selected':''}>${s}</option>`).join('')}</select></label>${input('Store','store',g.store,'text','maxlength="200"')}</div><div class="field-row">${input('Paid price ($, blank = unknown)','paid',g.paid,'number','min="0" max="1000000000" step="0.01"')}${input('Target price ($)','target',g.target,'number','min="0" max="1000000000" step="0.01"')}</div>`+(linkMode?'':input('Product link (optional)','url',g.url,'url','maxlength="2000"'))+input('Product image link (optional)','imageUrl',g.imageUrl,'url','maxlength="2000"')+input('Icon / emoji','icon',g.icon,'text','maxlength="20"')+`<label>Notes<textarea name="notes" rows="3" maxlength="4000">${esc(g.notes)}</textarea></label>`;}
  $('editor').showModal();
- const fetchButton=$('fetch-product');if(fetchButton)fetchButton.onclick=async()=>{const form=$('edit-form'),url=form.elements.url.value.trim();if(!url){$('edit-status').textContent='Paste a product link first.';return}const currentEdit=editing;fetchButton.disabled=true;fetchButton.textContent='Fetching…';try{const response=await fetch(`${PRODUCT_API_URL}/fetch?url=${encodeURIComponent(url)}`);const data=await response.json();if(!isConnected()||editing!==currentEdit||!$('editor').open)return;if(!response.ok)throw Error(data.error||'Could not fetch product details.');if(data.name)form.elements.name.value=data.name;if(data.store)form.elements.store.value=data.store;if(data.imageUrl)form.elements.imageUrl.value=data.imageUrl;if(data.price!==null&&data.price!==undefined&&data.currency==='USD')form.elements.target.value=data.price;if(data.currency&&data.currency!=='USD'){form.elements.notes.value=`Listed price detected in ${data.currency}; convert to USD before entering a target price.\n`+form.elements.notes.value}$('edit-status').textContent=`Fetched available details from ${data.store||'the store'}. ${data.price==null?'The store did not provide a price. You can enter it manually.':'Review the details, then save the item.'}`}catch(err){if(editing===currentEdit&&$('editor').open)$('edit-status').textContent=err.message}finally{fetchButton.disabled=false;fetchButton.textContent='Fetch details from link'}};
+ const fetchButton=$('fetch-product');
+ if(fetchButton)fetchButton.onclick=fetchProductDetails;
 }
+
+const lookupFields=[
+ ['name','Product name'],['store','Store'],['price','Listed price'],
+ ['currency','Currency'],['imageUrl','Product image'],['url','Product link']
+];
+function showLookupFields(products={},pending=false){
+ $('lookup-fields').innerHTML=lookupFields.map(([key,label])=>{
+  const found=key==='currency'?products.price!=null&&Boolean(products.currency):
+   key==='price'?typeof products.price==='number':Boolean(products[key]);
+  const status=pending?'Checking':found?'Found':'Unavailable';
+  return `<li><span>${label}</span><span class="lookup-badge" data-status="${status}">${status}</span></li>`;
+ }).join('');
+}
+function resetLookup(){
+ if(lookup)lookup.abort();
+ lookup=null;
+ $('lookup-tracker').hidden=true;
+ $('edit-form').inert=false;
+}
+$('lookup-dismiss').onclick=()=>{
+ resetLookup();
+ $('fetch-product')?.focus();
+};
+
+async function fetchProductDetails(){
+ const form=$('edit-form');
+ const url=validURL(form.elements.url.value.trim());
+ const status=$('edit-status');
+ if(!url){status.textContent='Paste a valid product link first.';return}
+ if(lookup||!isConnected())return;
+
+ const controller=new AbortController();
+ const currentEdit=editing;
+ lookup=controller;
+ status.textContent='';
+ showLookupFields({},true);
+ $('lookup-progress').textContent='Checking the store’s product page…';
+ $('lookup-dismiss').textContent='Cancel lookup';
+ $('lookup-tracker').hidden=false;
+ form.inert=true;
+ $('lookup-title').focus();
+
+ const slow=setTimeout(()=>{
+  if(lookup===controller)$('lookup-progress').textContent='Still checking the store. Prices can take longer to load.';
+ },4500);
+ const timeout=setTimeout(()=>controller.abort(),40000);
+ const isCurrent=()=>lookup===controller&&editing===currentEdit&&$('editor').open&&isConnected();
+ try{
+  const response=await fetch(`${PRODUCT_API_URL}/fetch?url=${encodeURIComponent(url)}`,{signal:controller.signal});
+  const product=await response.json();
+  if(!isCurrent())return;
+  if(!response.ok)throw Error(product.error||'Could not fetch product details.');
+  if(product.name)form.elements.name.value=product.name;
+  if(product.store)form.elements.store.value=product.store;
+  if(product.imageUrl)form.elements.imageUrl.value=product.imageUrl;
+  if(typeof product.price==='number'&&product.currency==='USD')form.elements.target.value=product.price;
+  if(typeof product.price==='number'&&product.currency&&product.currency!=='USD'){
+   const note=`Listed price: ${product.price} ${product.currency}. Convert to USD before entering a target price.`;
+   form.elements.notes.value=`${note}\n${form.elements.notes.value}`.slice(0,4000);
+  }
+  showLookupFields(product);
+  const message=product.price==null?'The store didn’t return a price. You can enter it manually.':'Review the details before saving.';
+  $('lookup-progress').textContent=message;
+  status.textContent=message;
+  $('lookup-dismiss').textContent='Review details';
+ }catch(error){
+  if(!isCurrent())return;
+  const message=error.name==='AbortError'?'The store took too long to respond.':error.message;
+  showLookupFields();
+  $('lookup-progress').textContent=message;
+  status.textContent=message;
+  $('lookup-dismiss').textContent='Back to form';
+ }finally{
+  clearTimeout(slow);
+  clearTimeout(timeout);
+ }
+}
+
 $('edit-form').addEventListener('submit',async event=>{
  event.preventDefault();
  if(!isConnected()||busy||!editing)return;
@@ -110,9 +190,13 @@ $('delete-item').onclick=async()=>{
  if(await saveToSheet(next,'Deleted from Google Sheets.'))$('editor').close();
 };
 for(const id of ['close-dialog','cancel'])$(id).onclick=()=>{if(!busy)$('editor').close()};
-$('editor').addEventListener('cancel',event=>{if(busy)event.preventDefault()});
+$('editor').addEventListener('cancel',event=>{
+ if(busy||lookup)event.preventDefault();
+ if(lookup)$('lookup-dismiss').click();
+});
 $('editor').addEventListener('close',()=>{
  if($('editor').open)return;
+ resetLookup();
  editing=null;
  $('fields').replaceChildren();
  $('edit-status').textContent='';
