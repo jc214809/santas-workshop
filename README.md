@@ -32,9 +32,9 @@ The public site shows a sign-in screen until Google authorizes access and the wo
 Adding, editing, deleting, or importing records writes to the connected Google Sheet before the app shows the updated list. Sign-out and session expiry clear the displayed list. Google tokens and the open list are held in memory. A JSON export contains the connected workbook’s app data and should be kept private.
 
 **Sharing one list (e.g. with your spouse):**
-1. In the app, click **Open workbook** → **Share**, and add their Google account as an Editor.
+1. Click **Add editor** and enter their Google email. They become a named Editor on the workbook, and Google emails them a link to the app. The first time, Google asks you to let the app manage "only the specific Google Drive files you use with this app". (Or use **Open workbook** → **Share** in Google Sheets.)
 2. If the OAuth app is in Testing mode, add them as a test user (see Google Sheets setup below).
-3. Click **Invite** and send them the link. On a phone it opens the share sheet; on a computer it copies the link.
+3. Optionally click **Invite** to send the link yourself. On a phone it opens the share sheet; on a computer it copies the link.
 
 Opening the invite pre-fills **Sign in with Google** with your workbook, and the app remembers it for their account after that. The invite link only says *which* workbook to open. Access still comes from Google's sharing, and they'll see every gift in the workbook.
 
@@ -55,6 +55,7 @@ The app is configured with the same **public OAuth web client ID** used by Disne
 5. If the OAuth app is in Testing mode, add each intended Google account as a test user. Google may require verification for wider public use. Reusing the Disney client also reuses its app name/branding on Google’s consent screen; create a separate client/project later if you want independent branding and consent.
 6. Open the app and choose **Sign in with Google**. Paste the link to your existing workbook or leave the field blank to reopen your remembered workbook or create a new one.
 7. Make edits in the app. Use **Open workbook** to inspect the saved data and **Refresh from Sheets** to load edits made elsewhere.
+8. For **Add editor**: in the same project, enable the **Google Drive API** (APIs & Services → Library), and under **Google Auth Platform → Data Access** add the `https://www.googleapis.com/auth/drive.file` scope. Until then, Add editor says to use Open workbook → Share. Add editor only works for workbooks the app created; use Google's Share dialog for a sheet you made yourself in Google Sheets.
 
 The app stores rows in `SantaWorkshop!A:B`:
 

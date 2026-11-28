@@ -60,6 +60,7 @@ function lock(){
  editing=null;
  resetLookup();
  $('editor').close();
+ $('share-dialog').close();
  $('fields').replaceChildren();
  $('edit-status').textContent='';
  $('search').value='';
@@ -92,7 +93,7 @@ function render(){
  if(view==='personal'){$('cards').innerHTML=`<section class="recipient wide"><div class="recipient-head"><span class="avatar">☆</span><div><h3>Personal watchlist</h3><small>Separate from Christmas budgets · historical quotes only</small></div></div><div class="gift-list">${state.watchlist.filter(g=>matches(g)).map(g=>giftHTML(g,true)).join('')||'<p class="empty">No matching items. Add something you’re watching.</p>'}</div></section>`}
  else{const groups=[...state.recipients,{id:null,name:'Up for grabs',budget:null}];$('cards').innerHTML=groups.map(r=>{const gifts=state.gifts.filter(g=>r.id===null?!g.recipientIds.length:g.recipientIds.includes(r.id)),shown=gifts.filter(g=>matches(g,r.name)),t=totals(gifts,r.id);if((query||filter!=='all')&&!shown.length)return '';return `<section class="recipient ${r.id===null?'wide':''}"><div class="recipient-head"><span class="avatar" aria-hidden="true">${r.id===null?'✧':esc(r.name.charAt(0).toUpperCase())}</span><div><h3>${esc(r.name)}</h3><small>${gifts.length} gift${gifts.length===1?'':'s'} · ${gifts.filter(bought).length} purchased</small></div>${r.id!==null?`<button data-person="${esc(r.id)}" aria-label="Edit ${esc(r.name)} recipient">Edit person</button>`:''}</div><div class="gift-list">${shown.map(g=>giftHTML(g,false,r.id)).join('')||'<p class="empty">A little magic starts with an idea. Add their first gift.</p>'}</div><div class="recipient-foot"><span>${money(t.spent)} known spend${t.unknown?` · ${t.unknown} price${t.unknown===1?'':'s'} unknown`:''}${r.id!==null?`<br>${r.budget===null?'Budget not set':`${money(r.budget)} budget · ${money(Math.max(0,r.budget-t.spent))} remaining${t.spent>r.budget?' · over budget':''}`}`:''}</span><button data-add-for="${esc(r.id??'')}">＋ Add gift</button></div></section>`}).join('')||'<p class="empty wide">No matches. Try another search or status.</p>'}
  $('storage-state').textContent=busy?'Working with Google Sheets…':`Google Sheets · ${money(budget)} total set budgets`;
- for(const id of ['load-shared','disconnect','open-sheet','invite'])$(id).hidden=false;
+ for(const id of ['load-shared','disconnect','open-sheet','invite','add-editor'])$(id).hidden=false;
  $('load-shared').disabled=busy;
  $('disconnect').disabled=busy;
  $('open-sheet').href=`https://docs.google.com/spreadsheets/d/${encodeURIComponent(session.sheetId)}/edit`;
@@ -412,6 +413,7 @@ $('settings-form').onsubmit=event=>{
     try{
      const profile=await googleRequest(current,'https://openidconnect.googleapis.com/v1/userinfo');
      if(typeof profile.sub!=='string'||!profile.sub)throw Error('Google could not identify the signed-in account.');
+     current.sub=profile.sub;
      const key=WORKBOOK_KEY+profile.sub;
      let remembered='';
      try{remembered=localStorage.getItem(key)||''}catch{}
@@ -448,6 +450,94 @@ $('settings-form').onsubmit=event=>{
   client.requestAccessToken({prompt:'select_account'});
  }catch(error){fail(error.message)}
 };
+
+// Add editor: Google Drive's narrowest scope (files this app created), asked for only when needed.
+const DRIVE_SCOPE='https://www.googleapis.com/auth/drive.file';
+const ROLE_LABELS={owner:'Owner',organizer:'Owner',fileOrganizer:'Editor',writer:'Editor',commenter:'Commenter',reader:'Viewer'};
+function driveToken(current){
+ if(current.drive&&Date.now()<current.drive.expiresAt-60000)return Promise.resolve(current.drive.token);
+ return new Promise((resolve,reject)=>{
+  if(!window.google?.accounts?.oauth2)return reject(Error('Google sign-in is unavailable. Check your connection or browser content blocker.'));
+  const client=google.accounts.oauth2.initTokenClient({
+   client_id:DEFAULT_CLIENT,
+   scope:DRIVE_SCOPE,
+   include_granted_scopes:true,
+   error_callback:()=>reject(Error('Google sign-in was cancelled or blocked.')),
+   callback:result=>{
+    if(result.error||!result.access_token||!google.accounts.oauth2.hasGrantedAllScopes(result,DRIVE_SCOPE))return reject(Error('Google Drive access wasn’t granted, so the app can’t add editors. Use Open workbook → Share instead.'));
+    resolve(result);
+   }
+  });
+  client.requestAccessToken({prompt:'',login_hint:current.sub});
+ }).then(async result=>{
+  // Only share as the account that's signed in to this list.
+  const response=await fetch('https://openidconnect.googleapis.com/v1/userinfo',{cache:'no-store',headers:{Authorization:`Bearer ${result.access_token}`}});
+  const profile=await response.json().catch(()=>({}));
+  if(!response.ok||profile.sub!==current.sub)throw Error('Choose the same Google account you signed in with, then try again.');
+  current.drive={token:result.access_token,expiresAt:Date.now()+Number(result.expires_in||3600)*1000};
+  return current.drive.token;
+ });
+}
+async function driveRequest(current,path,options={}){
+ if(current!==session)throw Error('Sign in again to open your list.');
+ const token=await driveToken(current);
+ const response=await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(current.sheetId)}/permissions${path}`,{
+  ...options,
+  cache:'no-store',
+  headers:{Authorization:`Bearer ${token}`,...(options.body?{'Content-Type':'application/json'}:{})}
+ });
+ const body=await response.json().catch(()=>({}));
+ if(response.ok)return body;
+ const message=body.error?.message||'';
+ const reasons=JSON.stringify(body.error?.errors||body.error?.details||[]);
+ if(response.status===401){current.drive=null;throw Error('Google Drive access expired. Try again.')}
+ if(/accessNotConfigured|SERVICE_DISABLED|has not been used|is disabled/i.test(message+reasons))throw Error('The Google Drive API isn’t turned on for this app yet. Use Open workbook → Share for now.');
+ if(response.status===404||/appNotAuthorizedToFile|insufficientFilePermissions|insufficientPermissions/i.test(reasons+message))throw Error('The app can only share workbooks it created. Use Open workbook → Share instead.');
+ throw Error(message||'Google Drive couldn’t share this workbook.');
+}
+function showPeople(people){
+ const order={owner:0,organizer:0,fileOrganizer:1,writer:1,commenter:2,reader:3};
+ const list=(people||[]).filter(p=>p&&typeof p==='object').sort((a,b)=>(order[a.role]??9)-(order[b.role]??9));
+ $('share-heading').hidden=!list.length;
+ $('share-people').innerHTML=list.map(p=>{
+  const who=p.type==='anyone'?'Anyone with the link':p.type==='domain'?`Anyone at ${p.domain||'your organization'}`:p.displayName&&p.emailAddress?`${p.displayName} (${p.emailAddress})`:p.emailAddress||p.displayName||'Someone';
+  return `<li><span>${esc(who)}</span><small>${esc(ROLE_LABELS[p.role]||p.role||'')}</small></li>`;
+ }).join('');
+}
+let sharing=false;
+$('add-editor').onclick=()=>{
+ if(!isConnected()||busy)return;
+ $('share-email').value='';
+ $('share-status').textContent='';
+ showPeople([]);
+ $('share-dialog').showModal();
+};
+for(const id of ['close-share','cancel-share'])$(id).onclick=()=>{if(!sharing)$('share-dialog').close()};
+$('share-dialog').addEventListener('cancel',event=>{if(sharing)event.preventDefault()});
+async function addEditor(){
+ const current=session,email=$('share-email').value.trim(),status=$('share-status');
+ if(!isConnected()||sharing)return;
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254){status.textContent='Enter their Google email address.';return}
+ sharing=true;
+ $('share-submit').disabled=true;
+ status.textContent='Adding them as an editor…';
+ try{
+  const message=`I added you to our Christmas list in Santa’s Workshop. Open it here: ${inviteLink(current.sheetId)}`;
+  const params=new URLSearchParams({sendNotificationEmail:'true',emailMessage:message,supportsAllDrives:'true',fields:'id,emailAddress,role'});
+  await driveRequest(current,`?${params}`,{method:'POST',body:JSON.stringify({type:'user',role:'writer',emailAddress:email})});
+  if(current!==session)return;
+  status.textContent=`${email} is now an editor. Google emailed them the link.`;
+  $('share-email').value='';
+  const people=await driveRequest(current,'?'+new URLSearchParams({supportsAllDrives:'true',fields:'permissions(id,type,role,emailAddress,displayName,domain)'}));
+  if(current===session)showPeople(people.permissions);
+ }catch(error){
+  if(current===session)status.textContent=error.message;
+ }finally{
+  sharing=false;
+  $('share-submit').disabled=false;
+ }
+}
+$('share-form').addEventListener('submit',event=>{event.preventDefault();addEditor()});
 
 async function googleRequest(current,url,options={}){
  if(current!==session||Date.now()>=current.expiresAt)throw Error('Sign in again to open your list.');

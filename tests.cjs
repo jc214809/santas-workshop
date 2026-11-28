@@ -31,6 +31,11 @@ let account;
 let rows = [];
 let created = 0;
 const copied = [];
+const driveCalls = [];
+const driveConsents = [];
+let driveFailure = null;
+let driveGranted = true;
+let driveAccount = 'alice';
 const replaced = [];
 let productOk = true;
 let productResponse = {
@@ -53,6 +58,18 @@ const context = vm.createContext({
   history: { replaceState(state, title, url) { replaced.push(url); } },
   navigator: { clipboard: { writeText: async text => { copied.push(text); } } },
   fetch: async (url, options) => {
+    // Google Drive, called with the separate Drive token from "Add editor".
+    if (options?.headers?.Authorization === 'Bearer drive-token') {
+      const parsed = new URL(url);
+      if (parsed.hostname === 'openidconnect.googleapis.com') return { ok: true, json: async () => ({ sub: driveAccount }) };
+      driveCalls.push({ method: options.method || 'GET', path: parsed.pathname, query: Object.fromEntries(parsed.searchParams), body: options.body && JSON.parse(options.body) });
+      if (driveFailure) return { ok: false, status: driveFailure.status, json: async () => ({ error: driveFailure.error }) };
+      if (options.method === 'POST') return { ok: true, status: 200, json: async () => ({ id: 'p2', role: 'writer' }) };
+      return { ok: true, status: 200, json: async () => ({ permissions: [
+        { type: 'user', role: 'writer', emailAddress: 'wife@example.com' },
+        { type: 'user', role: 'owner', emailAddress: 'alice@example.com', displayName: 'Alice <b>' },
+      ] }) };
+    }
     if (url.startsWith('https://santas-workshop-product-api.')) {
       // The app sends the cleaned link (tracking such as ref= removed).
       assert.equal(new URL(url).searchParams.get('url'), 'https://www.target.com/p/toy/-/A-123');
@@ -78,10 +95,18 @@ const context = vm.createContext({
   },
 });
 context.window.google = context.google = { accounts: { oauth2: {
-  initTokenClient(config) { callback = config.callback; return { requestAccessToken() {} }; },
+  initTokenClient(config) {
+    // The Drive scope is a separate, on-demand consent; answer it straight away.
+    if (config.scope === 'https://www.googleapis.com/auth/drive.file') return { requestAccessToken(options) {
+      driveConsents.push(options);
+      config.callback(driveGranted ? { access_token: 'drive-token', expires_in: 3600, scope: config.scope } : { error: 'access_denied' });
+    } };
+    callback = config.callback; return { requestAccessToken() {} };
+  },
+  hasGrantedAllScopes: (result, scope) => (result.scope || '').split(' ').includes(scope),
 }}};
 vm.runInContext(fs.readFileSync(__dirname + '/app.js', 'utf8') +
-  '\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,cleanProductURL,readInvite};', context);
+  '\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,cleanProductURL,readInvite,addEditor,forgetDrive:()=>{session.drive=null}};', context);
 
 async function signIn(id, sheet = '') {
   account = id;
@@ -201,6 +226,56 @@ async function signIn(id, sheet = '') {
   await element('invite').onclick();
   assert.equal(copied.at(-1), 'https://jc214809.github.io/santas-workshop/?sheet=old-workbook-for-alice');
   assert.match(element('notice').textContent, /Invite link copied\. They also need edit access/);
+
+  // Add editor: asks for Drive access once, shares as a writer with a Google email, then lists who has access.
+  assert.equal(element('add-editor').hidden, false);
+  element('share-dialog').showModal = () => {};
+  element('add-editor').onclick();
+  element('share-email').value = 'not an email';
+  await context.test.addEditor();
+  assert.equal(element('share-status').textContent, 'Enter their Google email address.');
+  assert.equal(driveCalls.length, 0);
+  element('share-email').value = ' wife@example.com ';
+  await context.test.addEditor();
+  assert.equal(driveConsents.length, 1);
+  assert.equal(driveConsents[0].login_hint, 'alice');
+  const [post, listing] = driveCalls;
+  assert.equal(post.method, 'POST');
+  assert.equal(post.path, '/drive/v3/files/old-workbook-for-alice/permissions');
+  assert.equal(JSON.stringify(post.body), '{"type":"user","role":"writer","emailAddress":"wife@example.com"}');
+  assert.equal(post.query.sendNotificationEmail, 'true');
+  assert.match(post.query.emailMessage, /https:\/\/jc214809\.github\.io\/santas-workshop\/\?sheet=old-workbook-for-alice/);
+  assert.equal(listing.method, 'GET');
+  assert.equal(element('share-status').textContent, 'wife@example.com is now an editor. Google emailed them the link.');
+  assert.match(element('share-people').innerHTML, /Alice &lt;b&gt; \(alice@example\.com\)<\/span><small>Owner/);
+  assert.match(element('share-people').innerHTML, /wife@example\.com<\/span><small>Editor/);
+  assert.ok(element('share-people').innerHTML.indexOf('Owner') < element('share-people').innerHTML.indexOf('Editor'));
+
+  // The Drive token is reused, and Google's errors become plain next steps.
+  element('share-email').value = 'friend@example.com';
+  driveFailure = { status: 403, error: { message: 'Google Drive API has not been used in project 1 before or it is disabled.', errors: [{ reason: 'accessNotConfigured' }] } };
+  await context.test.addEditor();
+  assert.equal(driveConsents.length, 1);
+  assert.match(element('share-status').textContent, /Drive API isn’t turned on for this app yet/);
+  driveFailure = { status: 404, error: { message: 'File not found: x.', errors: [{ reason: 'notFound' }] } };
+  await context.test.addEditor();
+  assert.match(element('share-status').textContent, /can only share workbooks it created/);
+  driveFailure = { status: 403, error: { message: 'The user has not granted the app access to the file.', errors: [{ reason: 'appNotAuthorizedToFile' }] } };
+  await context.test.addEditor();
+  assert.match(element('share-status').textContent, /can only share workbooks it created/);
+  driveFailure = null;
+
+  // Declined consent, or consent from a different Google account, shares nothing.
+  const sessionBefore = driveCalls.length;
+  context.test.forgetDrive();
+  driveGranted = false;
+  await context.test.addEditor();
+  assert.match(element('share-status').textContent, /Drive access wasn’t granted/);
+  driveGranted = true; driveAccount = 'mallory';
+  await context.test.addEditor();
+  assert.match(element('share-status').textContent, /same Google account/);
+  assert.equal(driveCalls.length, sessionBefore);
+  driveAccount = 'alice';
 
   // Opening an invite link pre-fills sign-in with that workbook, then the link is tidied away.
   element('disconnect').onclick();
@@ -322,5 +397,5 @@ async function signIn(id, sheet = '') {
   assert.equal(element('lookup-tracker').hidden, true);
   assert.equal(form.elements.url.required, false);
   productOk = true;
-  console.log('Passed sign-in gating, Sheets saves, sign-out, account isolation, fetch while editing, link-first add with quick save, link cleanup, invites, shared gifts and Up for grabs.');
+  console.log('Passed sign-in gating, Sheets saves, sign-out, account isolation, fetch while editing, link-first add with quick save, link cleanup, invites, add editor, shared gifts and Up for grabs.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -19,7 +19,7 @@
 <p id="sign-in-message">Sign in with Google to open your Christmas list.</p>
 <section id="stats" hidden class="stats" aria-label="Christmas overview"></section>
 <section id="workspace" class="workspace" hidden><div class="workspace-head"><nav aria-label="Shopping sections"><button data-view="christmas" aria-pressed="true">🎁 Christmas list</button><button data-view="personal" aria-pressed="false">☆ Personal watchlist</button></nav><div class="tools"><button id="export">Export JSON</button><button id="import">Import JSON</button><input id="import-file" type="file" accept="application/json,.json" hidden></div></div>
-<div class="syncbar"><span id="storage-state">Saved to Google Sheets</span><div class="sync-actions"><a id="open-sheet" class="sheet-link" hidden target="_blank" rel="noopener noreferrer">Open workbook</a><button id="invite" hidden>Invite</button><button id="load-shared" hidden>Refresh from Sheets</button><button id="disconnect" hidden>Sign out</button></div></div>
+<div class="syncbar"><span id="storage-state">Saved to Google Sheets</span><div class="sync-actions"><a id="open-sheet" class="sheet-link" hidden target="_blank" rel="noopener noreferrer">Open workbook</a><button id="invite" hidden>Invite</button><button id="add-editor" hidden>Add editor</button><button id="load-shared" hidden>Refresh from Sheets</button><button id="disconnect" hidden>Sign out</button></div></div>
 <div class="section-heading"><div><p class="eyebrow" id="section-eyebrow">THE NICE LIST</p><h2 id="section-title">A little something for everyone.</h2></div><div class="filters"><label><span class="sr-only">Search gifts and recipients</span><input type="search" id="search" placeholder="Search your list…"></label><label><span class="sr-only">Filter by status</span><select id="filter"><option value="all">All statuses</option><option>Searching</option><option>Purchased</option><option>Wrapped</option><option>Delivered</option></select></label></div></div>
 <div id="cards" class="cards"></div>
 </section>
@@ -49,5 +49,12 @@
   </div>
 </section>
 </dialog>
+<dialog id="share-dialog"><form id="share-form"><div class="dialog-head"><h2>Add an editor</h2><button type="button" id="close-share" aria-label="Close add editor">✕</button></div>
+<p class="help">Google emails them a link to this list. Editors see and change every gift in this workbook.</p>
+<label>Their Google email<input id="share-email" type="email" required maxlength="254" autocomplete="email" placeholder="name@gmail.com"></label>
+<p id="share-status" class="help" role="status"></p>
+<h3 class="share-heading" id="share-heading" hidden>Who has access</h3>
+<ul id="share-people" class="share-people"></ul>
+<div class="dialog-actions"><button type="button" id="cancel-share">Close</button><button type="submit" class="primary" id="share-submit">Add editor</button></div></form></dialog>
 <dialog id="settings"><form id="settings-form"><div class="dialog-head"><h2>Connect your workshop</h2><button type="button" id="close-settings" aria-label="Close settings">✕</button></div><p>Use your Google account to open your workshop. Changes save directly to the connected spreadsheet.</p><label>Existing spreadsheet (optional)<input id="sheet-id" placeholder="Paste a Google Sheets link, or leave blank"></label><p id="sign-in-status" class="help" role="status"></p><p class="help">Leave blank to reopen the workbook remembered for your Google account on this browser, or create a new one. Keep your workbook restricted to keep gifts a surprise.</p><div class="dialog-actions"><button type="button" id="cancel-settings">Cancel</button><button class="primary" type="submit">Sign in &amp; connect</button></div></form></dialog>
 </body></html>
