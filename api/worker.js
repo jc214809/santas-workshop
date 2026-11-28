@@ -1,0 +1,119 @@
+const ALLOWED_ORIGIN = 'https://jc214809.github.io';
+const ALLOWED_HOSTS = [
+  'target.com', 'amazon.com', 'walmart.com', 'bestbuy.com', 'lego.com',
+  'sharkninja.com', 'ray-ban.com', 'kohls.com', 'costco.com', 'ebay.com',
+  'apple.com', 'beats.com', 'macy.com', 'bestbuy.ca'
+];
+const MAX_BYTES = 4_000_000;
+
+function cors(request) {
+  const origin = request.headers.get('Origin');
+  const headers = new Headers({ 'Vary': 'Origin', 'Cache-Control': 'no-store' });
+  if (origin === ALLOWED_ORIGIN) {
+    headers.set('Access-Control-Allow-Origin', origin);
+    headers.set('Access-Control-Allow-Methods', 'GET, OPTIONS');
+    headers.set('Access-Control-Allow-Headers', 'Content-Type');
+  }
+  return headers;
+}
+function allowed(url) {
+  if (url.protocol !== 'https:' || url.username || url.password) return false;
+  const host = url.hostname.toLowerCase();
+  return ALLOWED_HOSTS.some(domain => host === domain || host.endsWith(`.${domain}`));
+}
+function decode(s) {
+  return s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+}
+function meta(html, keys) {
+  for (const key of keys) {
+    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`<meta\\b(?=[^>]*(?:property|name|itemprop)=["']${escaped}["'])[^>]*content=["']([^"']*)["'][^>]*>`, 'i');
+    let m = html.match(re);
+    if (!m) {
+      const re2 = new RegExp(`<meta\\b(?=[^>]*(?:property|name|itemprop)=["']${escaped}["'])[^>]*>`, 'i');
+      const tag = html.match(re2)?.[0];
+      m = tag?.match(/content=["']([^"']*)["']/i);
+    }
+    if (m?.[1]) return decode(m[1].trim());
+  }
+  return '';
+}
+function walk(value, found = []) {
+  if (Array.isArray(value)) value.forEach(v => walk(v, found));
+  else if (value && typeof value === 'object') {
+    const type = value['@type'];
+    if ((Array.isArray(type) ? type : [type]).some(t => typeof t === 'string' && t.toLowerCase() === 'product')) found.push(value);
+    Object.values(value).forEach(v => walk(v, found));
+  }
+  return found;
+}
+function extract(html, pageUrl) {
+  const products = [];
+  for (const match of html.matchAll(/<script\b[^>]*type=["']application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    try { products.push(...walk(JSON.parse(decode(match[1])))); } catch {}
+  }
+  const product = products[0] || {};
+  let offers = product.offers || {};
+  if (Array.isArray(offers)) offers = offers.find(x => x && typeof x === 'object') || {};
+  const name = product.name || meta(html, ['og:title', 'twitter:title', 'name']) || html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '';
+  let image = product.image;
+  if (Array.isArray(image)) image = image[0];
+  if (image && typeof image === 'object') image = image.url || image.contentUrl;
+  image = image || meta(html, ['og:image', 'twitter:image']);
+  let rawPrice = offers.price ?? offers.lowPrice ?? meta(html, ['product:price:amount', 'og:price:amount', 'price']);
+  const currency = offers.priceCurrency || meta(html, ['product:price:currency', 'og:price:currency']) || 'USD';
+  if (typeof rawPrice === 'string') rawPrice = rawPrice.replace(/,/g, '');
+  const priceNum = rawPrice === undefined || rawPrice === null || rawPrice === '' ? null : Number(rawPrice);
+  const finalUrl = new URL(pageUrl);
+  const host = finalUrl.hostname.replace(/^www\./, '').split('.')[0];
+  const labels = { target: 'Target', amazon: 'Amazon', walmart: 'Walmart', bestbuy: 'Best Buy', lego: 'LEGO', sharkninja: 'Ninja', 'ray-ban': 'Ray-Ban', kohls: 'Kohl’s', costco: 'Costco', ebay: 'eBay', apple: 'Apple', beats: 'Beats', macys: 'Macy’s' };
+  return {
+    url: finalUrl.href,
+    name: decode(String(name).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 200),
+    store: labels[host] || host.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
+    price: Number.isFinite(priceNum) && priceNum >= 0 ? Math.round(priceNum * 100) / 100 : null,
+    currency: String(currency).toUpperCase(),
+    imageUrl: image ? new URL(image, finalUrl).href : ''
+  };
+}
+async function fetchProduct(input) {
+  let url = new URL(input);
+  for (let redirects = 0; redirects <= 4; redirects++) {
+    if (!allowed(url)) throw new Error('This store URL is not supported yet.');
+    const response = await fetch(url.href, {
+      redirect: 'manual', signal: AbortSignal.timeout(15000),
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; SantasWorkshop/1.0)', 'Accept': 'text/html,application/xhtml+xml' }
+    });
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const location = response.headers.get('Location');
+      if (!location || redirects === 4) throw new Error('The store redirected too many times.');
+      url = new URL(location, url);
+      continue;
+    }
+    if (!response.ok) throw new Error(`The store returned HTTP ${response.status}.`);
+    const type = response.headers.get('Content-Type') || '';
+    if (!type.includes('text/html')) throw new Error('The link did not return a product web page.');
+    const html = await response.text();
+    if (html.length > MAX_BYTES) throw new Error('The product page is too large to process.');
+    return extract(html, response.url || url.href);
+  }
+  throw new Error('Could not reach the product page.');
+}
+export default {
+  async fetch(request) {
+    const headers = cors(request);
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
+    const url = new URL(request.url);
+    if (request.method !== 'GET') return Response.json({ error: 'Method not allowed.' }, { status: 405, headers });
+    if (url.pathname === '/health') return Response.json({ ok: true }, { headers });
+    if (url.pathname !== '/fetch') return Response.json({ error: 'Not found.' }, { status: 404, headers });
+    try {
+      const productUrl = url.searchParams.get('url');
+      if (!productUrl || productUrl.length > 2048) throw new Error('Enter a product URL under 2,048 characters.');
+      const product = await fetchProduct(productUrl);
+      return Response.json(product, { headers });
+    } catch (error) {
+      return Response.json({ error: error.message || 'Product details could not be fetched.' }, { status: 400, headers });
+    }
+  }
+};

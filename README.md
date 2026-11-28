@@ -124,3 +124,16 @@ python3 fetch_product.py "https://www.example.com/product" --backup santas-works
 ```
 
 It writes a new backup that can be imported into the app.
+
+## Hosting the product URL API
+
+GitHub Pages cannot execute Python or host a live API. The product API is a small Cloudflare Worker so the app can request details immediately. GitHub Actions can deploy that Worker, but it is not used to fetch every item: the Worker returns a response directly to the app. Dispatching a GitHub job per product would require a GitHub credential in the public app and would make each fetch wait for a queued workflow.
+
+The Worker source and manual deployment workflow are in `api/` and `.github/workflows/deploy-product-api.yml`. To deploy it:
+
+1. Create or use a Cloudflare account and create an API token with permission to deploy Workers.
+2. In the GitHub repository, open **Settings → Secrets and variables → Actions** and add repository secrets named `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+3. Under **Actions → Deploy product details API → Run workflow**, deploy the Worker. The endpoint will be `https://santas-workshop-product-api.<your-account-subdomain>.workers.dev`.
+4. Replace `PRODUCT_API_URL` near the top of `app.js` with that endpoint, commit and push the change. GitHub Pages then uses the hosted API for **Add from link**.
+
+The API currently allows common store domains including Target and only accepts HTTPS. It returns public product metadata, does not sign in or purchase, and does not store submitted URLs. A store may still block automated requests or omit product data. The Worker does not need an API key or secret for public product-page fetching.

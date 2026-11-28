@@ -1,0 +1,4 @@
+name = "santas-workshop-product-api"
+main = "worker.js"
+compatibility_date = "2026-11-27"
+workers_dev = true
