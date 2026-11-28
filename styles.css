@@ -2066,9 +2066,17 @@ input.paid-other {
     border-top: 1px solid var(--line);
   }
 
+  /* Standard phone tab bar: icon over a one-line label on every tab, so no label wraps on its own. */
   .workspace-head nav button {
     flex: 1;
     min-height: 44px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: var(--space-1) 0;
+    font-size: var(--text-xs);
+    white-space: nowrap;
   }
 
   .fab {
@@ -2483,7 +2491,8 @@ button.pill {
 /* The lookup is step 2 of the same dialog: the form steps aside instead of a card floating over it. */
 .lookup-tracker {
   position: static;
-  padding: 0;
+  /* Step 2 sits beside the form, not in it, so it needs the dialog's own padding. */
+  padding: var(--space-5);
   background: none;
   overflow: visible;
 }

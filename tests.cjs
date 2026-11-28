@@ -996,12 +996,18 @@ async function choicesShown() {
   assert.doesNotMatch(context.test.icon('nope'), /<path|<rect/);
   // Every dialog opens on its first field, never the ✕ close button.
   const focused = [];
-  const fakeDialog = {
-    showModal: () => focused.push('opened'),
-    querySelector: selector => (/^input/.test(selector) ? { focus: () => focused.push('first field') } : null),
+  const primary = { focus: () => focused.push('primary') };
+  const fakeDialog = fieldTakesFocus => {
+    const field = { focus: () => { focused.push('first field'); if (fieldTakesFocus) context.document.activeElement = field; } };
+    return { showModal: () => focused.push('opened'), querySelector: selector => (/^input/.test(selector) ? field : primary) };
   };
-  context.test.openDialog(fakeDialog);
+  context.test.openDialog(fakeDialog(true));
   assert.deepEqual(focused, ['opened', 'first field']);
+  // A field hidden in a closed <details> can't take focus, so the main action gets it instead of the ✕.
+  focused.length = 0;
+  context.test.openDialog(fakeDialog(false));
+  assert.deepEqual(focused, ['opened', 'first field', 'primary']);
+  delete context.document.activeElement;
   assert.doesNotThrow(() => context.test.openDialog({ showModal() {}, querySelector: () => null }));
   // Footers: the share dialog's dismiss button is "Cancel" like every other dialog.
   assert.match(html, /id="cancel-share">Cancel<\/button/);
