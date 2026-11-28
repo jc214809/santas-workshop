@@ -6,6 +6,8 @@ let view = 'christmas'; // 'christmas' | 'personal' | 'spending' (phones only)
 let editing = null; // { kind, id } of the item in the editor dialog
 let session = null; // Google token, workbook ID and last-read signature
 let busy = false; // a Sheets save is in flight
+let statusFilter = 'all'; // list filter: 'all' or a gift status
+let personFilter = null; // list filter: a recipient id, set by clicking their spending card
 let signingIn = false;
 let lookup = null; // AbortController of a product fetch or screenshot read in flight
 
@@ -30,8 +32,10 @@ function lock() {
   $('fields').replaceChildren();
   $('edit-status').textContent = '';
   $('search').value = '';
-  $('filter').value = 'all';
+  statusFilter = 'all';
+  personFilter = null;
   view = 'christmas';
   markView();
+  closeAccountMenu();
   render();
 }

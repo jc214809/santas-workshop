@@ -73,14 +73,6 @@ function stripTracking(url) {
   }
 }
 
-const lookupFields = [
-  ['name', 'Product name'],
-  ['store', 'Store'],
-  ['price', 'Listed price'],
-  ['currency', 'Currency'],
-  ['imageUrl', 'Product image'],
-  ['url', 'Product link'],
-];
 const hostName = url => {
   try {
     return new URL(url).hostname.replace(/^www\./, '');
@@ -88,37 +80,38 @@ const hostName = url => {
     return '';
   }
 };
-const lookupValue = text => `<span class="lookup-value" title="${esc(text)}">${esc(text)}</span>`;
-const lookupPhoto = url =>
-  validImage(url)
-    ? `<img class="lookup-thumb" src="${esc(validImage(url))}" alt="Product photo" referrerpolicy="no-referrer">`
-    : '';
 
-function lookupFieldFound(products, key) {
-  if (key === 'currency') return products.price != null && Boolean(products.currency);
-  if (key === 'price') return typeof products.price === 'number';
-  return Boolean(products[key]);
+// What the lookup could not find, named for the "Missing" line of the preview card.
+function missingFields(products) {
+  const missing = [];
+  if (!products.name) missing.push('name');
+  if (typeof products.price !== 'number') missing.push('price');
+  if (!validImage(products.imageUrl)) missing.push('photo');
+  return missing;
 }
 
-function lookupFieldValue(products, key) {
-  if (key === 'imageUrl') return lookupPhoto(products.imageUrl);
-  if (key === 'price') return lookupValue(money(products.price));
-  if (key === 'url') return lookupValue(hostName(products.url));
-  return lookupValue(String(products[key]));
+function previewCard(products) {
+  const photo = validImage(products.imageUrl);
+  const store = products.store || hostName(products.url);
+  const price = typeof products.price === 'number' ? money(products.price) : '';
+  const missing = missingFields(products);
+  return (
+    (photo
+      ? `<img class="lookup-thumb" src="${esc(photo)}" alt="Product photo" referrerpolicy="no-referrer">`
+      : '<span class="lookup-thumb lookup-thumb-empty" aria-hidden="true">🎁</span>') +
+    `<div class="lookup-info"><strong>${esc(products.name || 'No name found')}</strong>` +
+    `<span>${[store, price].filter(Boolean).map(esc).join(' · ')}</span>` +
+    (missing.length ? `<span class="lookup-missing">Missing: ${missing.join(', ')}</span>` : '') +
+    '</div>'
+  );
 }
 
-// The values found (not just Found/Unavailable) stay at the top of the panel while you finish.
+// One compact card shows what was found; only the missing pieces are flagged.
 let shownLookup = {};
 function showLookupFields(products = {}, pending = false) {
   shownLookup = pending ? {} : products;
   $('lookup-found-title').hidden = pending;
-  $('lookup-fields').innerHTML = lookupFields
-    .map(([key, label]) => {
-      const status = pending ? 'Checking' : lookupFieldFound(products, key) ? 'Found' : 'Unavailable';
-      const value = status === 'Found' ? lookupFieldValue(products, key) : '';
-      return `<li><span class="lookup-label">${label}</span>${value}<span class="lookup-badge" data-status="${status}">${status}</span></li>`;
-    })
-    .join('');
+  $('lookup-fields').innerHTML = pending ? '' : previewCard(products);
   if (!pending) updateEditPhoto();
 }
 
@@ -192,14 +185,10 @@ function askFinish(price) {
 
 // "Who is it for?" starts from the people ticked in the form.
 function showLookupFor(form) {
-  const chosen = new Set([...form.querySelectorAll('input[name="recipientIds"]:checked')].map(box => box.value));
-  $('lookup-for-list').innerHTML =
-    state.recipients
-      .map(
-        person =>
-          `<label class="pick"><input type="checkbox" name="lookupFor" value="${esc(person.id)}" ${chosen.has(person.id) ? 'checked' : ''}>${esc(person.name)}</label>`
-      )
-      .join('') || '<p class="help">No people on your list yet.</p>';
+  const chosen = [...form.querySelectorAll('input[name="recipientIds"]:checked')].map(box => box.value);
+  $('lookup-for-list').innerHTML = state.recipients.length
+    ? personChips('lookupFor', chosen)
+    : '<p class="help">No people on your list yet.</p>';
 }
 
 for (const id of Object.keys(paidChoices))

@@ -113,13 +113,15 @@ function showPeople(people) {
 }
 
 let sharing = false;
-$('add-editor').onclick = () => {
+// Invite and Add editor are one dialog: copy the invite link, add an editor by email, see who has access.
+const openShareDialog = () => {
   if (!isConnected() || busy) return;
   $('share-email').value = '';
   $('share-status').textContent = '';
   showPeople([]);
   openDialog($('share-dialog'));
 };
+$('invite').onclick = $('add-editor').onclick = openShareDialog;
 for (const id of ['close-share', 'cancel-share'])
   $(id).onclick = () => {
     if (!sharing) $('share-dialog').close();

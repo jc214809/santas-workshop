@@ -16,6 +16,7 @@
     <script src="src/core/dialog.js" defer></script>
     <script src="src/core/model.js" defer></script>
     <script src="src/core/state.js" defer></script>
+    <script src="src/list/gift-row.js" defer></script>
     <script src="src/list/render.js" defer></script>
     <script src="src/editor/editor.js" defer></script>
     <script src="src/editor/lookup.js" defer></script>
@@ -35,22 +36,30 @@
       <a href="#" class="brand"
         ><img class="brand-icon" src="icon.svg" alt="" width="34" height="34" /> SANTA’S WORKSHOP</a
       ><span class="season">CHRISTMAS 2026</span><button id="connect" class="primary small">Sign in with Google</button>
-      <div id="account-actions" class="sync-actions account-actions" hidden>
-        <a id="open-sheet" class="sheet-link" hidden target="_blank" rel="noopener noreferrer">Open Google Sheet</a
-        ><button id="invite" class="small" hidden>Invite</button><button id="add-editor" class="small" hidden>Add editor</button
-        ><button id="load-shared" class="small" hidden>Sync</button><button id="disconnect" class="small" hidden>Sign out</button>
+      <div id="account-actions" class="account-actions" hidden>
+        <span id="storage-state" class="sync-status" role="status"></span>
+        <div class="account-menu">
+          <button id="account-toggle" aria-haspopup="true" aria-expanded="false" aria-controls="account-panel">
+            Account ▾
+          </button>
+          <div id="account-panel" class="account-panel" hidden>
+            <a id="open-sheet" class="sheet-link" hidden target="_blank" rel="noopener noreferrer">Open Google Sheet</a
+            ><button id="invite" hidden>Invite</button><button id="add-editor" hidden>Add editor</button
+            ><button id="load-shared" hidden>Sync</button><button id="export">Export JSON</button
+            ><button id="import">Import JSON</button
+            ><input id="import-file" type="file" accept="application/json,.json" hidden /><button id="disconnect" hidden>
+              Sign out
+            </button>
+          </div>
+        </div>
       </div>
     </header>
     <main>
-      <section class="hero">
+      <section id="hero" class="hero">
         <div class="hero-copy">
           <p class="eyebrow">A LITTLE PLANNING. A LOT OF MAGIC.</p>
           <h1>Good gifts.<br /><em>Great Christmas.</em></h1>
           <p>Your people, their presents, and every little detail.<br />Let’s make the season feel a little lighter.</p>
-          <div id="item-actions" class="hero-actions" hidden>
-            <button class="primary" id="add-link"><span data-icon="plus"></span><span id="add-link-label">Add gift</span></button
-            ><button id="add-person">Add a recipient</button>
-          </div>
         </div>
         <div class="tree-scene" aria-hidden="true">
           <div class="star">✦</div>
@@ -66,6 +75,12 @@
           ><span class="scene-caption">MADE WITH LOVE, WRAPPED WITH JOY</span>
         </div>
       </section>
+      <section id="season-strip" class="season-strip" aria-label="Christmas countdown" hidden>
+        <p id="days-to-go"></p>
+        <div id="item-actions" class="hero-actions">
+          <button class="primary" id="add-link"><span data-icon="plus"></span><span id="add-link-label">Add gift</span></button><button id="add-person">Add a recipient</button>
+        </div>
+      </section>
       <div id="notice" class="notice" role="status" aria-live="polite"></div>
       <p id="sign-in-message">Sign in with Google to open your Christmas list.</p>
       <section id="stats" hidden class="stats" aria-label="Christmas overview"></section>
@@ -79,32 +94,14 @@
               <span data-icon="star"></span> <span class="label-long">Personal watchlist</span><span class="label-short">Watchlist</span></button
             ><button data-view="spending" aria-pressed="false" class="nav-spending"><span data-icon="chart"></span> Spending</button>
           </nav>
-          <div class="tools">
-            <button id="export" class="small">Export JSON</button><button id="import" class="small">Import JSON</button
-            ><input id="import-file" type="file" accept="application/json,.json" hidden />
-          </div>
         </div>
-        <div class="syncbar"><span id="storage-state">Saved to Google Sheets</span></div>
         <div id="section-heading" class="section-heading">
-          <div>
-            <p class="eyebrow" id="section-eyebrow">THE NICE LIST</p>
-            <h2 id="section-title">A little something for everyone.</h2>
-          </div>
-          <div class="filters">
-            <label
-              ><span class="sr-only">Search gifts and recipients</span
-              ><input type="search" id="search" placeholder="Search your list…" /></label
-            ><label
-              ><span class="sr-only">Filter by status</span
-              ><select id="filter">
-                <option value="all">All statuses</option>
-                <option>Searching</option>
-                <option>Purchased</option>
-                <option>Wrapped</option>
-                <option>Delivered</option>
-              </select></label
-            >
-          </div>
+          <label
+            ><span class="sr-only">Search gifts and recipients</span
+            ><input type="search" id="search" placeholder="Search your list…"
+          /></label>
+          <div id="status-chips" class="chips" role="group" aria-label="Filter by status"></div>
+          <button id="person-filter" class="chip" hidden aria-label="Show everyone"></button>
         </div>
         <div id="cards" class="cards"></div>
       </section>
@@ -113,6 +110,7 @@
         ><span id="footer-note">Lists are stored in Google Sheets</span>
       </footer>
     </main>
+    <button id="fab" class="fab" aria-label="Add" hidden>＋ Add</button>
     <dialog id="editor">
       <form id="edit-form">
         <div class="dialog-head">
@@ -121,19 +119,23 @@
         </div>
         <div id="fields"></div>
         <p id="edit-status" class="help" role="status"></p>
-        <div class="dialog-actions">
+        <div class="dialog-actions" id="edit-actions">
           <button type="button" id="delete-item" class="danger">Delete</button
           ><button type="button" id="cancel">Cancel</button><button type="submit" class="primary">Save changes</button>
+        </div>
+        <div class="dialog-actions delete-confirm" id="delete-confirm" role="alert" hidden>
+          <p id="delete-question" class="help"></p>
+          <button type="button" id="delete-no">Cancel</button
+          ><button type="button" id="delete-yes" class="danger">Yes, delete</button>
         </div>
       </form>
       <input id="screenshot-file" type="file" accept="image/*" hidden aria-label="Product screenshot" />
       <section id="lookup-tracker" class="lookup-tracker" aria-labelledby="lookup-title" hidden>
         <div class="lookup-ticket">
-          <span class="lookup-icon" data-icon="search"></span>
           <h2 id="lookup-title" tabindex="-1">Product lookup</h2>
           <p id="lookup-progress" role="status"></p>
           <h3 id="lookup-found-title" class="finish-step" hidden>What we found</h3>
-          <ul id="lookup-fields" class="lookup-fields"></ul>
+          <div id="lookup-fields" class="lookup-preview"></div>
           <div id="lookup-finish" class="lookup-finish" hidden>
             <div id="shot-choices" class="shot-choices" hidden>
               <h3 class="finish-step">Check what we read</h3>
@@ -179,8 +181,8 @@
             </fieldset>
             <fieldset id="lookup-for" class="choice-group">
               <legend>Who is it for?</legend>
-              <div id="lookup-for-list" class="pick-list"></div>
-              <p class="help">Leave everyone unchecked for Up for grabs.</p>
+              <div id="lookup-for-list"></div>
+              <p class="help">Pick no one for Up for grabs.</p>
             </fieldset>
             <p id="finish-error" class="help" role="alert"></p>
             <button type="button" id="quick-save" class="primary">Save gift</button>
@@ -195,10 +197,11 @@
     <dialog id="share-dialog">
       <form id="share-form">
         <div class="dialog-head">
-          <h2>Add an editor</h2>
-          <button type="button" id="close-share" aria-label="Close add editor"><span data-icon="close"></span></button>
+          <h2>Share list</h2>
+          <button type="button" id="close-share" aria-label="Close share list"><span data-icon="close"></span></button>
         </div>
-        <p class="help">Google emails them a link to this list. Editors see and change every gift in this list.</p>
+        <button type="button" id="copy-invite">Copy invite link</button>
+        <p class="help">The link only opens the list for people who already have access. Add them below. Google emails them a link, and editors see and change every gift in this list.</p>
         <label
           >Their Google email<input
             id="share-email"
@@ -224,21 +227,24 @@
           <button type="button" id="close-settings" aria-label="Close settings"><span data-icon="close"></span></button>
         </div>
         <p>Use your Google account to open your workshop. Changes save directly to your Google Sheet.</p>
-        <label
-          >Existing Google Sheet (optional)<input id="sheet-id" placeholder="Paste a Google Sheets link, or leave blank"
-        /></label>
+        <details id="other-list" class="other-list">
+          <summary>Open a different list…</summary>
+          <label
+            >Google Sheets link<input id="sheet-id" placeholder="Paste a Google Sheets link"
+          /></label>
+        </details>
         <p id="sign-in-status" class="help" role="status"></p>
         <div id="workbook-choices" hidden>
           <ul id="workbook-list" class="workbook-list"></ul>
           <button type="button" id="create-workbook">Create a new list</button>
         </div>
         <p class="help">
-          Leave blank to open your Santa’s Workshop list. The app looks for its Google Sheet in your Google Drive, and asks
+          Signing in opens your Santa’s Workshop list. The app looks for its Google Sheet in your Google Drive, and asks
           before creating a new one. Keep your Google Sheet restricted to keep gifts a surprise.
         </p>
         <div class="dialog-actions">
           <button type="button" id="cancel-settings">Cancel</button
-          ><button class="primary" type="submit">Sign in &amp; connect</button>
+          ><button class="primary" type="submit">Sign in with Google</button>
         </div>
       </form>
     </dialog>

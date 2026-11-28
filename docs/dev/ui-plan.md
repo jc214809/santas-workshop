@@ -50,40 +50,40 @@ Phase 1 notes: the tree illustration keeps its literal pixel geometry (colours a
 
 ## Layout (phase 2)
 
-- **Header (signed in):**
+- ✅ **Header (signed in):**
   - Logo on the left. On the right: a sync status ("✓ Saved", "Saving…", or "Changed elsewhere" with a Sync button) and one account menu button.
   - The account menu holds Open in Google Sheets, Share list, Sync, Back up and restore (today's Export/Import JSON), and Sign out. It's an accessible disclosure menu, closed with Esc or by clicking outside.
   - The menu replaces the five header buttons, the Export/Import buttons and the "Google Sheets · $X total set budgets" line.
-- **Hero:** shown only when signed out. When signed in, a slim strip replaces it: "Christmas 2026 · N days to go" with the **＋ Add gift** and **Add a person** actions.
-- **Overview:** one row instead of the stat boxes plus the Spending totals:
+- ✅ **Hero:** shown only when signed out. When signed in, a slim strip replaces it: "Christmas 2026 · N days to go" with the **＋ Add gift** and **Add a person** actions.
+- ✅ **Overview:** one row instead of the stat boxes plus the Spending totals:
   - Spent, with the total budget beside it.
   - Left to spend.
   - Bought: X of Y gifts.
   - Still to find.
   - Unknown prices only when there are any, shown as a warning chip.
   - Drop "N over / N not started".
-- **Spending:**
+- ✅ **Spending:** (done except the sticky sidebar and phone tab, which still use the old placement)
   - **Rings:** green under 80%, gold (warning) from 80 to 100%, red over 100%.
   - **Amounts:** whole dollars when round.
   - **Filtering:** clicking a person's card filters the list to that person.
   - **Desktop:** a sticky right-hand sidebar next to the list, or collapsible, so it no longer pushes the list down.
   - **Phone:** its own tab.
-- **Navigation:**
+- ✅ **Navigation:**
   - **Phone:** a bottom tab bar (Gifts · Watchlist · Spending) plus a floating ＋ button.
   - **Desktop:** a segmented control for Gifts and Watchlist.
-- **List toolbar:**
+- ✅ **List toolbar:** (done except the person and sort dropdowns; person filtering is via spending cards)
   - Directly above the list, and stays visible on scroll.
   - Contains search, status filter chips with counts (All · Searching · Purchased · Wrapped · Delivered), a person filter, and sort (person, price, status).
   - The decorative "THE NICE LIST / A little something for everyone." heading goes or shrinks to a small label.
 
 ## List (phase 3)
 
-- **Person sections:**
+- ✅ **Person sections:**
   - The header has the avatar, name, a small budget bar ("$137 / $150"), and "3 gifts · 3 bought".
   - Edit person moves to a ✎ icon button.
   - Sections can be collapsed, and that choice is remembered per browser in `localStorage`, with reads and writes guarded by try/catch.
   - Desktop shows one column of compact rows instead of the uneven two-column card grid.
-- **Gift row:** one component for gifts and the watchlist.
+- ✅ **Gift row:** one component for gifts and the watchlist.
   - Clicking or tapping anywhere on the row opens the editor; Enter does the same when it has focus.
   - Status pill: a distinct colour per status. Searching amber, Purchased blue, Wrapped gold, Delivered green, each with enough contrast.
   - Changing status in one step from the pill (for example "Mark wrapped") saves through the normal `saveToSheet` path.
@@ -92,28 +92,28 @@ Phase 1 notes: the tree illustration keeps its literal pixel geometry (colours a
   - Notes on one line, cut off with an ellipsis.
   - Shared gifts shown as small avatar chips instead of the "Shared with… · split N ways" sentence. The share price stays.
   - Photo always a 64 px square, with an emoji or icon tile when there's none.
-- **Watchlist:** the same row. The jargon "historical quotes only" becomes "Things you're tracking for yourself. Not counted in Christmas budgets."
+- ✅ **Watchlist:** the same row. The jargon "historical quotes only" becomes "Things you're tracking for yourself. Not counted in Christmas budgets."
 
 ## Add and edit (phase 4)
 
-- **Add gift:** three equal tabs: **Link · Screenshot · Type it**. "Type it" replaces the "Enter details manually" footnote link.
+- ✅ **Add gift:** three equal tabs: **Link · Screenshot · Type it**. "Type it" replaces the "Enter details manually" footnote link.
   - **Get details** is attached to the link field as one input-plus-button.
   - Pasting a link starts the lookup.
-- **Lookup and screenshot results:** shown as step 2 inside the same dialog, not a card floating over it.
+- ✅ **Lookup and screenshot results:** shown as step 2 inside the same dialog, not a card floating over it.
   - No 🍕.
   - "What we found" becomes one preview card (photo, name, store, price), with only missing items flagged. Drop the Currency row and the row-by-row "Found" badges.
   - "Who is it for?" uses the same person chips as the form.
   - The footer matches the shared dialog footer.
-- **Edit gift form:** grouped.
+- ✅ **Edit gift form:** grouped.
   - **Item:** photo, name, store, link.
   - **For:** person chips, which are easier to tap than checkboxes.
   - **Status and price:** status as a 4-option segmented control; Paid and Target side by side, with "$" inside the field.
   - **More** (collapsed): notes, icon, image link.
   - Photo about 160 px, with Change and Remove.
 - **Edit person:** "$" inside the budget field and a short summary of their gifts.
-- **Delete:** an in-app confirm or an Undo toast instead of `confirm()`, including saying what happens to shared gifts.
-- **Sign-in:** a standard "Sign in with Google" button, with the existing-sheet link field behind "Open a different list…". The workbook picker stays.
-- **Share list:** Invite and Add editor merge into one dialog: an email field, "Copy invite link", and the list of people with access.
+- ✅ **Delete:** an in-app confirm or an Undo toast instead of `confirm()`, including saying what happens to shared gifts.
+- ✅ **Sign-in:** a standard "Sign in with Google" button, with the existing-sheet link field behind "Open a different list…". The workbook picker stays.
+- ✅ **Share list:** Invite and Add editor merge into one dialog: an email field, "Copy invite link", and the list of people with access.
 
 ## Polish (phase 5)
 

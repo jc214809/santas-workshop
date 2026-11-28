@@ -1865,3 +1865,688 @@ input.paid-other {
     }
   }
 }
+
+/* Old token names still used by the phase 2–4 sections; map them onto the phase 1 roles. */
+:root {
+  --pine: var(--primary);
+  --green: var(--success);
+  --red: var(--danger);
+  --gold: var(--warning);
+  --paper: var(--surface-page);
+  --ink: var(--text);
+  --muted: var(--text-muted);
+  --line: var(--border);
+}
+
+/* Phase 2 layout */
+
+.hero[hidden],
+.season-strip[hidden],
+.account-panel[hidden],
+.fab[hidden],
+.person-filter[hidden],
+#person-filter[hidden] {
+  display: none !important;
+}
+
+.topbar .account-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.sync-status {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.account-menu {
+  position: relative;
+}
+
+.account-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  display: grid;
+  min-width: 200px;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 12px 30px rgba(18, 60, 50, 0.18);
+}
+
+.account-panel > button,
+.account-panel > a {
+  display: block;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.account-panel > button:hover,
+.account-panel > a:hover {
+  background: var(--paper);
+}
+
+.account-panel > button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.season-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.season-strip p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.season-strip .hero-actions {
+  margin: 0;
+}
+
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 12px 24px;
+  margin: 12px 0;
+}
+
+.stats .stat {
+  display: block;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+
+.stats .stat strong {
+  display: block;
+  font-size: 22px;
+  line-height: 1.2;
+}
+
+.stat-warning {
+  align-self: center;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fbf0d6;
+  color: #6b4d00;
+  font-size: 13px;
+}
+
+.spend-pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.section-heading {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 0;
+  background: var(--paper);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.chip[aria-pressed="true"] {
+  background: var(--pine);
+  border-color: var(--pine);
+  color: #fff;
+}
+
+.chip span {
+  opacity: 0.7;
+}
+
+.fab {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .sync-status {
+    display: none;
+  }
+
+  .workspace-head nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    display: flex;
+    justify-content: space-around;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    background: #fff;
+    border-top: 1px solid var(--line);
+  }
+
+  .workspace-head nav button {
+    flex: 1;
+    min-height: 44px;
+  }
+
+  .fab {
+    position: fixed;
+    right: 16px;
+    bottom: calc(76px + env(safe-area-inset-bottom));
+    z-index: 31;
+    display: block;
+    min-height: 48px;
+    padding: 0 20px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--pine);
+    color: #fff;
+    font-weight: 700;
+    box-shadow: 0 8px 20px rgba(18, 60, 50, 0.3);
+  }
+
+  main {
+    padding-bottom: 140px;
+  }
+
+  .season-strip .hero-actions {
+    display: none;
+  }
+}
+
+/* Phase 3 list */
+:root {
+  --status-searching-bg: #fbefcf;
+  --status-searching-fg: #6b4a07;
+  --status-purchased-bg: #dcebfa;
+  --status-purchased-fg: #164b7e;
+  --status-wrapped-bg: #f3e2b3;
+  --status-wrapped-fg: #5e4504;
+  --status-delivered-bg: #d8efe0;
+  --status-delivered-fg: #145a35;
+  --row-art: 64px;
+}
+
+.cards {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.recipient-head {
+  padding: 14px 18px;
+  gap: 12px;
+}
+
+.recipient-head .avatar {
+  height: 40px;
+  width: 40px;
+  flex: none;
+  font-size: 18px;
+}
+
+.recipient-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.recipient-name h3 {
+  margin: 0;
+}
+
+.recipient-head .icon-btn {
+  margin-left: 0;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 8px;
+  font-size: 16px;
+}
+
+.budget-bar {
+  display: grid;
+  gap: 2px;
+  min-width: 110px;
+  text-align: right;
+}
+
+.budget-track {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.budget-track span {
+  display: block;
+  height: 100%;
+  background: var(--green);
+}
+
+.budget-bar.over .budget-track span {
+  background: var(--red);
+}
+
+.recipient.folded .recipient-head {
+  border-bottom: 0;
+}
+
+.gift-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.gift-row:last-child {
+  border-bottom: 0;
+}
+
+.gift-row:hover {
+  background: var(--paper);
+}
+
+.gift-row:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: -3px;
+}
+
+.gift-row .gift-art,
+.gift-row .gift-photo {
+  flex: none;
+  width: var(--row-art);
+  height: var(--row-art);
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+.gift-row .gift-art {
+  font-size: 30px;
+}
+
+.gift-row .gift-meta,
+.gift-row .gift-notes {
+  margin: 1px 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gift-row .gift-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.share-chip {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--line);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.gift-shared {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: 4px;
+}
+
+.gift-side {
+  flex: none;
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+  max-width: 45%;
+}
+
+.gift-side .price {
+  margin: 0;
+  text-align: right;
+}
+
+.price small {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.price .price-saved {
+  color: var(--status-delivered-fg);
+}
+
+.gift-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pill {
+  border: 0;
+  border-radius: 999px;
+  padding: 3px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+button.pill {
+  cursor: pointer;
+}
+
+.pill-searching {
+  background: var(--status-searching-bg);
+  color: var(--status-searching-fg);
+}
+
+.pill-purchased {
+  background: var(--status-purchased-bg);
+  color: var(--status-purchased-fg);
+}
+
+.pill-wrapped {
+  background: var(--status-wrapped-bg);
+  color: var(--status-wrapped-fg);
+}
+
+.pill-delivered {
+  background: var(--status-delivered-bg);
+  color: var(--status-delivered-fg);
+}
+
+.store-link {
+  font-size: 12px;
+  color: var(--green);
+  white-space: nowrap;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 600px) {
+  .gift-row {
+    padding: 12px;
+  }
+
+  .gift-row .gift-art,
+  .gift-row .gift-photo {
+    --row-art: 56px;
+  }
+
+  .recipient-head {
+    flex-wrap: wrap;
+  }
+
+  .budget-bar {
+    order: 5;
+    flex-basis: 100%;
+    text-align: left;
+  }
+
+  .recipient-head .icon-btn,
+  button.pill,
+  .store-link {
+    min-height: 44px;
+    min-width: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .recipient-head .icon-btn {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gift-row,
+  .budget-track span {
+    transition: none;
+  }
+}
+
+/* Phase 4 add and edit */
+
+.add-ways {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.link-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0;
+}
+
+.link-group input {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.link-group .fetch-product {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  background: var(--red);
+  color: white;
+  border-color: var(--red);
+  align-self: end;
+}
+
+.form-group {
+  border: 0;
+  padding: 0;
+  margin: 14px 0 0;
+  display: grid;
+  gap: 10px;
+}
+
+.form-group legend {
+  font-weight: 700;
+  color: var(--pine);
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.edit-photo img {
+  max-height: 160px;
+}
+
+.person-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.person-chip input,
+.segment input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.person-chip,
+.segment {
+  position: relative;
+  cursor: pointer;
+}
+
+.person-chip span,
+.segment span {
+  display: block;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: white;
+  font-weight: 600;
+}
+
+.person-chip input:checked + span,
+.segment input:checked + span {
+  background: var(--green);
+  border-color: var(--green);
+  color: white;
+}
+
+.person-chip input:focus-visible + span,
+.segment input:focus-visible + span {
+  outline: 2px solid var(--pine);
+  outline-offset: 2px;
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.segment span {
+  text-align: center;
+  padding: 8px 4px;
+  font-size: 14px;
+  border-radius: 10px;
+}
+
+.money {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  padding-left: 10px;
+}
+
+.money input {
+  border: 0;
+  flex: 1;
+  min-width: 0;
+}
+
+.more-details {
+  margin-top: 14px;
+}
+
+.more-details summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--pine);
+  margin-bottom: 10px;
+}
+
+/* The lookup is step 2 of the same dialog: the form steps aside instead of a card floating over it. */
+.lookup-tracker {
+  position: static;
+  padding: 0;
+  background: none;
+  overflow: visible;
+}
+
+.lookup-ticket,
+.lookup-ticket:has(.shot-choices:not([hidden])) {
+  width: 100%;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+}
+
+#editor:has(.lookup-tracker:not([hidden])) #edit-form {
+  display: none;
+}
+
+.lookup-preview {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  background: #f4f2eb;
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 16px;
+}
+
+.lookup-preview .lookup-thumb {
+  width: 64px;
+  height: 64px;
+  flex: none;
+  display: grid;
+  place-content: center;
+}
+
+.lookup-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.lookup-missing {
+  color: var(--red);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.delete-confirm {
+  align-items: center;
+}
+
+.delete-confirm p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.other-list {
+  margin: 12px 0;
+}
+
+.other-list summary {
+  cursor: pointer;
+  color: var(--green);
+  font-weight: 600;
+}

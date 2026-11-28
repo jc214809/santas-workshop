@@ -17,7 +17,8 @@ function inviteLink(sheetId) {
   return `${location.origin}${location.pathname}?sheet=${encodeURIComponent(sheetId)}`;
 }
 
-$('invite').onclick = async () => {
+// The Share list dialog's "Copy invite link" button.
+$('copy-invite').onclick = async () => {
   if (!isConnected()) return;
   const link = inviteLink(session.sheetId);
   const reminder =
