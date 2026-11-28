@@ -42,13 +42,30 @@ let productResponse = {
   name: 'Fetched toy', store: 'Target', price: 19.99, currency: 'USD',
   imageUrl: 'https://target.scene7.com/toy.jpg', url: 'https://www.target.com/p/toy/-/A-123',
 };
+// Tesseract.js stand-in: `ocrText` is what the screenshot "reads" as; `ocrGate` holds a read open.
+let ocrText = '';
+let ocrGate = null;
+let ocrWorkers = 0;
+let ocrLoadFails = false;
+const warnings = [];
+const infos = [];
+const docListeners = {};
+const ocrCalls = [];
+let ocrLineHeight = 40;
 const context = vm.createContext({
+  console: { ...console, warn: (...args) => warnings.push(args), info: (...args) => infos.push(args) },
+  Tesseract: { async createWorker(lang) {
+    assert.equal(lang, 'eng');
+    if (ocrLoadFails) { ocrLoadFails = false; throw Error('Couldn’t load the text reader. Check your connection and try again.'); }
+    ocrWorkers++;
+    return { async recognize(image) { ocrCalls.push(image); if (ocrGate) await ocrGate; return { data: { text: ocrText, blocks: [{ paragraphs: [{ lines: [{ bbox: { y0: 0, y1: ocrLineHeight } }] }] }] } }; } };
+  } },
   URL, URLSearchParams, Intl, Date, AbortController, setTimeout() {}, clearTimeout() {},
   // Reads the fake form's fields the way the browser's FormData reads inputs.
   FormData: class { constructor(form) { this.entries = Object.entries(form.elements).map(([k, v]) => [k, String(v.value)]); }
     [Symbol.iterator]() { return this.entries[Symbol.iterator](); } getAll(key) { return this.entries.filter(([k]) => k === key).map(([, v]) => v); } },
   crypto: require('node:crypto').webcrypto,
-  document: { getElementById: element, querySelectorAll() { return []; } },
+  document: { getElementById: element, querySelectorAll() { return []; }, addEventListener(type, fn) { docListeners[type] = fn; } },
   localStorage: {
     getItem(key) { readKeys.push(key); return storage.get(key); },
     setItem(key, value) { storage.set(key, value); },
@@ -106,7 +123,7 @@ context.window.google = context.google = { accounts: { oauth2: {
   hasGrantedAllScopes: (result, scope) => (result.scope || '').split(' ').includes(scope),
 }}};
 vm.runInContext(fs.readFileSync(__dirname + '/app.js', 'utf8') +
-  '\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,cleanProductURL,readInvite,addEditor,forgetDrive:()=>{session.drive=null}};', context);
+  '\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null}};', context);
 
 async function signIn(id, sheet = '') {
   account = id;
@@ -332,6 +349,15 @@ async function signIn(id, sheet = '') {
   assert.match(element('fields').innerHTML, /id="manual-entry"/);
   assert.match(element('fields').innerHTML, /<div id="more-fields" hidden>/);
 
+  // The link-first dialog offers two ways side by side; the screenshot panel starts hidden.
+  assert.match(element('fields').innerHTML, /data-way="link" aria-pressed="true"/);
+  assert.match(element('fields').innerHTML, /<div id="way-shot" class="add-panel" hidden><button type="button" id="screenshot-entry" class="drop-zone">/);
+  context.test.showWay('shot');
+  assert.equal(element('way-shot').hidden, false);
+  assert.equal(element('way-link').hidden, true);
+  context.test.showWay('link');
+  assert.equal(element('way-link').hidden, false);
+
   // A new item has no answer chosen, offers each person, and Save requires a paid answer.
   resetForm();
   await context.test.fetchProductDetails();
@@ -393,11 +419,226 @@ async function signIn(id, sheet = '') {
   assert.equal(element('lookup-progress').textContent, 'The store returned HTTP 403.');
   assert.equal(element('lookup-manual').hidden, false);
   assert.equal(element('lookup-dismiss').textContent, 'Try another link');
+  assert.equal(element('lookup-screenshot').hidden, false, 'a failed fetch also offers a screenshot');
   element('more-fields').hidden = true;
   element('lookup-manual').onclick();
   assert.equal(element('more-fields').hidden, false);
   assert.equal(element('lookup-tracker').hidden, true);
   assert.equal(form.elements.url.required, false);
+  assert.equal(element('way-link').hidden, false);
   productOk = true;
-  console.log('Passed sign-in gating, Sheets saves, sign-out, account isolation, fetch while editing, link-first add with quick save, link cleanup, invites, add editor, shared gifts and Up for grabs.');
+
+  // Screenshot parsing: first $ price, longest real line as the name.
+  const tiktokText = '9:41 .ul 5G\n< Q Search\n$12.99 $24.99 -48%\n4.8 ★★★★★ (2.3K)\n12.5K sold\nStanley Quencher H2.0 FlowState Tumbler 40 oz, Rose Quartz\nFree shipping\nVisit shop\nAdd to cart\nBuy now';
+  assert.equal(JSON.stringify(context.test.parseScreenshotText(tiktokText)), JSON.stringify({ name: 'Stanley Quencher H2.0 FlowState Tumbler 40 oz, Rose Quartz', price: 12.99, total: null }));
+  // Real Tesseract output from a mock TikTok page: the title wraps onto a second line.
+  assert.equal(context.test.parseScreenshotText('9:41 5G\n$12.99 $2400 -48%\nStanley Quencher H2.0 FlowState Tumbler 40 oz,\nRose Quartz\n4.8 (2.3K) | 12.5K sold\nFree shipping\n\nAdd to cart Buy now\n').name, 'Stanley Quencher H2.0 FlowState Tumbler 40 oz Rose Quartz');
+  assert.equal(JSON.stringify(context.test.parseScreenshotText('Gift set\n$1,299 today')), JSON.stringify({ name: 'Gift set', price: 1299, total: null }));
+  assert.equal(JSON.stringify(context.test.parseScreenshotText('~~ |@# 12:00\n')), JSON.stringify({ name: '', price: null, total: null }));
+  assert.equal(JSON.stringify(context.test.parseScreenshotText(undefined)), JSON.stringify({ name: '', price: null, total: null }));
+
+  // Add from a screenshot fills the form, labels it TikTok Shop, and saves through the finish step.
+  const png = { type: 'image/png' };
+  context.test.openEditor('gifts', null, null, true);
+  assert.match(element('fields').innerHTML, /id="screenshot-entry"/);
+  resetForm(); form.elements.url.value = ''; form.elements.name.value = '';
+  ocrText = tiktokText;
+  await context.test.readScreenshot(png);
+  assert.equal(form.elements.name.value, 'Stanley Quencher H2.0 FlowState Tumbler 40 oz, Rose Quartz');
+  assert.equal(form.elements.store.value, 'TikTok Shop');
+  assert.equal(form.elements.target.value, 12.99);
+  assert.equal(element('paid-question').textContent, 'Did you pay $12.99?');
+  assert.match(element('lookup-progress').textContent, /can be wrong/);
+  element('paid-none').checked = true;
+  await element('quick-save').onclick();
+  element('paid-none').checked = false;
+  const shotGift = rows.slice(2).map(r => JSON.parse(r[1])).find(g => g.store === 'TikTok Shop');
+  assert.ok(shotGift, 'screenshot gift saved');
+  assert.equal(shotGift.target, 12.99);
+  assert.equal(shotGift.paid, null);
+  assert.equal(shotGift.imageUrl, '');
+  assert.equal(ocrWorkers, 1);
+  // Logs timing and what was found, never the screenshot's text.
+  const readLog = infos.find(([msg]) => msg === 'Screenshot read');
+  assert.ok(readLog, 'logged the read');
+  assert.equal(readLog[1].foundName, true);
+  assert.equal(readLog[1].foundPrice, true);
+  assert.equal(JSON.stringify(infos).includes('Stanley'), false);
+
+  // A non-TikTok link keeps the store blank; the worker is reused.
+  context.test.openEditor('gifts', null, null, true);
+  resetForm();
+  await context.test.readScreenshot(png);
+  assert.equal(form.elements.store.value, '');
+  assert.equal(ocrWorkers, 1);
+
+  // Not an image, no product text, or a failed load: say so and offer manual entry; the next try loads again.
+  context.test.openEditor('gifts', null, null, true);
+  resetForm();
+  await context.test.readScreenshot({ type: 'application/pdf' });
+  assert.equal(element('edit-status').textContent, 'Choose an image file.');
+  ocrText = '12:00\n~~~';
+  await context.test.readScreenshot(png);
+  assert.match(element('lookup-progress').textContent, /Couldn’t find product text/);
+  assert.equal(element('lookup-manual').hidden, false);
+  assert.equal(form.elements.name.value, 'A private test gift');
+  assert.equal(warnings.length, 1);
+  context.test.openEditor('gifts', null, null, true);
+  resetForm();
+  context.test.forgetOcr(); ocrLoadFails = true; ocrText = tiktokText;
+  await context.test.readScreenshot(png);
+  assert.match(element('lookup-progress').textContent, /Couldn’t load the text reader/);
+  await context.test.readScreenshot(png);
+  assert.equal(form.elements.target.value, 12.99);
+
+  // Pasting an image runs the same read; text pastes and the recipient editor are left alone.
+  const paste = files => { const event = { clipboardData: { files }, prevented: false, preventDefault() { this.prevented = true; } }; docListeners.paste(event); return event; };
+  context.test.openEditor('gifts', null, null, true);
+  resetForm(); form.elements.name.value = '';
+  assert.equal(paste([]).prevented, false);
+  assert.equal(form.elements.name.value, '');
+  assert.equal(paste([{ type: 'image/png' }]).prevented, true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(form.elements.name.value, 'Stanley Quencher H2.0 FlowState Tumbler 40 oz, Rose Quartz');
+  assert.equal(paste([{ type: 'image/png' }]).prevented, false, 'no restart over the finish step');
+  context.test.openEditor('recipient');
+  assert.equal(paste([{ type: 'image/png' }]).prevented, false);
+  // After a failed fetch, a paste replaces the failure panel.
+  productOk = false; productResponse = { error: 'TikTok Shop blocked the automatic lookup.' };
+  await addFromLink();
+  productOk = true;
+  assert.equal(paste([{ type: 'image/png' }]).prevented, true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(form.elements.name.value, 'Stanley Quencher H2.0 FlowState Tumbler 40 oz, Rose Quartz');
+  assert.equal(element('lookup-screenshot').hidden, true);
+
+  // An order page: the item price is the target, and "Did you pay" offers the order total (not the subtotal).
+  const orderText = 'Delivered on Nov 17, 2026 11:22AM\nYour order arrived at its final destination.\nSHOPNAME\n» Plush Reindeer Slippers Size 9 Warm Indoor House Shoes With Memory Foam\na 9, Brown\n$6.00 x1\nGet help\nShop Subtotal $6.00\nSell Sales tax $113\nAbout Shipping $7.99\nLegal Total $15.12';
+  // Chrome's 2× read still dropped the point: "Total $1512" next to amounts with cents is $15.12; "$1,299" and a lone "$1500" stay whole.
+  assert.equal(context.test.parseScreenshotText(orderText.replace('$15.12', '$1512')).total, 15.12);
+  assert.equal(context.test.parseScreenshotText('Big TV set\n$1500').price, 1500);
+  assert.equal(JSON.stringify(context.test.parseScreenshotText(orderText)), JSON.stringify({ name: 'Plush Reindeer Slippers Size 9 Warm Indoor House Shoes With Memory Foam', price: 6, total: 15.12 }));
+  context.test.openEditor('gifts', null, null, true);
+  resetForm(); form.elements.url.value = ''; form.elements.target.value = '';
+  ocrText = orderText;
+  await context.test.readScreenshot(png);
+  assert.equal(form.elements.target.value, 6);
+  assert.equal(element('paid-question').textContent, 'Did you pay $15.12?');
+  assert.match(element('lookup-progress').textContent, /Order total \$15\.12 includes tax and shipping/);
+  ocrText = tiktokText;
+
+  // Photo finder: a colourful block among text, a flat button and a small icon.
+  const W = 400, H = 300, pixels = new Uint8ClampedArray(W * H * 4).fill(255);
+  const paint = (x0, y0, w, h, colour) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) pixels.set(colour(x, y), (y * W + x) * 4); };
+  paint(40, 50, 80, 80, (x, y) => [(x * 37) % 256, (y * 53) % 256, ((x + y) * 29) % 256, 255]);
+  for (let y = 60; y < 200; y += 14) paint(150, y, 220, 6, () => [0, 0, 0, 255]);
+  paint(150, 240, 120, 30, () => [254, 44, 85, 255]);
+  paint(10, 10, 20, 20, (x, y) => [(x * 90) % 256, (y * 70) % 256, 120, 255]);
+  assert.equal(JSON.stringify(context.test.findPhotoBox({ data: pixels, width: W, height: H })), JSON.stringify({ x: 40, y: 50, w: 80, h: 80 }));
+  paint(40, 50, 80, 80, () => [255, 255, 255, 255]);
+  assert.equal(context.test.findPhotoBox({ data: pixels, width: W, height: H }), null, 'text, a flat button and an icon are not photos');
+
+  // Photos: http(s) links, or an inline JPEG that fits a cell; nothing else.
+  const jpeg = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+  assert.equal(context.test.validImage(jpeg), jpeg);
+  assert.equal(context.test.validImage('https://example.com/a.jpg'), 'https://example.com/a.jpg');
+  for (const bad of ['data:text/html;base64,PHNjcmlwdD4=', 'data:image/svg+xml;base64,PHN2Zz4=', 'javascript:alert(1)', 'data:image/jpeg;base64,' + 'A'.repeat(40000), 'data:image/jpeg;base64,AA"onerror=x'])
+    assert.equal(context.test.validImage(bad), '', bad.slice(0, 30));
+  const withPhoto = JSON.parse(JSON.stringify(list));
+  withPhoto.gifts.push({ id: 'photo-gift', name: 'Photo gift', recipientIds: [], status: 'Searching', store: 'TikTok Shop', paid: null, target: 6, url: '', imageUrl: jpeg, notes: '', icon: '🎁' });
+  assert.equal(context.test.validate(withPhoto).gifts.at(-1).imageUrl, jpeg);
+  withPhoto.gifts.at(-1).imageUrl = 'data:text/html;base64,PHNjcmlwdD4=';
+  assert.throws(() => context.test.validate(withPhoto), /Image links/);
+
+  // In a browser: small text is read again at 2×, and the photo is cropped into the image field.
+  const drawn = [];
+  const fakeCanvas = () => ({ width: 0, height: 0, getContext() { const canvas = this; return { set fillStyle(v) {}, set imageSmoothingQuality(v) {}, fillRect() {},
+    drawImage(...args) { drawn.push({ canvas: canvas.width + 'x' + canvas.height, args: args.length }); }, getImageData: () => ({ data: pixels, width: W, height: H }) }; },
+    toDataURL: (type, quality) => { assert.equal(type, 'image/jpeg'); return jpeg; } });
+  paint(40, 50, 80, 80, (x, y) => [(x * 37) % 256, (y * 53) % 256, ((x + y) * 29) % 256, 255]);
+  context.Blob = class Blob {};
+  context.createImageBitmap = async () => ({ width: W, height: H, close() {} });
+  context.document.createElement = tag => { assert.equal(tag, 'canvas'); return fakeCanvas(); };
+  const shotFile = Object.assign(new context.Blob(), { type: 'image/png', size: 1234 });
+  context.test.openEditor('gifts', null, null, true);
+  resetForm(); form.elements.url.value = '';
+  ocrCalls.length = 0; ocrLineHeight = 13;
+  await context.test.readScreenshot(shotFile);
+  assert.equal(ocrCalls.length, 2, 'small text is read twice');
+  assert.equal(ocrCalls[1].width, W * 2);
+  assert.equal(form.elements.imageUrl.value, jpeg);
+  assert.ok(drawn.some(d => d.canvas === '80x80' && d.args === 9), 'crops the found box');
+  assert.equal(infos.at(-1)[1].scaled, true);
+  assert.equal(infos.at(-1)[1].photoChars, jpeg.length);
+  assert.match(element('pick-photo-list').innerHTML, /<img class="pick-photo" src="data:image\/jpeg;base64,/);
+  assert.match(element('pick-photo-list').innerHTML, /value="1" >No photo/);
+  element('pick-photo-list').querySelector = () => ({ value: '1' });
+  element('review-details').onclick();
+  assert.equal(form.elements.imageUrl.value, '');
+  element('pick-photo-list').querySelector = () => ({});
+  // Large text is read once; an existing image link is kept.
+  context.test.openEditor('gifts', null, null, true);
+  resetForm(); form.elements.imageUrl.value = 'https://example.com/kept.jpg';
+  ocrCalls.length = 0; ocrLineHeight = 40;
+  await context.test.readScreenshot(shotFile);
+  assert.equal(ocrCalls.length, 1);
+  assert.equal(form.elements.imageUrl.value, 'https://example.com/kept.jpg');
+  delete context.createImageBitmap;
+
+  // Options: each plausible name and price is offered, best first; the finish step lists them.
+  const opts = context.test.screenshotOptions(orderText);
+  assert.equal(opts.names[0].text, 'Plush Reindeer Slippers Size 9 Warm Indoor House Shoes With Memory Foam');
+  assert.ok(opts.names.length > 1 && opts.names.length <= 3);
+  assert.equal(JSON.stringify(opts.prices.map(p => p.value)), '[6,15.12,1.13,7.99]');
+  context.test.openEditor('gifts', null, null, true);
+  resetForm(); form.elements.url.value = ''; ocrText = orderText;
+  await context.test.readScreenshot(png);
+  assert.equal(element('shot-choices').hidden, false);
+  assert.match(element('pick-name-list').innerHTML, /value="0" checked><span title="Plush Reindeer[^"]*">Plush Reindeer/);
+  assert.match(element('pick-price-list').innerHTML, /value="1" >\$15\.12/);
+
+  // Picking another option fills it in, and the ranker learns from it (weights only, in this browser).
+  const choose = (id, value) => { element(id).querySelector = () => ({ value: String(value) }); };
+  const runnerUp = opts.names[1].text;
+  let rounds = 0;
+  while (context.test.screenshotOptions(orderText).names[0].text !== runnerUp && rounds < 8) {
+    context.test.openEditor('gifts', null, null, true);
+    resetForm(); form.elements.url.value = '';
+    await context.test.readScreenshot(png);
+    const now = context.test.screenshotOptions(orderText).names.findIndex(n => n.text === runnerUp);
+    choose('pick-name-list', now); choose('pick-price-list', 0);
+    element('paid-none').checked = true;
+    element('review-details').onclick();
+    element('paid-none').checked = false;
+    assert.equal(form.elements.name.value, runnerUp);
+    rounds++;
+  }
+  assert.ok(rounds >= 1 && rounds < 8, `learned within ${rounds} picks`);
+  const learned = JSON.parse(storage.get('santas-workshop-ocr-weights-v1'));
+  assert.equal(learned.name.length, 6);
+  assert.equal(JSON.stringify(learned).includes('Plush'), false, 'no screenshot text is stored');
+  assert.ok(infos.some(([msg, info]) => msg === 'Screenshot choice learned' && info.kind === 'name'));
+  // Picking the item price option sets the target.
+  context.test.openEditor('gifts', null, null, true);
+  resetForm(); form.elements.url.value = '';
+  await context.test.readScreenshot(png);
+  choose('pick-name-list', 0); choose('pick-price-list', context.test.screenshotOptions(orderText).prices.findIndex(p => p.value === 7.99));
+  element('review-details').onclick();
+  assert.equal(form.elements.target.value, 7.99);
+  element('pick-name-list').querySelector = element('pick-price-list').querySelector = () => ({});
+  // Bad saved weights are ignored; a link fetch never shows the screenshot options.
+  storage.set('santas-workshop-ocr-weights-v1', '{"name":[1,"x"]}');
+  ocrText = tiktokText;
+
+  // Cancelling while the image is read drops the late result.
+  context.test.openEditor('gifts', null, null, true);
+  resetForm();
+  let release; ocrGate = new Promise(resolve => { release = resolve; });
+  const reading = context.test.readScreenshot(png);
+  await new Promise(resolve => setImmediate(resolve));
+  element('lookup-dismiss').onclick();
+  release(); await reading; ocrGate = null;
+  assert.equal(form.elements.name.value, 'A private test gift');
+  assert.equal(element('lookup-tracker').hidden, true);
+  console.log('Passed sign-in gating, Sheets saves, sign-out, account isolation, fetch while editing, link-first add with quick save, link cleanup, invites, add editor, shared gifts and Up for grabs, add from screenshot (file and paste).');
 })().catch(error => { console.error(error); process.exitCode = 1; });

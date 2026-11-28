@@ -26,6 +26,7 @@
 <footer><span>✦ A little more organized. A little more merry.</span><span id="footer-note">Lists are stored in Google Sheets</span></footer>
 </main>
 <dialog id="editor"><form id="edit-form"><div class="dialog-head"><h2 id="dialog-title"></h2><button type="button" id="close-dialog" aria-label="Close dialog">✕</button></div><div id="fields"></div><p id="edit-status" class="help" role="status"></p><div class="dialog-actions"><button type="button" id="delete-item" class="danger">Delete</button><button type="button" id="cancel">Cancel</button><button type="submit" class="primary">Save changes</button></div></form>
+<input id="screenshot-file" type="file" accept="image/*" hidden aria-label="Product screenshot">
 <section id="lookup-tracker" class="lookup-tracker" aria-labelledby="lookup-title" hidden>
   <div class="lookup-ticket">
     <span class="lookup-pizza" aria-hidden="true">🍕</span>
@@ -33,6 +34,14 @@
     <p id="lookup-progress" role="status"></p>
     <ul id="lookup-fields" class="lookup-fields"></ul>
     <div id="lookup-finish" class="lookup-finish" hidden>
+      <div id="shot-choices" class="shot-choices" hidden>
+        <h3 class="finish-step">Check what we read</h3>
+        <fieldset class="choice-group"><legend>Product name</legend><div id="pick-name-list" class="choice-cards"></div></fieldset>
+        <fieldset class="choice-group"><legend>Item price <span class="legend-note">saved as the target price</span></legend><div id="pick-price-list" class="choice-chips"></div></fieldset>
+        <fieldset class="choice-group"><legend>Photo</legend><div id="pick-photo-list" class="choice-photos"></div></fieldset>
+        <p class="help">Your picks teach this browser which options to put first next time.</p>
+        <h3 class="finish-step">A couple of questions</h3>
+      </div>
       <fieldset class="choice-group"><legend id="paid-question">What did you pay?</legend>
         <label class="pick" id="paid-found-row"><input type="radio" name="paidChoice" value="found" id="paid-found"><span id="paid-found-label"></span></label>
         <label class="pick"><input type="radio" name="paidChoice" value="other" id="paid-other-choice">Another amount</label>
@@ -44,6 +53,7 @@
       <button type="button" id="quick-save" class="primary">Save gift</button>
       <button type="button" id="review-details">Review all details</button>
     </div>
+    <button type="button" id="lookup-screenshot" hidden>Use a screenshot instead</button>
     <button type="button" id="lookup-manual" hidden>Enter details manually</button>
     <button type="button" id="lookup-dismiss">Cancel lookup</button>
   </div>

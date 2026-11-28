@@ -28,7 +28,7 @@ Deploy:
 - Keep it buildless: plain `index.html` + `styles.css` + `app.js` with relative asset paths. No frameworks, packages or build tooling without a clear reason.
 - Never put a client secret, API key or Cloudflare token in the repo. The Google OAuth client ID in `app.js` is public by design (shared with Disney Planning).
 - The repo and site are public. Never commit gift data, workbook IDs, exported JSON backups or screenshots showing someone's list.
-- Every user-supplied string rendered to HTML goes through `esc()`, and every link through `validURL()` (http/https only).
+- Every user-supplied string rendered to HTML goes through `esc()`, and every link through `validURL()` (http/https only). The one exception is gift photos: `validImage()` also allows an inline `data:image/jpeg;base64` thumbnail (≤ `PHOTO_MAX` chars) cropped from a screenshot.
 - Product prices fill **target price**, never paid price. Only USD prices auto-fill.
 
 ## Never commit
@@ -51,7 +51,7 @@ Read the note before changing its area. Update it in the same PR.
 
 | Area | Note |
 | --- | --- |
-| Product link lookup: Worker, allowlist, extraction, Target rendered price, client tracker | `docs/dev/product-lookup.md` |
+| Product link lookup: Worker, allowlist, extraction, Target rendered price, client tracker, add from screenshot (Tesseract.js) | `docs/dev/product-lookup.md` |
 | Google sign-in, workbook format, save/conflict flow | `docs/dev/sheets-storage.md` |
 
 ## File map
@@ -59,7 +59,7 @@ Read the note before changing its area. Update it in the same PR.
 | Path | What it is |
 | --- | --- |
 | `index.html` | Markup: hero, stats, workspace, `#editor` dialog (with `#lookup-tracker`), `#settings` sign-in dialog |
-| `app.js` | Everything client-side: validation (`validate`), rendering (`render`, `giftHTML`), editor (`openEditor`), product lookup (`fetchProductDetails`), Google auth + Sheets I/O (`googleRequest`, `readRemote`, `saveToSheet`) |
+| `app.js` | Everything client-side: validation (`validate`), rendering (`render`, `giftHTML`), editor (`openEditor`), product lookup (`fetchProductDetails`), screenshot OCR (`readScreenshot`), Google auth + Sheets I/O (`googleRequest`, `readRemote`, `saveToSheet`) |
 | `styles.css` | Festive responsive styling, CSS tree scene, lookup tracker |
 | `icon.svg`, `favicon-32.png`, `apple-touch-icon.png` | Brand mark: header logo and SVG favicon; PNG fallback and 180px iOS home-screen icon rendered from it. Re-render the PNGs if the SVG changes |
 | `tests.cjs` | Dependency-free app tests |
