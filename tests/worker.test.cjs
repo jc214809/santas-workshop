@@ -117,6 +117,12 @@ async function lookup(url, env = {}) {
   assert.equal(body.detail.page, 'www.tiktok.com/@someone/video/7400000000000000000');
   assert.equal(body.detail.hasRouterData, false);
 
+  // TikTok's "Security Check" bot wall is a block, not a "not a product" page.
+  pages = { [tiktokPage]: { body: '<html><head><title>Security Check</title></head><body><div id="captcha"></div></body></html>' } };
+  ({ status, body } = await lookup(tiktokPage));
+  assert.equal(status, 400);
+  assert.equal(body.error, 'TikTok Shop blocked the automatic lookup. Enter the details yourself.');
+
   // A redirect off the allowlist names where it went (for debugging); a bad first URL doesn't.
   pages = { [tiktokShare]: { status: 302, body: '', headers: { Location: 'https://www.example.com/landing?x=1' } } };
   ({ status, body } = await lookup(tiktokShare));

@@ -143,9 +143,20 @@ function tiktokDetails(html) {
   if (typeof image === 'string' && image.startsWith('https://')) details.imageUrl = image;
   return details;
 }
+// What a TikTok page without a product holds instead (component types, error codes), for the error detail.
+function tiktokPageSummary(html) {
+  const raw = html.match(/<script\b[^>]*id=["']__MODERN_ROUTER_DATA__["'][^>]*>([\s\S]*?)<\/script>/i)?.[1];
+  const data = raw ? parseJSON(raw) : null;
+  if (!data || typeof data !== 'object') return {};
+  const routes = Object.keys(data.loaderData || {});
+  const components = Object.values(data.loaderData || {}).flatMap(page => Array.isArray(page?.page_config?.components_map) ? page.page_config.components_map : []);
+  const info = components.find(c => c?.component_type === 'product_info')?.component_data;
+  return { routes: routes.slice(0, 5), components: components.map(c => c?.component_type).slice(0, 20),
+    productError: info ? { code: info.error_code, message: String(info.error_message || '').slice(0, 120), keys: Object.keys(info).slice(0, 12) } : null };
+}
 // Bot-check pages come back as HTTP 200 and would otherwise be saved as a product named
 // "Robot or human?". Recognise them by title or redirect path.
-const BLOCK_TITLES = /^(robot or human\??|access denied|just a moment\.*|access to this page has been denied\.?|robot check|attention required!?.*|let us know you(?:'|’)re not a robot)$/i;
+const BLOCK_TITLES = /^(robot or human\??|access denied|just a moment\.*|access to this page has been denied\.?|robot check|attention required!?.*|let us know you(?:'|’)re not a robot|security check)$/i;
 function isBlockPage(html, pageUrl) {
   const title = htmlText(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '');
   return BLOCK_TITLES.test(title.replace(/\s*[|\-–]\s*[^|\-–]*$/, '').trim()) || BLOCK_TITLES.test(title) || /^\/(blocked|are-you-human)\b/.test(new URL(pageUrl).pathname);
@@ -163,7 +174,7 @@ function withStoreDetails(product, html) {
     if (!details) {
       const page = new URL(product.url);
       throw Object.assign(new Error('That TikTok link isn’t a TikTok Shop product. Open the product in TikTok Shop and use Share → Copy link.'),
-        { detail: { page: `${page.host}${page.pathname}`, title: htmlText(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').slice(0, 120), hasRouterData: html.includes('__MODERN_ROUTER_DATA__'), bytes: html.length } });
+        { detail: { page: `${page.host}${page.pathname}`, title: htmlText(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').slice(0, 120), hasRouterData: html.includes('__MODERN_ROUTER_DATA__'), bytes: html.length, ...tiktokPageSummary(html) } });
     }
     // The product ID is in the path; the query is share and tracking data.
     const url = new URL(product.url);
