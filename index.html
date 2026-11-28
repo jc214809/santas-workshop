@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#123c32"><meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Santa’s Workshop · Christmas shopping</title>
+<link rel="stylesheet" href="styles.css">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="topbar"><a href="#" class="brand"><span class="brand-icon" aria-hidden="true">✦</span> SANTA’S WORKSHOP</a><span class="season">CHRISTMAS 2026</span><button id="connect" class="ghost">Connect Google Sheets</button></header>
+<main>
+<section class="hero"><div class="hero-copy"><p class="eyebrow">A LITTLE PLANNING. A LOT OF MAGIC.</p><h1>Good gifts.<br><em>Great Christmas.</em></h1><p>Your people, their presents, and every little detail.<br>Let’s make the season feel a little lighter.</p><div class="hero-actions"><button class="primary" id="add-gift">＋ Add a gift</button><button id="add-person">Add a recipient</button></div></div><div class="tree-scene" aria-hidden="true"><div class="star">✦</div><div class="tree t1"></div><div class="tree t2"></div><div class="tree t3"></div><i class="ornament o1"></i><i class="ornament o2"></i><i class="ornament o3"></i><i class="ornament o4"></i><div class="trunk"></div><div class="present p1"></div><div class="present p2"></div><div class="present p3"></div><span class="snow s1">✧</span><span class="snow s2">✦</span><span class="snow s3">✧</span><span class="scene-caption">MADE WITH LOVE, WRAPPED WITH JOY</span></div></section>
+<div id="notice" class="notice" role="status" aria-live="polite"></div>
+<section id="stats" class="stats" aria-label="Christmas overview"></section>
+<section class="workspace"><div class="workspace-head"><nav aria-label="Shopping sections"><button data-view="christmas" aria-pressed="true">🎁 Christmas list</button><button data-view="personal" aria-pressed="false">☆ Personal watchlist</button></nav><div class="tools"><button id="export">Export JSON</button><button id="import">Import JSON</button><input id="import-file" type="file" accept="application/json,.json" hidden></div></div>
+<div class="syncbar"><span id="storage-state">Saved on this device only</span><div><button id="load-shared" hidden>Load shared data</button><button id="save-shared" hidden>Save to Sheets</button><button id="disconnect" hidden>Disconnect</button></div></div>
+<div class="section-heading"><div><p class="eyebrow" id="section-eyebrow">THE NICE LIST</p><h2 id="section-title">A little something for everyone.</h2></div><div class="filters"><label><span class="sr-only">Search gifts and recipients</span><input type="search" id="search" placeholder="Search your list…"></label><label><span class="sr-only">Filter by status</span><select id="filter"><option value="all">All statuses</option><option>Searching</option><option>Purchased</option><option>Wrapped</option><option>Delivered</option></select></label></div></div>
+<div id="cards" class="cards"></div>
+</section>
+<footer><span>✦ A little more organized. A little more merry.</span><span id="footer-note">Private edits on this device · Back up with JSON</span></footer>
+</main>
+<dialog id="editor"><form id="edit-form"><div class="dialog-head"><h2 id="dialog-title"></h2><button type="button" id="close-dialog" aria-label="Close dialog">✕</button></div><div id="fields"></div><div class="dialog-actions"><button type="button" id="delete-item" class="danger">Delete</button><button type="button" id="cancel">Cancel</button><button type="submit" class="primary">Save changes</button></div></form></dialog>
+<dialog id="settings"><form id="settings-form"><div class="dialog-head"><h2>Connect your workshop</h2><button type="button" id="close-settings" aria-label="Close settings">✕</button></div><p>Sign in with Google to load and save a shared spreadsheet. Everyone needs edit access to the same workbook. Local changes are only shared when you press “Save to Sheets”.</p><label>Google OAuth web client ID<input id="client-id" required placeholder="…apps.googleusercontent.com"></label><label>Spreadsheet ID or URL<input id="sheet-id" required placeholder="https://docs.google.com/spreadsheets/d/…"></label><p class="help">Use a workbook with a dedicated tab named <strong>SantaWorkshop</strong>. Leave it empty for the first save. See README for setup and permissions. No client secret is needed.</p><div class="dialog-actions"><button type="button" id="cancel-settings">Cancel</button><button class="primary" type="submit">Sign in with Google</button></div></form></dialog>
+</body></html>
