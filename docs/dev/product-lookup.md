@@ -1,0 +1,33 @@
+# Product link lookup
+
+How "Fetch details" turns a store URL into form fields.
+
+## Flow
+
+1. `openEditor(kind, id, recipientId, linkMode)` renders the gift/watchlist form. `linkMode` (from **Add from link**) puts a required product-link field and the `#fetch-product` button at the top.
+2. `fetchProductDetails()` validates the link with `validURL()`. It then calls `GET ${PRODUCT_API_URL}/fetch?url=<encoded>` with an `AbortController`. The request times out after 40 s, and a "still checking" message appears after 4.5 s.
+3. While a fetch is running, `lookup` holds the controller and `#edit-form` is `inert`. The `#lookup-tracker` panel lists each field as Checking / Found / Unavailable (`lookupFields`, `showLookupFields`).
+4. On success, it fills `name`, `store`, `imageUrl`, and `target` (USD only). For a non-USD price it adds a note to `notes`. Nothing is saved until the user clicks **Save changes**.
+5. `isCurrent()` drops any response that arrives after the dialog closed, a different item opened, or the session ended. `resetLookup()` aborts and unhides the form.
+
+## Worker (`api/worker.js`)
+
+- **CORS:** only `https://jc214809.github.io`. A local preview origin gets no CORS header, so lookups fail from `localhost` unless you add that origin.
+- **`ALLOWED_HOSTS`:** HTTPS only, no userinfo, exact host or subdomain match. Anything else returns "This store URL is not supported yet." Adding a store means adding its domain here *and* a label in `extract()`'s `labels` map, if the auto-capitalized hostname isn't right.
+- **Fetch:** `User-Agent: Mozilla/5.0 (compatible; SantasWorkshop/1.0)`. Each redirect is followed manually and re-checked against the allowlist, up to 4. The response must be `text/html`, with a 4 MB limit and a 15 s timeout.
+- **`extract(html, pageUrl)`:**
+  - The first JSON-LD `@type: Product` wins. It reads `name`, `image`, `offers.price ?? offers.lowPrice` and `priceCurrency`.
+  - If those are missing, it falls back to `og:title`/`twitter:title`/`<title>`, `og:image`, and `product:price:amount`.
+  - Currency defaults to `USD`.
+  - It returns `{url, name, store, price, currency, imageUrl}`, where `url` is the final URL after redirects.
+- **Target rendered price (`renderedTargetPrice`):**
+  - Runs only when static extraction found no price on a `www.target.com/p/.../-/A-<digits>` page.
+  - It uses the `BROWSER` binding (`quickAction('scrape')`) on the above-the-fold price selector.
+  - It accepts only a single `$x.xx` match, optionally followed by "reg $y.yy" / "$z off", and reads the sale price.
+  - The result is cached in `caches.default` for 5 minutes, keyed by path + `preselect` variant.
+  - Any failure returns the product unpriced and never errors.
+- Errors come back as `400 {error}`, and the client shows `error` verbatim.
+
+## Testing
+
+`tests.cjs` mocks the product API in its `fetch` stub (any URL starting `https://santas-workshop-product-api.`). The Worker itself has no automated tests. When you change `extract()`, check it against saved HTML from real product pages. The live Worker only changes after the deploy workflow runs.
