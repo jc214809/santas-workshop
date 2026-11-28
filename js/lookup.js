@@ -1,10 +1,15 @@
 'use strict';
 // Product-link lookup: link cleaning, the lookup panel and its finish step.
+
 const PRODUCT_API_URL = 'https://santas-workshop-product-api.disney-ll-watch.workers.dev';
+const SLOW_LOOKUP_MS = 4500; // when to say the store is slow
+const LOOKUP_TIMEOUT_MS = 40000; // the Worker can render a page (Target prices), which takes a while
+
 // Product links: unwrap affiliate redirects and drop tracking, affiliate and cashback parameters,
 // keeping whatever a store needs to identify the product or variant.
 const TRACKING_PARAMS =
   /^(utm_.+|gclid|gbraid|wbraid|dclid|fbclid|msclkid|yclid|twclid|ttclid|igshid|mc_cid|mc_eid|_ga|_gl|irclickid|irgwc|cjevent|cjdata|sscid|afsrc|sharedid|subid|clickid|ref|ref_|ranmid|raneaid|ransiteid|pubname)$/i;
+// Affiliate redirect hosts and the parameter that holds the destination link.
 const REDIRECT_PARAMS = {
   'click.linksynergy.com': 'murl',
   'linksynergy.walmart.com': 'murl',
@@ -16,43 +21,58 @@ const REDIRECT_PARAMS = {
   'www.kqzyfj.com': 'url',
   'www.tkqlhce.com': 'url',
 };
+const MAX_REDIRECT_HOPS = 3;
+
 function cleanProductURL(raw) {
-  let u;
+  let url;
   try {
-    u = new URL(validURL(raw));
+    url = new URL(validURL(raw));
   } catch {
     return '';
   }
-  for (let hops = 0; hops < 3; hops++) {
+  url = unwrapRedirects(url);
+  stripTracking(url);
+  return url.href;
+}
+
+function unwrapRedirects(url) {
+  for (let hops = 0; hops < MAX_REDIRECT_HOPS; hops++) {
     // Impact links (goto.<store>.com, *.sjv.io, *.pxf.io) carry the destination in "u".
-    const key = REDIRECT_PARAMS[u.hostname] || (/^goto\.|\.(sjv\.io|pxf\.io|7eer\.net)$/.test(u.hostname) ? 'u' : null);
-    const inner = key && validURL(u.searchParams.get(key) || '');
+    const isImpact = /^goto\.|\.(sjv\.io|pxf\.io|7eer\.net)$/.test(url.hostname);
+    const param = REDIRECT_PARAMS[url.hostname] || (isImpact ? 'u' : null);
+    const inner = param && validURL(url.searchParams.get(param) || '');
     if (!inner) break;
-    u = new URL(inner);
+    url = new URL(inner);
   }
-  const host = u.hostname.replace(/^www\./, '');
+  return url;
+}
+
+// Big stores get their canonical product link; anything else just loses tracking parameters.
+function stripTracking(url) {
+  const host = url.hostname.replace(/^www\./, '');
   if (/(^|\.)amazon\.[a-z.]+$/.test(host)) {
-    const asin = u.pathname.match(/\/(?:dp|gp\/product|gp\/aw\/d)\/([A-Z0-9]{10})(?=[/?]|$)/i)?.[1];
+    const asin = url.pathname.match(/\/(?:dp|gp\/product|gp\/aw\/d)\/([A-Z0-9]{10})(?=[/?]|$)/i)?.[1];
     if (asin) {
-      u.pathname = `/dp/${asin.toUpperCase()}`;
-      u.search = '';
+      url.pathname = `/dp/${asin.toUpperCase()}`;
+      url.search = '';
     }
   } else if (
-    (/(^|\.)(walmart|samsclub)\.com$/.test(host) && u.pathname.startsWith('/ip/')) ||
-    (/(^|\.)tiktok\.com$/.test(host) && /\/pdp\/|\/view\/product\//.test(u.pathname))
+    (/(^|\.)(walmart|samsclub)\.com$/.test(host) && url.pathname.startsWith('/ip/')) ||
+    (/(^|\.)tiktok\.com$/.test(host) && /\/pdp\/|\/view\/product\//.test(url.pathname))
   ) {
-    u.search = '';
-  } else if (/(^|\.)target\.com$/.test(host) && u.pathname.startsWith('/p/')) {
-    const variant = u.searchParams.get('preselect');
-    u.search = '';
-    if (variant) u.searchParams.set('preselect', variant);
+    url.search = '';
+  } else if (/(^|\.)target\.com$/.test(host) && url.pathname.startsWith('/p/')) {
+    const variant = url.searchParams.get('preselect');
+    url.search = '';
+    if (variant) url.searchParams.set('preselect', variant);
   } else {
-    const rakuten = [...u.searchParams.keys()].some(k => /^ran(mid|eaid|siteid)$/i.test(k));
-    for (const k of [...u.searchParams.keys()])
-      if (TRACKING_PARAMS.test(k) || (rakuten && /^(pid|siteid)$/i.test(k))) u.searchParams.delete(k);
+    // Rakuten links also use pid and siteID for tracking.
+    const rakuten = [...url.searchParams.keys()].some(key => /^ran(mid|eaid|siteid)$/i.test(key));
+    for (const key of [...url.searchParams.keys()])
+      if (TRACKING_PARAMS.test(key) || (rakuten && /^(pid|siteid)$/i.test(key))) url.searchParams.delete(key);
   }
-  return u.href;
 }
+
 const lookupFields = [
   ['name', 'Product name'],
   ['store', 'Store'],
@@ -73,6 +93,20 @@ const lookupPhoto = url =>
   validImage(url)
     ? `<img class="lookup-thumb" src="${esc(validImage(url))}" alt="Product photo" referrerpolicy="no-referrer">`
     : '';
+
+function lookupFieldFound(products, key) {
+  if (key === 'currency') return products.price != null && Boolean(products.currency);
+  if (key === 'price') return typeof products.price === 'number';
+  return Boolean(products[key]);
+}
+
+function lookupFieldValue(products, key) {
+  if (key === 'imageUrl') return lookupPhoto(products.imageUrl);
+  if (key === 'price') return lookupValue(money(products.price));
+  if (key === 'url') return lookupValue(hostName(products.url));
+  return lookupValue(String(products[key]));
+}
+
 // The values found (not just Found/Unavailable) stay at the top of the panel while you finish.
 let shownLookup = {};
 function showLookupFields(products = {}, pending = false) {
@@ -80,26 +114,14 @@ function showLookupFields(products = {}, pending = false) {
   $('lookup-found-title').hidden = pending;
   $('lookup-fields').innerHTML = lookupFields
     .map(([key, label]) => {
-      const found =
-        key === 'currency'
-          ? products.price != null && Boolean(products.currency)
-          : key === 'price'
-            ? typeof products.price === 'number'
-            : Boolean(products[key]);
-      const status = pending ? 'Checking' : found ? 'Found' : 'Unavailable';
-      const value =
-        status !== 'Found'
-          ? ''
-          : key === 'imageUrl'
-            ? lookupPhoto(products.imageUrl)
-            : lookupValue(
-                key === 'price' ? money(products.price) : key === 'url' ? hostName(products.url) : String(products[key])
-              );
+      const status = pending ? 'Checking' : lookupFieldFound(products, key) ? 'Found' : 'Unavailable';
+      const value = status === 'Found' ? lookupFieldValue(products, key) : '';
       return `<li><span class="lookup-label">${label}</span>${value}<span class="lookup-badge" data-status="${status}">${status}</span></li>`;
     })
     .join('');
   if (!pending) updateEditPhoto();
 }
+
 function resetLookup() {
   if (lookup) lookup.abort();
   lookup = null;
@@ -116,14 +138,17 @@ $('lookup-dismiss').onclick = () => {
   resetLookup();
   $('fetch-product')?.focus();
 };
+
 // Show every field (manual entry, a failed fetch, or "Review all details").
 function showAllFields(message = '') {
   const form = $('edit-form');
   resetLookup();
   form.classList.remove('link-only');
-  const more = $('more-fields');
-  if (more) more.hidden = false;
-  if (more) $('way-link').hidden = false;
+  const moreFields = $('more-fields');
+  if (moreFields) {
+    moreFields.hidden = false;
+    $('way-link').hidden = false;
+  }
   if (form.elements.url) form.elements.url.required = false;
   if (message) $('edit-status').textContent = message;
   form.elements.name.focus();
@@ -131,63 +156,67 @@ function showAllFields(message = '') {
 $('lookup-manual').onclick = () => showAllFields();
 
 // After a fetch: ask what was paid and who it's for, then save straight from the panel.
-let lookupNote = '',
-  foundPrice = null;
+let lookupNote = '';
+let foundPrice = null;
 const paidChoices = { 'paid-found': 'found', 'paid-other-choice': 'other', 'paid-none': 'none' };
+
+// New items start with nothing chosen; an existing item starts from what it already has.
+function initialPaidChoice(found, price, paid, status) {
+  if (!editing?.id) return '';
+  if (status === 'Searching') return 'none';
+  if (found && paid !== '' && Number(paid) === price) return 'found';
+  return paid !== '' ? 'other' : '';
+}
+
 function askFinish(price) {
-  const form = $('edit-form'),
-    found = typeof price === 'number' && Number.isFinite(price);
+  const form = $('edit-form');
+  const found = typeof price === 'number' && Number.isFinite(price);
   foundPrice = found ? price : null;
   $('paid-question').textContent = found ? `Did you pay ${money(price)}?` : 'What did you pay?';
   $('paid-found-row').hidden = !found;
   $('paid-found-label').textContent = found ? `Yes, I paid ${money(price)}` : '';
-  // New items start with nothing chosen; an existing item starts from what it already has.
-  const paid = form.elements.paid.value,
-    status = form.elements.status.value;
-  const choice = !editing?.id
-    ? ''
-    : status === 'Searching'
-      ? 'none'
-      : found && paid !== '' && Number(paid) === price
-        ? 'found'
-        : paid !== ''
-          ? 'other'
-          : '';
+  const paid = form.elements.paid.value;
+  const choice = initialPaidChoice(found, price, paid, form.elements.status.value);
   for (const [id, value] of Object.entries(paidChoices)) $(id).checked = value === choice;
   $('paid-other').value = paid;
   $('paid-other').hidden = choice !== 'other';
-  const gift = editing?.kind === 'gifts';
-  $('lookup-for').hidden = !gift;
-  if (gift) {
-    const chosen = new Set([...form.querySelectorAll('input[name="recipientIds"]:checked')].map(box => box.value));
-    $('lookup-for-list').innerHTML =
-      state.recipients
-        .map(
-          r =>
-            `<label class="pick"><input type="checkbox" name="lookupFor" value="${esc(r.id)}" ${chosen.has(r.id) ? 'checked' : ''}>${esc(r.name)}</label>`
-        )
-        .join('') || '<p class="help">No people on your list yet.</p>';
-  }
-  $('quick-save').textContent = editing?.id ? 'Save changes' : gift ? 'Save gift' : 'Save item';
+  const isGift = editing?.kind === 'gifts';
+  $('lookup-for').hidden = !isGift;
+  if (isGift) showLookupFor(form);
+  $('quick-save').textContent = editing?.id ? 'Save changes' : isGift ? 'Save gift' : 'Save item';
   $('finish-error').textContent = '';
   $('lookup-finish').hidden = false;
   $('lookup-dismiss').hidden = true;
   $('paid-question').closest?.('fieldset')?.querySelector('input:not([hidden])')?.focus();
 }
+
+// "Who is it for?" starts from the people ticked in the form.
+function showLookupFor(form) {
+  const chosen = new Set([...form.querySelectorAll('input[name="recipientIds"]:checked')].map(box => box.value));
+  $('lookup-for-list').innerHTML =
+    state.recipients
+      .map(
+        person =>
+          `<label class="pick"><input type="checkbox" name="lookupFor" value="${esc(person.id)}" ${chosen.has(person.id) ? 'checked' : ''}>${esc(person.name)}</label>`
+      )
+      .join('') || '<p class="help">No people on your list yet.</p>';
+}
+
 for (const id of Object.keys(paidChoices))
   $(id).onchange = () => {
     $('paid-other').hidden = !$('paid-other-choice').checked;
     if ($('paid-other-choice').checked) $('paid-other').focus();
   };
+
 // Read the panel's answers; returns form overrides, or an error message.
 function finishChoices() {
   const choice = paidChoices[Object.keys(paidChoices).find(id => $(id).checked)];
   if (!choice) return { error: 'Choose what you paid, or “I haven’t bought it yet.”' };
   const overrides = {};
   if (choice !== 'none') {
-    const raw = choice === 'found' ? String(foundPrice) : $('paid-other').value.trim(),
-      amount = Number(raw);
-    if (raw === '' || !Number.isFinite(amount) || amount < 0 || amount > 1e9)
+    const raw = choice === 'found' ? String(foundPrice) : $('paid-other').value.trim();
+    const amount = Number(raw);
+    if (raw === '' || !Number.isFinite(amount) || amount < 0 || amount > MAX_PRICE)
       return { error: 'Enter an amount of $0 or more.' };
     overrides.paid = Math.round(amount * 100) / 100;
     // A paid price only counts once the item is bought.
@@ -199,6 +228,7 @@ function finishChoices() {
     );
   return { overrides };
 }
+
 // Copy the panel's answers into the form so "Review all details" shows them.
 function applyToForm(overrides) {
   const form = $('edit-form');
@@ -209,6 +239,7 @@ function applyToForm(overrides) {
       box.checked = overrides.recipientIds.includes(box.value);
     });
 }
+
 $('quick-save').onclick = async () => {
   const { error, overrides } = finishChoices();
   if (error) {
@@ -237,6 +268,32 @@ $('paid-other').addEventListener('keydown', event => {
   }
 });
 
+// Opens the lookup panel in its "Checking…" state; the form stays inert until the lookup ends.
+function startLookupPanel(title, progress, dismissLabel) {
+  showLookupFields({}, true);
+  $('lookup-title').textContent = title;
+  $('lookup-progress').textContent = progress;
+  $('lookup-dismiss').textContent = dismissLabel;
+  $('lookup-tracker').hidden = false;
+  $('edit-form').inert = true;
+  $('lookup-title').focus();
+}
+
+// Copies what the store returned into the form. Prices fill the target (never paid), and only USD prices.
+function fillFromProduct(form, product) {
+  const productUrl = cleanProductURL(product.url);
+  if (productUrl) form.elements.url.value = productUrl;
+  if (product.name) form.elements.name.value = product.name;
+  if (product.store) form.elements.store.value = product.store;
+  if (product.imageUrl) form.elements.imageUrl.value = product.imageUrl;
+  const hasPrice = typeof product.price === 'number';
+  if (hasPrice && product.currency === 'USD') form.elements.target.value = product.price;
+  if (hasPrice && product.currency && product.currency !== 'USD') {
+    const note = `Listed price: ${product.price} ${product.currency}. Convert to USD before entering a target price.`;
+    form.elements.notes.value = `${note}\n${form.elements.notes.value}`.slice(0, 4000);
+  }
+}
+
 async function fetchProductDetails() {
   const form = $('edit-form');
   const url = cleanProductURL(form.elements.url.value.trim());
@@ -252,19 +309,14 @@ async function fetchProductDetails() {
   const currentEdit = editing;
   lookup = controller;
   status.textContent = '';
-  showLookupFields({}, true);
-  $('lookup-title').textContent = 'Product lookup';
-  $('lookup-progress').textContent = 'Checking the store’s product page…';
-  $('lookup-dismiss').textContent = 'Cancel lookup';
-  $('lookup-tracker').hidden = false;
-  form.inert = true;
-  $('lookup-title').focus();
+  startLookupPanel('Product lookup', 'Checking the store’s product page…', 'Cancel lookup');
 
   const slow = setTimeout(() => {
     if (lookup === controller)
       $('lookup-progress').textContent = 'Still checking the store. Prices can take longer to load.';
-  }, 4500);
-  const timeout = setTimeout(() => controller.abort(), 40000);
+  }, SLOW_LOOKUP_MS);
+  const timeout = setTimeout(() => controller.abort(), LOOKUP_TIMEOUT_MS);
+  // A closed dialog, another lookup or a signed-out session must never get this lookup's late result.
   const isCurrent = () => lookup === controller && editing === currentEdit && $('editor').open && isConnected();
   try {
     const response = await fetch(`${PRODUCT_API_URL}/fetch?url=${encodeURIComponent(url)}`, {
@@ -273,22 +325,13 @@ async function fetchProductDetails() {
     const product = await response.json();
     if (!isCurrent()) return;
     if (!response.ok) throw Error(product.error || 'Could not fetch product details.');
-    const productUrl = cleanProductURL(product.url);
-    if (productUrl) form.elements.url.value = productUrl;
-    if (product.name) form.elements.name.value = product.name;
-    if (product.store) form.elements.store.value = product.store;
-    if (product.imageUrl) form.elements.imageUrl.value = product.imageUrl;
-    if (typeof product.price === 'number' && product.currency === 'USD') form.elements.target.value = product.price;
-    if (typeof product.price === 'number' && product.currency && product.currency !== 'USD') {
-      const note = `Listed price: ${product.price} ${product.currency}. Convert to USD before entering a target price.`;
-      form.elements.notes.value = `${note}\n${form.elements.notes.value}`.slice(0, 4000);
-    }
+    fillFromProduct(form, product);
     showLookupFields(product);
-    const message =
-      (product.note ? product.note + ' ' : '') +
-      (product.price == null
+    const advice =
+      product.price == null
         ? 'The store didn’t return a price. You can enter it manually.'
-        : 'Review the details before saving.');
+        : 'Review the details before saving.';
+    const message = (product.note ? product.note + ' ' : '') + advice;
     $('lookup-progress').textContent = message;
     status.textContent = message;
     lookupNote = product.note || '';
