@@ -50,7 +50,12 @@ function findPhotoBoxes({ data, width, height }) {
       boxes.push({ ...box, seedShare: region.seeds / (tilesWide * tilesHigh) });
     }
   }
-  return tightFirst(ranked('photo', boxes.map(box => photoOption(data, width, height, box))));
+  return tightFirst(
+    ranked(
+      'photo',
+      boxes.map(box => photoOption(data, width, height, box))
+    )
+  );
 }
 
 // Scores each tile from every other pixel: brightness spread (texture) and average colourfulness.
@@ -137,7 +142,8 @@ function nearlySame(a, b) {
 // the photo.
 function tightFirst(list) {
   const order = [...list];
-  const inside = (inner, outer) => overlap(outer, inner) >= 0.9 * inner.w * inner.h && outer.w * outer.h >= 1.3 * inner.w * inner.h;
+  const inside = (inner, outer) =>
+    overlap(outer, inner) >= 0.9 * inner.w * inner.h && outer.w * outer.h >= 1.3 * inner.w * inner.h;
   for (let i = 0; i < order.length; i++) {
     const tighter = order.findIndex((box, k) => k > i && inside(box, order[i]));
     if (tighter > 0) {

@@ -63,7 +63,8 @@ function isNameLine(line) {
 
 // Names are runs of consecutive name lines, so a title wrapped over several lines stays whole.
 function nameOptions(lines, rawLines) {
-  const priceNearby = index => [index - 2, index - 1, index + 1, index + 2].some(j => /\$\s?\d/.test(rawLines[j] || ''));
+  const priceNearby = index =>
+    [index - 2, index - 1, index + 1, index + 2].some(j => /\$\s?\d/.test(rawLines[j] || ''));
   const names = [];
   for (let start = 0; start < lines.length; start++) {
     if (!isNameLine(lines[start])) continue;

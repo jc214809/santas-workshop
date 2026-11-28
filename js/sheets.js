@@ -17,7 +17,11 @@ const authHeaders = (token, hasBody) => ({
 // that has since ended throws rather than touching the new one. Errors carry the HTTP status.
 async function googleRequest(current, url, options = {}) {
   if (current !== session || Date.now() >= current.expiresAt) throw Error('Sign in again to open your list.');
-  const response = await fetch(url, { ...options, cache: 'no-store', headers: authHeaders(current.token, options.body) });
+  const response = await fetch(url, {
+    ...options,
+    cache: 'no-store',
+    headers: authHeaders(current.token, options.body),
+  });
   if (current !== session) throw Error('Your Google session ended.');
   if (response.status === 401 || Date.now() >= current.expiresAt) {
     lock();
@@ -65,7 +69,8 @@ function encodeRows(list) {
     [WORKBOOK_FORMAT, crypto.randomUUID()],
     ['recordType', 'json'],
   ];
-  for (const listName of RECORD_LISTS) for (const record of list[listName]) rows.push([listName, JSON.stringify(record)]);
+  for (const listName of RECORD_LISTS)
+    for (const record of list[listName]) rows.push([listName, JSON.stringify(record)]);
   return rows;
 }
 

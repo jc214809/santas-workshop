@@ -87,7 +87,12 @@ function showShotChoices(choices) {
       .closest?.('fieldset')
       ?.toggleAttribute?.('hidden', items.length < 2);
   };
-  radios('pick-name-list', 'pickName', choices.names, option => `<span title="${esc(option.text)}">${esc(option.text)}</span>`);
+  radios(
+    'pick-name-list',
+    'pickName',
+    choices.names,
+    option => `<span title="${esc(option.text)}">${esc(option.text)}</span>`
+  );
   radios('pick-price-list', 'pickPrice', choices.prices, option => esc(money(option.value)));
   radios('pick-photo-list', 'pickPhoto', [...choices.photos, { url: '' }], option =>
     option.url ? `<img class="pick-photo" src="${esc(validImage(option.url))}" alt="Photo option">` : 'No photo'

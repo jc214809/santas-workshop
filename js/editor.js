@@ -34,9 +34,7 @@ function openEditor(kind, id = null, recipientId = null, linkMode = false) {
   $('dialog-title').textContent = `${id ? 'Edit' : 'Add'} ${noun}`;
   $('delete-item').hidden = !id;
   $('fields').innerHTML =
-    kind === 'recipient'
-      ? recipientFields(existing)
-      : giftFields(existing || newGift(recipientId), personal, linkMode);
+    kind === 'recipient' ? recipientFields(existing) : giftFields(existing || newGift(recipientId), personal, linkMode);
   $('edit-form').classList.toggle('link-only', kind !== 'recipient' && linkMode);
   updateEditPhoto();
   $('editor').showModal();

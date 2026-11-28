@@ -51,7 +51,11 @@ function validate(data) {
 
   // Rows from before shared gifts have a single recipientId; they load as a recipientIds list.
   const giftRecipients = gift => {
-    const ids = Array.isArray(gift.recipientIds) ? gift.recipientIds : gift.recipientId == null ? [] : [gift.recipientId];
+    const ids = Array.isArray(gift.recipientIds)
+      ? gift.recipientIds
+      : gift.recipientId == null
+        ? []
+        : [gift.recipientId];
     return [...new Set(ids)];
   };
 

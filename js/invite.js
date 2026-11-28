@@ -8,7 +8,8 @@ function readInvite(search) {
   const id = new URLSearchParams(search).get('sheet') || '';
   invitedSheet = WORKBOOK_ID.test(id) ? id : '';
   if (invitedSheet)
-    $('sign-in-message').textContent = 'You’ve been invited to a shared Christmas list. Sign in with Google to open it.';
+    $('sign-in-message').textContent =
+      'You’ve been invited to a shared Christmas list. Sign in with Google to open it.';
 }
 readInvite(location.search);
 

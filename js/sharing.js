@@ -16,7 +16,8 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_EMAIL_LENGTH = 254;
 
 function driveToken(current) {
-  if (current.drive && Date.now() < current.drive.expiresAt - TOKEN_MARGIN_MS) return Promise.resolve(current.drive.token);
+  if (current.drive && Date.now() < current.drive.expiresAt - TOKEN_MARGIN_MS)
+    return Promise.resolve(current.drive.token);
   return requestDriveConsent(current).then(result => confirmDriveAccount(current, result));
 }
 
@@ -33,7 +34,9 @@ function requestDriveConsent(current) {
       callback: result => {
         if (result.error || !result.access_token || !google.accounts.oauth2.hasGrantedAllScopes(result, DRIVE_SCOPE))
           return reject(
-            Error('Google Drive access wasn’t granted, so the app can’t add editors. Use Open workbook → Share instead.')
+            Error(
+              'Google Drive access wasn’t granted, so the app can’t add editors. Use Open workbook → Share instead.'
+            )
           );
         resolve(result);
       },
@@ -79,7 +82,10 @@ function driveError(status, error = {}) {
   if (status === 401) return Error('Google Drive access expired. Try again.');
   if (/accessNotConfigured|SERVICE_DISABLED|has not been used|is disabled/i.test(message + reasons))
     return Error('The Google Drive API isn’t turned on for this app yet. Use Open workbook → Share for now.');
-  if (status === 404 || /appNotAuthorizedToFile|insufficientFilePermissions|insufficientPermissions/i.test(reasons + message))
+  if (
+    status === 404 ||
+    /appNotAuthorizedToFile|insufficientFilePermissions|insufficientPermissions/i.test(reasons + message)
+  )
     return Error('The app can only share workbooks it created. Use Open workbook → Share instead.');
   return Error(message || 'Google Drive couldn’t share this workbook.');
 }
@@ -87,7 +93,8 @@ function driveError(status, error = {}) {
 function permissionLabel(permission) {
   if (permission.type === 'anyone') return 'Anyone with the link';
   if (permission.type === 'domain') return `Anyone at ${permission.domain || 'your organization'}`;
-  if (permission.displayName && permission.emailAddress) return `${permission.displayName} (${permission.emailAddress})`;
+  if (permission.displayName && permission.emailAddress)
+    return `${permission.displayName} (${permission.emailAddress})`;
   return permission.emailAddress || permission.displayName || 'Someone';
 }
 
