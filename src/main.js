@@ -5,14 +5,23 @@ const addKind = () => (view === 'personal' ? 'watchlist' : 'gifts');
 $('add-person').onclick = () => openEditor('recipient');
 $('add-link').onclick = () => openEditor(addKind(), null, null, true);
 
-// One click handler for every button inside the list cards.
+// One click handler for the list: rows open the editor, their pill moves the status, links go to the store.
 $('cards').onclick = event => {
-  const button = event.target.closest('button');
-  if (!button) return;
-  if (button.hasAttribute('data-edit'))
-    openEditor(button.dataset.personal === 'true' ? 'watchlist' : 'gifts', button.dataset.edit);
-  if (button.hasAttribute('data-person')) openEditor('recipient', button.dataset.person);
-  if (button.hasAttribute('data-add-for')) openEditor('gifts', null, button.dataset.addFor || null, true);
+  const hit = event.target.closest('button, a, [data-edit]');
+  if (!hit || hit.tagName === 'A') return;
+  if (hit.hasAttribute('data-status')) advanceStatus(hit.dataset.status, hit.dataset.personal === 'true');
+  else if (hit.hasAttribute('data-edit'))
+    openEditor(hit.dataset.personal === 'true' ? 'watchlist' : 'gifts', hit.dataset.edit);
+  if (hit.hasAttribute('data-person')) openEditor('recipient', hit.dataset.person);
+  if (hit.hasAttribute('data-collapse')) toggleSection(hit.dataset.collapse);
+  if (hit.hasAttribute('data-add-for')) openEditor('gifts', null, hit.dataset.addFor || null, true);
+};
+// A focused row opens with Enter or Space, like a button.
+$('cards').onkeydown = event => {
+  const row = event.target;
+  if (!row.hasAttribute?.('data-edit') || !['Enter', ' '].includes(event.key)) return;
+  event.preventDefault();
+  openEditor(row.dataset.personal === 'true' ? 'watchlist' : 'gifts', row.dataset.edit);
 };
 
 // Crossing the phone width moves the spending summary between its own tab and the top of the list.
@@ -24,13 +33,60 @@ document.querySelectorAll('[data-view]').forEach(button => {
   button.onclick = () => {
     view = button.dataset.view;
     markView();
-    $('filter').value = 'all';
+    statusFilter = 'all';
+    personFilter = null;
     $('search').value = '';
     render();
   };
 });
 $('search').oninput = render;
-$('filter').onchange = render;
+
+// Status chips, the person chip, and a person's spending card all filter the same list.
+$('status-chips').onclick = event => {
+  const chip = event.target.closest('[data-status]');
+  if (!chip) return;
+  statusFilter = chip.dataset.status;
+  render();
+};
+$('person-filter').onclick = () => setPersonFilter(null);
+$('spending-summary').onclick = event => {
+  const card = event.target.closest('[data-filter-person]');
+  if (card) setPersonFilter(card.dataset.filterPerson);
+};
+
+// Phones show the person's gifts on the Gifts tab, so leave the Spending tab.
+function setPersonFilter(id) {
+  personFilter = id;
+  if (id && view === 'spending') {
+    view = 'christmas';
+    markView();
+  }
+  render();
+}
+
+$('fab').onclick = () => $('add-link').onclick();
+
+// Account menu: a disclosure button; Esc, an outside click, or choosing an action closes it.
+function closeAccountMenu() {
+  $('account-panel').hidden = true;
+  $('account-toggle').setAttribute('aria-expanded', 'false');
+}
+$('account-toggle').onclick = () => {
+  const open = $('account-panel').hidden;
+  $('account-panel').hidden = !open;
+  $('account-toggle').setAttribute('aria-expanded', String(open));
+};
+$('account-panel').addEventListener('click', event => {
+  if (event.target.closest('button, a')) closeAccountMenu();
+});
+document.addEventListener('click', event => {
+  if (!event.target.closest?.('.account-menu')) closeAccountMenu();
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || $('account-panel').hidden) return;
+  closeAccountMenu();
+  $('account-toggle').focus();
+});
 
 $('export').onclick = () => {
   if (!isConnected() || busy) return;
@@ -69,7 +125,7 @@ $('load-shared').onclick = () =>
     const remote = await readRemote(current);
     state = remote.rows.length ? decodeRows(remote.rows) : emptyList();
     current.signature = remote.signature;
-    notice('Refreshed from Google Sheets.');
+    notice('Synced with your Google Sheet.');
   });
 
 $('disconnect').onclick = () => {

@@ -35,7 +35,7 @@ function requestDriveConsent(current) {
         if (result.error || !result.access_token || !google.accounts.oauth2.hasGrantedAllScopes(result, DRIVE_SCOPE))
           return reject(
             Error(
-              'Google Drive access wasn’t granted, so the app can’t add editors. Use Open workbook → Share instead.'
+              'Google Drive access wasn’t granted, so the app can’t add editors. Use Open Google Sheet → Share instead.'
             )
           );
         resolve(result);
@@ -81,12 +81,12 @@ function driveError(status, error = {}) {
   const reasons = JSON.stringify(error.errors || error.details || []);
   if (status === 401) return Error('Google Drive access expired. Try again.');
   if (/accessNotConfigured|SERVICE_DISABLED|has not been used|is disabled/i.test(message + reasons))
-    return Error('The Google Drive API isn’t turned on for this app yet. Use Open workbook → Share for now.');
+    return Error('The Google Drive API isn’t turned on for this app yet. Use Open Google Sheet → Share for now.');
   if (
     status === 404 ||
     /appNotAuthorizedToFile|insufficientFilePermissions|insufficientPermissions/i.test(reasons + message)
   )
-    return Error('The app can only share workbooks it created. Use Open workbook → Share instead.');
+    return Error('The app can only share workbooks it created. Use Open Google Sheet → Share instead.');
   return Error(message || 'Google Drive couldn’t share this workbook.');
 }
 
@@ -113,13 +113,15 @@ function showPeople(people) {
 }
 
 let sharing = false;
-$('add-editor').onclick = () => {
+// Invite and Add editor are one dialog: copy the invite link, add an editor by email, see who has access.
+const openShareDialog = () => {
   if (!isConnected() || busy) return;
   $('share-email').value = '';
   $('share-status').textContent = '';
   showPeople([]);
-  $('share-dialog').showModal();
+  openDialog($('share-dialog'));
 };
+$('invite').onclick = $('add-editor').onclick = openShareDialog;
 for (const id of ['close-share', 'cancel-share'])
   $(id).onclick = () => {
     if (!sharing) $('share-dialog').close();

@@ -3,8 +3,11 @@
 
 const PRICE_LIMITS = 'min="0" max="1000000000" step="0.01"';
 
-function input(label, name, value = '', type = 'text', extra = '') {
-  return `<label>${label}<input name="${name}" type="${type}" value="${esc(value ?? '')}" ${extra}></label>`;
+// A hint goes below the field (linked with aria-describedby) rather than inside the label.
+function input(label, name, value = '', type = 'text', extra = '', hint = '') {
+  const describedBy = hint ? ` aria-describedby="hint-${name}"` : '';
+  const field = `<label>${label}<input name="${name}" type="${type}" value="${esc(value ?? '')}" ${extra}${describedBy}></label>`;
+  return hint ? `<div class="field">${field}<p id="hint-${name}" class="help">${hint}</p></div>` : field;
 }
 
 const newGift = recipientId => ({
@@ -36,61 +39,106 @@ function openEditor(kind, id = null, recipientId = null, linkMode = false) {
   $('fields').innerHTML =
     kind === 'recipient' ? recipientFields(existing) : giftFields(existing || newGift(recipientId), personal, linkMode);
   $('edit-form').classList.toggle('link-only', kind !== 'recipient' && linkMode);
+  resetDeleteConfirm();
   updateEditPhoto();
-  $('editor').showModal();
   wireEditorButtons();
+  openDialog($('editor'));
 }
 
 function recipientFields(person) {
   return (
     input('Name', 'name', person?.name ?? '', 'text', 'required maxlength="200"') +
-    input('Christmas budget ($, blank = unknown)', 'budget', person?.budget, 'number', PRICE_LIMITS)
+    input(
+      'Budget',
+      'budget',
+      person?.budget,
+      'number',
+      PRICE_LIMITS,
+      'For Christmas, in dollars. Leave blank if unknown.'
+    )
   );
 }
 
+// The link field and its Get details button read as one control.
 function productLinkField(url, linkMode) {
-  const field = linkMode
-    ? input('Product link', 'url', url, 'url', 'required maxlength="2000" placeholder="Paste a store link"')
-    : input('Product link (optional)', 'url', url, 'url', 'maxlength="2000"');
-  return `${field}<button type="button" id="fetch-product" class="fetch-product">Fetch details</button>`;
+  const label = linkMode ? 'Product link' : 'Product link (optional)';
+  const extra = linkMode ? 'required maxlength="2000" placeholder="Paste a store link"' : 'maxlength="2000"';
+  return `<div class="link-group">${input(label, 'url', url, 'url', extra)}<button type="button" id="fetch-product" class="fetch-product">Get details</button></div>`;
 }
 
-// The three ways to add in link mode; the rest of the form opens after a lookup or "Enter details manually".
+const ADD_WAYS = [
+  ['link', 'link', 'Link'],
+  ['shot', 'camera', 'Screenshot'],
+  ['type', 'pencil', 'Type it'],
+];
+
+// The three equal ways to add in link mode; "Type it" opens the whole form, the others fill it for you.
 function addWays(linkField) {
+  const tabs = ADD_WAYS.map(
+    ([way, iconName, label], index) =>
+      `<button type="button" class="add-way" data-way="${way}" aria-pressed="${index === 0}">${icon(iconName)} ${label}</button>`
+  ).join('');
   return (
-    `<div class="add-ways" role="group" aria-label="How do you want to add it?"><button type="button" class="add-way" data-way="link" aria-pressed="true"><span aria-hidden="true">🔗</span> Store link</button><button type="button" class="add-way" data-way="shot" aria-pressed="false"><span aria-hidden="true">📷</span> Screenshot</button></div>` +
-    `<div id="way-link" class="add-panel">${linkField}<p class="help">Amazon, Target, Walmart and most big stores. TikTok Shop blocks link lookups, so use a screenshot for it.</p></div>` +
+    `<div class="add-ways" role="group" aria-label="How do you want to add it?">${tabs}</div>` +
+    `<div id="way-link" class="add-panel">${linkField}<p class="help">Paste a link and details fill in. Amazon, Target, Walmart and most big stores. TikTok Shop blocks link lookups, so use a screenshot for it.</p></div>` +
     `<div id="way-shot" class="add-panel" hidden><button type="button" id="screenshot-entry" class="drop-zone"><strong>Choose a screenshot</strong><span>or drag one here · paste with ⌘V</span></button><p class="help">A product or order page. The name, price and photo are read on this device; the image isn’t uploaded or kept.</p></div>` +
-    `<p class="add-manual">Rather type it? <button type="button" id="manual-entry" class="text-button">Enter details manually</button></p><div id="more-fields" hidden>`
+    '<div id="more-fields" hidden>'
   );
+}
+
+// Person chips: checkboxes styled as toggle pills, so the form and the lookup step share one picker.
+function personChips(name, selectedIds) {
+  const chips = state.recipients
+    .map(
+      person =>
+        `<label class="person-chip"><input type="checkbox" name="${name}" value="${esc(person.id)}" ${selectedIds.includes(person.id) ? 'checked' : ''}><span>${esc(person.name)}</span></label>`
+    )
+    .join('');
+  return `<div class="person-chips">${chips}</div>`;
 }
 
 function recipientPicks(gift) {
-  const boxes = state.recipients
+  return `<fieldset class="form-group recipient-picks"><legend>For</legend>${personChips('recipientIds', gift.recipientIds)}<p class="help">Pick more than one to share a gift; its price is split evenly. Pick no one for Up for grabs.</p></fieldset>`;
+}
+
+function statusSegments(current) {
+  const options = statuses
     .map(
-      person =>
-        `<label class="pick"><input type="checkbox" name="recipientIds" value="${esc(person.id)}" ${gift.recipientIds.includes(person.id) ? 'checked' : ''}>${esc(person.name)}</label>`
+      status =>
+        `<label class="segment"><input type="radio" name="status" value="${status}" ${status === current ? 'checked' : ''}><span>${status}</span></label>`
     )
     .join('');
-  return `<fieldset class="recipient-picks"><legend>For</legend>${boxes}<p class="help">Pick more than one to share a gift; its price is split evenly. Leave all unchecked for Up for grabs.</p></fieldset>`;
+  return `<fieldset class="form-group"><legend>Status</legend><div class="segmented">${options}</div></fieldset>`;
+}
+
+// A dollar field: short label, "$" inside the box, and the hint below it (linked for screen readers).
+function moneyInput(label, name, value, hint) {
+  const describedBy = hint ? ` aria-describedby="hint-${name}"` : '';
+  const help = hint ? `<p id="hint-${name}" class="help">${hint}</p>` : '';
+  return `<div><label>${label}<span class="money"><span aria-hidden="true">$</span><input name="${name}" type="number" value="${esc(value ?? '')}" inputmode="decimal" ${PRICE_LIMITS}${describedBy}></span></label>${help}</div>`;
+}
+
+function formGroup(title, body) {
+  return `<fieldset class="form-group"><legend>${title}</legend>${body}</fieldset>`;
 }
 
 function giftFields(gift, personal, linkMode) {
   const linkField = productLinkField(gift.url, linkMode);
-  const statusOptions = statuses
-    .map(status => `<option ${status === gift.status ? 'selected' : ''}>${status}</option>`)
-    .join('');
-  return (
-    '<figure id="edit-photo" class="edit-photo" hidden></figure>' +
-    (linkMode ? addWays(linkField) : '') +
+  const item =
     input('Gift name', 'name', gift.name, 'text', 'required maxlength="200"') +
-    (personal ? '' : recipientPicks(gift)) +
-    `<div class="field-row"><label>Status<select name="status">${statusOptions}</select></label>${input('Store', 'store', gift.store, 'text', 'maxlength="200"')}</div>` +
-    `<div class="field-row">${input('Paid price ($, blank = unknown)', 'paid', gift.paid, 'number', PRICE_LIMITS)}${input('Target price ($)', 'target', gift.target, 'number', PRICE_LIMITS)}</div>` +
-    (linkMode ? '' : linkField) +
-    input('Product image link (optional)', 'imageUrl', gift.imageUrl, 'url', 'maxlength="2000"') +
-    input('Icon / emoji', 'icon', gift.icon, 'text', 'maxlength="20"') +
+    input('Store', 'store', gift.store, 'text', 'maxlength="200"') +
+    (linkMode ? '' : linkField);
+  const more =
     `<label>Notes<textarea name="notes" rows="3" maxlength="4000">${esc(gift.notes)}</textarea></label>` +
+    input('Icon / emoji', 'icon', gift.icon, 'text', 'maxlength="20"') +
+    input('Product image link (optional)', 'imageUrl', gift.imageUrl, 'url', 'maxlength="2000"');
+  return (
+    (linkMode ? addWays(linkField) : '') +
+    formGroup('Item', '<figure id="edit-photo" class="edit-photo" hidden></figure>' + item) +
+    (personal ? '' : recipientPicks(gift)) +
+    statusSegments(gift.status) +
+    `<div class="field-row">${moneyInput('Paid', 'paid', gift.paid, 'Leave blank if unknown.')}${moneyInput('Target', 'target', gift.target, 'What you hope to pay.')}</div>` +
+    `<details class="more-details"><summary>More</summary>${more}</details>` +
     (linkMode ? '</div>' : '')
   );
 }
@@ -99,8 +147,6 @@ function giftFields(gift, personal, linkMode) {
 function wireEditorButtons() {
   const fetchButton = $('fetch-product');
   if (fetchButton) fetchButton.onclick = fetchProductDetails;
-  const manual = $('manual-entry');
-  if (manual) manual.onclick = () => showAllFields();
   const dropZone = $('screenshot-entry');
   if (dropZone) {
     dropZone.onclick = () => $('screenshot-file').click();
@@ -120,8 +166,9 @@ function wireEditorButtons() {
     .forEach(button => (button.onclick = () => showWay(button.dataset.way)));
 }
 
-// Link-first add: switch between the store-link and screenshot panels.
+// Link-first add: switch between the store-link and screenshot panels, or open the whole form.
 function showWay(way) {
+  if (way === 'type') return showAllFields();
   $('fields')
     .querySelectorAll('.add-way')
     .forEach(button => button.setAttribute('aria-pressed', String(button.dataset.way === way)));
@@ -141,9 +188,14 @@ function updateEditPhoto() {
     ? `<img src="${esc(src)}" alt="Product photo" referrerpolicy="no-referrer" onerror="this.parentNode.hidden=true">`
     : '';
 }
-$('edit-form').addEventListener('input', event => {
-  if (event.target?.name === 'imageUrl') updateEditPhoto();
-});
+// Pasting a link into the link field starts the lookup; typing one doesn't.
+function onEditorInput(event) {
+  const target = event.target;
+  if (target?.name === 'imageUrl') updateEditPhoto();
+  if (target?.name === 'url' && event.inputType === 'insertFromPaste' && validURL(target.value.trim()))
+    fetchProductDetails();
+}
+$('edit-form').addEventListener('input', onEditorInput);
 
 // Saves the editor's form (plus any overrides from the lookup panel) to the workbook; closes on success.
 async function saveEditor(overrides = {}) {
@@ -178,14 +230,35 @@ $('edit-form').addEventListener('submit', event => {
   saveEditor();
 });
 
-$('delete-item').onclick = async () => {
+// Delete asks inline in the dialog footer, saying what happens to shared gifts.
+function deleteQuestion(kind) {
+  return kind === 'recipient'
+    ? 'Delete this person? Gifts only for them move to Up for grabs; shared gifts stay with the others.'
+    : 'Delete this item?';
+}
+
+function setDeleteConfirm(asking) {
+  $('delete-confirm').hidden = !asking;
+  $('edit-actions').hidden = asking;
+  if (asking) $('delete-question').textContent = deleteQuestion(editing.kind);
+}
+
+function resetDeleteConfirm() {
+  setDeleteConfirm(false);
+}
+
+$('delete-item').onclick = () => {
+  if (!isConnected() || busy || !editing) return;
+  setDeleteConfirm(true);
+  $('delete-no').focus();
+};
+$('delete-no').onclick = () => {
+  setDeleteConfirm(false);
+  $('delete-item').focus();
+};
+$('delete-yes').onclick = async () => {
   if (!isConnected() || busy || !editing) return;
   const { kind, id } = editing;
-  const question =
-    kind === 'recipient'
-      ? 'Delete this recipient? Gifts only for them move to Up for grabs; shared gifts stay with the others.'
-      : 'Delete this item?';
-  if (!confirm(question)) return;
   const next = clone(state);
   const listName = kind === 'recipient' ? 'recipients' : kind;
   next[listName] = next[listName].filter(item => item.id !== id);
@@ -195,6 +268,7 @@ $('delete-item').onclick = async () => {
       gift.recipientIds = gift.recipientIds.filter(personId => personId !== id);
     });
   if (await saveToSheet(next, 'Deleted from Google Sheets.')) $('editor').close();
+  else resetDeleteConfirm();
 };
 
 for (const id of ['close-dialog', 'cancel'])

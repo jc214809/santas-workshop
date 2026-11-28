@@ -1,0 +1,138 @@
+# UI refresh plan
+
+A review of every screen (November 2026, sample data, desktop 1280 px and phone 390 px) and the plan that came out of it. Work through the phases in order. Each phase is one or more commits on the `ui-refresh` branch. Tick items off here as they land, and note anything deliberately skipped.
+
+## What's wrong today
+
+1. **The list starts too far down.** Signed in on a phone, the first gift appears about 1,250 px down. Above it sit two rows of header buttons, the hero banner, four stat boxes, the tabs, Export/Import, a sync line and a section heading. On desktop it's about 840 px down.
+2. **The same numbers appear twice.** The stat boxes and the Spending summary both show money spent and people counts.
+3. **There's no visual system.** `styles.css` has 13 different corner radii, about 28 font sizes and around 50 hard-coded colours, against 8 colour tokens.
+
+## Rules for every phase
+
+- **Behaviour:** keep it buildless and follow CLAUDE.md. Behaviour may change only where this plan says so, and every behaviour change gets a test in `tests.cjs`.
+- **Clean code:**
+  - Small focused functions with descriptive names, and no duplicated markup builders.
+  - Shared UI pieces (button, pill, chip, dialog footer) are one function or one CSS class, used everywhere.
+  - No dead CSS or JS left behind.
+  - Comments say why, not what.
+- **CSS:** use tokens only, with no new hard-coded colours, sizes or radii outside `:root`.
+- **Safety:** every user string still goes through `esc()` and every link through `validURL()`/`validImage()`.
+- **Accessibility:** semantic HTML, keyboard reachable, visible focus, 44 px touch targets on phones, `aria-live` for status messages, and `prefers-reduced-motion` respected.
+
+## Foundations (phase 1)
+
+- ✅ **Colour roles** (tokens in `:root`): `--surface`, `--surface-muted`, `--border`, `--text`, `--text-muted`, `--primary` (pine) and `--primary-hover`, `--accent` (festive red, for brand moments only), `--danger` (red: over budget, delete, errors), `--warning` (gold/amber), `--success` (green), `--focus` (gold). Keep the existing pine, gold, red and paper palette; this gives each colour one job.
+  - Main actions (Save, Add gift, Sign in) are **pine**.
+  - Red means danger.
+- ✅ **Scales** (also tokens):
+  - Spacing: 4, 8, 12, 16, 24, 32 and 48 px.
+  - Corners: 6 px (small), 10 px (controls), 16 px (cards), and fully round for pills.
+  - Type: 12, 14, 16, 20 and 28 px, plus one hero size.
+- ✅ **Fonts:** Playfair Display for page and dialog titles only. DM Sans everywhere else, including all numbers, with `font-variant-numeric: tabular-nums` on money.
+- ✅ **Buttons:** one set of variants.
+  - Primary: filled pine.
+  - Secondary: outlined.
+  - Text: link-style.
+  - Danger: red text, confirmed before acting.
+  - Two sizes, with at least 44 px height on phones and one primary per screen.
+- ✅ **Icons:** one small inline-SVG icon set (`src/core/icons.js` or similar) replaces the mixed emoji icons (🎁 ☆ 📊 🔗 📷 🍕) in buttons, tabs and panels. Decorative icons get `aria-hidden`; icon-only buttons get an `aria-label`.
+- ✅ **Dialogs:** one shared behaviour.
+  - Opening one focuses the first field, not the ✕.
+  - The footer always has Delete (if any) on the left, then Cancel and the main action on the right. The cancel button is always labelled "Cancel".
+  - On phones, dialogs are full-height sheets with a footer that stays visible while scrolling.
+- ✅ **Wording:**
+  - "List" is what users manage, and "Google Sheet" is where it's stored. Avoid mixing "workbook", "spreadsheet" and "list" in UI text.
+  - "Refresh from Sheets" becomes "Sync", and "Fetch details" becomes "Get details".
+  - Short field labels ("Paid", "Target", "Budget") with the hint below the field, not inside the label.
+
+Phase 1 notes: the tree illustration keeps its literal pixel geometry (colours are `--scene-*` tokens); the lookup panel's dismiss button keeps its context labels ("Cancel lookup", "Try another link", "Back to form") because it isn't a dialog footer. The remaining "workbook" wording in error messages and the workbook picker is untouched.
+
+## Layout (phase 2)
+
+- ✅ **Header (signed in):**
+  - Logo on the left. On the right: a sync status ("✓ Saved", "Saving…", or "Changed elsewhere" with a Sync button) and one account menu button.
+  - The account menu holds Open in Google Sheets, Share list, Sync, Back up and restore (today's Export/Import JSON), and Sign out. It's an accessible disclosure menu, closed with Esc or by clicking outside.
+  - The menu replaces the five header buttons, the Export/Import buttons and the "Google Sheets · $X total set budgets" line.
+- ✅ **Hero:** shown only when signed out. When signed in, a slim strip replaces it: "Christmas 2026 · N days to go" with the **＋ Add gift** and **Add a person** actions.
+- ✅ **Overview:** one row instead of the stat boxes plus the Spending totals:
+  - Spent, with the total budget beside it.
+  - Left to spend.
+  - Bought: X of Y gifts.
+  - Still to find.
+  - Unknown prices only when there are any, shown as a warning chip.
+  - Drop "N over / N not started".
+- ✅ **Spending:** (done except the sticky sidebar and phone tab, which still use the old placement)
+  - **Rings:** green under 80%, gold (warning) from 80 to 100%, red over 100%.
+  - **Amounts:** whole dollars when round.
+  - **Filtering:** clicking a person's card filters the list to that person.
+  - **Desktop:** a sticky right-hand sidebar next to the list, or collapsible, so it no longer pushes the list down.
+  - **Phone:** its own tab.
+- ✅ **Navigation:**
+  - **Phone:** a bottom tab bar (Gifts · Watchlist · Spending) plus a floating ＋ button.
+  - **Desktop:** a segmented control for Gifts and Watchlist.
+- ✅ **List toolbar:** (done except the person and sort dropdowns; person filtering is via spending cards)
+  - Directly above the list, and stays visible on scroll.
+  - Contains search, status filter chips with counts (All · Searching · Purchased · Wrapped · Delivered), a person filter, and sort (person, price, status).
+  - The decorative "THE NICE LIST / A little something for everyone." heading goes or shrinks to a small label.
+
+## List (phase 3)
+
+- ✅ **Person sections:**
+  - The header has the avatar, name, a small budget bar ("$137 / $150"), and "3 gifts · 3 bought".
+  - Edit person moves to a ✎ icon button.
+  - Sections can be collapsed, and that choice is remembered per browser in `localStorage`, with reads and writes guarded by try/catch.
+  - Desktop shows one column of compact rows instead of the uneven two-column card grid.
+- ✅ **Gift row:** one component for gifts and the watchlist.
+  - Clicking or tapping anywhere on the row opens the editor; Enter does the same when it has focus.
+  - Status pill: a distinct colour per status. Searching amber, Purchased blue, Wrapped gold, Delivered green, each with enough contrast.
+  - Changing status in one step from the pill (for example "Mark wrapped") saves through the normal `saveToSheet` path.
+  - Price as "Paid $68 · target $75", with the saving shown when paid is below target.
+  - "↗ Store" icon button for the product link.
+  - Notes on one line, cut off with an ellipsis.
+  - Shared gifts shown as small avatar chips instead of the "Shared with… · split N ways" sentence. The share price stays.
+  - Photo always a 64 px square, with an emoji or icon tile when there's none.
+- ✅ **Watchlist:** the same row. The jargon "historical quotes only" becomes "Things you're tracking for yourself. Not counted in Christmas budgets."
+
+## Add and edit (phase 4)
+
+- ✅ **Add gift:** three equal tabs: **Link · Screenshot · Type it**. "Type it" replaces the "Enter details manually" footnote link.
+  - **Get details** is attached to the link field as one input-plus-button.
+  - Pasting a link starts the lookup.
+- ✅ **Lookup and screenshot results:** shown as step 2 inside the same dialog, not a card floating over it.
+  - No 🍕.
+  - "What we found" becomes one preview card (photo, name, store, price), with only missing items flagged. Drop the Currency row and the row-by-row "Found" badges.
+  - "Who is it for?" uses the same person chips as the form.
+  - The footer matches the shared dialog footer.
+- ✅ **Edit gift form:** grouped.
+  - **Item:** photo, name, store, link.
+  - **For:** person chips, which are easier to tap than checkboxes.
+  - **Status and price:** status as a 4-option segmented control; Paid and Target side by side, with "$" inside the field.
+  - **More** (collapsed): notes, icon, image link.
+  - Photo about 160 px, with Change and Remove.
+- **Edit person:** "$" inside the budget field and a short summary of their gifts.
+- ✅ **Delete:** an in-app confirm or an Undo toast instead of `confirm()`, including saying what happens to shared gifts.
+- ✅ **Sign-in:** a standard "Sign in with Google" button, with the existing-sheet link field behind "Open a different list…". The workbook picker stays.
+- ✅ **Share list:** Invite and Add editor merge into one dialog: an email field, "Copy invite link", and the list of people with access.
+
+## Polish (phase 5)
+
+- **Feedback:**
+  - Toasts replace the notice bar.
+  - Undo after delete.
+  - Save status in the header.
+  - Field-level errors.
+- **Empty states:**
+  - New list: "Add the people you're shopping for", then "Add your first gift".
+  - No search results: a "Clear filters" button.
+- **Accessibility pass:**
+  - Contrast on pills and muted text.
+  - 44 px targets.
+  - Reduced motion for the twinkle animation.
+  - Labels on icon buttons.
+  - Saves announced to screen readers.
+
+## Checking a phase
+
+- **Tests:** `find src -name '*.js' -exec node --check {} +`, `node tests.cjs`, `node tests/worker.test.cjs`, `node tests/claude_md.test.cjs` and `python3 -m py_compile fetch_product.py`.
+- **Screenshots:** before and after, from the sample-data harness. It loads the real page, fills it with made-up data and opens a section chosen by `?show=`. The harness lives outside the repo, in the session scratchpad; never commit it or its screenshots.

@@ -32,7 +32,7 @@ The public site shows a sign-in screen until Google authorizes access and the wo
 Adding, editing, deleting, or importing records writes to the connected Google Sheet before the app shows the updated list. Sign-out and session expiry clear the displayed list. Google tokens and the open list are held in memory. A JSON export contains the connected workbook’s app data and should be kept private.
 
 **Sharing one list (e.g. with your spouse):**
-1. Click **Add editor** and enter their Google email. They become a named Editor on the workbook, and Google emails them a link to the app. This uses the "only the specific Google Drive files you use with this app" access you allowed at sign-in. If you unticked it, Google asks again here. (Or use **Open workbook** → **Share** in Google Sheets.)
+1. Click **Add editor** and enter their Google email. They become a named Editor on the workbook, and Google emails them a link to the app. This uses the "only the specific Google Drive files you use with this app" access you allowed at sign-in. If you unticked it, Google asks again here. (Or use **Open Google Sheet** → **Share** in Google Sheets.)
 2. If the OAuth app is in Testing mode, add them as a test user (see Google Sheets setup below).
 3. Optionally click **Invite** to send the link yourself. On a phone it opens the share sheet; on a computer it copies the link.
 
@@ -54,8 +54,8 @@ The app is configured with the same **public OAuth web client ID** used by Disne
 4. Configure the OAuth consent screen’s audience and data access. This app requests `https://www.googleapis.com/auth/spreadsheets` so it can create a workbook or edit the one you choose, plus `https://www.googleapis.com/auth/drive.file` (see step 8) so it can find its workbook and add editors. Google’s consent screen explains the access. The browser app needs no client secret.
 5. If the OAuth app is in Testing mode, add each intended Google account as a test user. Google may require verification for wider public use. Reusing the Disney client also reuses its app name/branding on Google’s consent screen; create a separate client/project later if you want independent branding and consent.
 6. Open the app and choose **Sign in with Google**. Paste the link to your existing workbook, or leave the field blank to reopen your remembered workbook, find it in Drive, or create a new one.
-7. Make edits in the app. Use **Open workbook** to inspect the saved data and **Refresh from Sheets** to load edits made elsewhere.
-8. For **finding your workbook at sign-in** and **Add editor**: in the same project, enable the **Google Drive API** (APIs & Services → Library), and under **Google Auth Platform → Data Access** add the `https://www.googleapis.com/auth/drive.file` scope. Until then, sign-in can’t search Drive (it offers to create a workbook or lets you paste a link), and Add editor says to use Open workbook → Share. Add editor only works for workbooks the app created; use Google's Share dialog for a sheet you made yourself in Google Sheets.
+7. Make edits in the app. Use **Open Google Sheet** to inspect the saved data and **Sync** to load edits made elsewhere.
+8. For **finding your workbook at sign-in** and **Add editor**: in the same project, enable the **Google Drive API** (APIs & Services → Library), and under **Google Auth Platform → Data Access** add the `https://www.googleapis.com/auth/drive.file` scope. Until then, sign-in can’t search Drive (it offers to create a workbook or lets you paste a link), and Add editor says to use Open Google Sheet → Share. Add editor only works for workbooks the app created; use Google's Share dialog for a sheet you made yourself in Google Sheets.
 
 The app stores rows in `SantaWorkshop!A:B`:
 
@@ -107,9 +107,9 @@ python3 fetch_product.py --serve
 Keep that terminal window open. The helper runs on your computer at `127.0.0.1`; it is not a public service.
 
 3. Open Santa’s Workshop and click **＋ Add gift**.
-4. Paste the product page URL and click **Fetch details**. Review the detected name, store, price, image and link, then click **Save changes**.
+4. Paste the product page URL and click **Get details**. Review the detected name, store, price, image and link, then click **Save changes**.
 
-Existing gifts and watchlist items also have a **Fetch details** button next to their product link, so you can refresh details while editing. Links are cleaned when you fetch or save: affiliate and cashback redirects (Rakuten, Impact, Skimlinks, CJ) are unwrapped to the store's own link, and tracking parameters are removed. For example, a Sam's Club link from a cashback site keeps only its product path, and an Amazon link becomes `amazon.com/dp/<ASIN>`.
+Existing gifts and watchlist items also have a **Get details** button next to their product link, so you can refresh details while editing. Links are cleaned when you fetch or save: affiliate and cashback redirects (Rakuten, Impact, Skimlinks, CJ) are unwrapped to the store's own link, and tracking parameters are removed. For example, a Sam's Club link from a cashback site keeps only its product path, and an Amazon link becomes `amazon.com/dp/<ASIN>`.
 
 The helper checks product metadata published by the store. It does not sign in to stores or submit data to them. Detected listing prices are saved as target prices, never paid prices. Only USD prices fill the app’s price field automatically. Verify price and availability before buying.
 

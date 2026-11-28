@@ -17,11 +17,12 @@ function inviteLink(sheetId) {
   return `${location.origin}${location.pathname}?sheet=${encodeURIComponent(sheetId)}`;
 }
 
-$('invite').onclick = async () => {
+// The Share list dialog's "Copy invite link" button.
+$('copy-invite').onclick = async () => {
   if (!isConnected()) return;
   const link = inviteLink(session.sheetId);
   const reminder =
-    'They also need edit access: Open workbook → Share in Google Sheets. They’ll see every gift on this list.';
+    'They also need edit access: Open Google Sheet → Share in Google Sheets. They’ll see every gift on this list.';
   // Phones get the share sheet; computers get the clipboard.
   if (navigator.share && window.matchMedia?.('(pointer: coarse)').matches) {
     try {

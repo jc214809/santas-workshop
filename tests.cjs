@@ -6,7 +6,7 @@ const elements = new Map();
 function element(id) {
   if (!elements.has(id)) {
     elements.set(id, {
-      value: id === 'filter' ? 'all' : '',
+      value: '',
       innerHTML: '',
       dataset: {},
       focus() {},
@@ -20,7 +20,9 @@ function element(id) {
         };
       })(),
       addEventListener() {},
-      setAttribute() {},
+      setAttribute(name, value) {
+        (this.attrs ??= {})[name] = value;
+      },
       removeAttribute() {},
       replaceChildren() {
         this.innerHTML = '';
@@ -249,7 +251,7 @@ assert.ok(scripts.length > 5, 'index.html lists the src/ scripts');
 for (const file of scripts)
   vm.runInContext(fs.readFileSync(__dirname + '/' + file, 'utf8'), context, { filename: file });
 vm.runInContext(
-  '\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null}};',
+  '\n globalThis.test={icon,openDialog,validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null},christmasCountdown,ringColor,advanceStatus,onEditorInput};',
   context
 );
 
@@ -302,6 +304,8 @@ async function choicesShown() {
 
   // Every icon the page links to exists (header logo, favicons, Apple touch icon).
   const html = fs.readFileSync(__dirname + '/index.html', 'utf8');
+  // Elements render() writes to must exist in the page (the fake DOM here would invent them).
+  for (const id of ['add-link-label', 'stats', 'spending-summary', 'status-chips', 'account-toggle']) assert.match(html, new RegExp(`id="${id}"`), id);
   const icons = [
     ...html.matchAll(/<link rel="(?:icon|apple-touch-icon)" href="([^"]+)"/g),
     ...html.matchAll(/<img class="brand-icon" src="([^"]+)"/g),
@@ -485,26 +489,67 @@ async function choicesShown() {
   const cards = element('cards').innerHTML;
   const section = name => cards.split('<section').find(part => part.includes(`<h3>${name}</h3>`));
   assert.match(section('Mom'), /Shared TV/);
-  assert.match(section('Mom'), /Shared with Dad · split 2 ways/);
+  assert.match(section('Mom'), /aria-label="Shared with Dad, split 2 ways"><span class="share-chip" title="Dad">D<\/span>/);
   assert.match(section('Mom'), /\$60\.00 known spend/);
   assert.match(section('Mom'), /\$40\.00 remaining/);
-  assert.match(section('Dad'), /Shared with Mom · split 2 ways/);
+  assert.match(section('Dad'), /title="Mom">M<\/span>/);
   assert.match(section('Dad'), /\$20\.00 remaining/);
   // Each person's card leads with their share of a shared gift, with the full price beneath.
   for (const name of ['Mom', 'Dad'])
     assert.match(section(name), /\$60\.00 share<small class="price-full">of \$120\.00 paid<\/small>/);
   assert.match(section('Mom'), /\$45\.00 share<small class="price-full">of \$90\.00 target<\/small>/);
   assert.doesNotMatch(section('Up for grabs'), /price-full/);
-  // Spending: three totals, then a card per person (their share of shared gifts), most of their budget used first.
+  // Rows: one per gift, the whole row opens the editor, and the status pill has its own colour class.
+  assert.match(section('Mom'), /<article class="gift-row" tabindex="0" data-edit="tv" data-personal="false"/);
+  assert.match(section('Mom'), /class="pill pill-purchased" data-status="tv"/);
+  assert.match(section('Mom'), /class="pill pill-searching" data-status="lego"/);
+  assert.match(section('Mom'), /<small>\$60 \/ \$100<\/small>/);
+  assert.match(section('Mom'), /2 gifts · 1 bought/);
+  element('editor').showModal = function () {
+    this.open = true;
+  };
+  const target = (attr, dataset) => ({ target: { closest: () => ({ hasAttribute: name => name === attr, dataset }) } });
+  const rowTarget = { hasAttribute: name => name === 'data-edit', dataset: { edit: 'tv', personal: 'false' } };
+  element('cards').onclick({ target: { closest: () => rowTarget } });
+  assert.equal(element('editor').open, true);
+  // Enter opens a focused row; other keys and links do not.
+  element('editor').open = false;
+  let prevented = 0;
+  const key = name => ({ target: rowTarget, key: name, preventDefault: () => prevented++ });
+  element('cards').onkeydown(key('a'));
+  element('cards').onclick({ target: { closest: () => ({ tagName: 'A', hasAttribute: () => true }) } });
+  assert.equal(element('editor').open, false);
+  element('cards').onkeydown(key('Enter'));
+  assert.equal(element('editor').open, true);
+  assert.equal(prevented, 1);
+  element('editor').open = false;
+  // The pill moves a gift to the next status through the normal save; Delivered and unknown ids do nothing.
+  assert.equal(await context.test.advanceStatus('lego', false), true);
+  assert.match(element('cards').innerHTML, /pill-purchased" data-status="lego"/);
+  assert.equal(await context.test.advanceStatus('missing', false), false);
+  // Folding a person is remembered in localStorage, and broken stored data falls back to everything open.
+  element('cards').onclick(target('data-collapse', { collapse: 'mom' }));
+  assert.equal(storage.get('santas-workshop-collapsed'), '["mom"]');
+  const folded = element('cards').innerHTML.split('<section').find(part => part.includes('<h3>Mom</h3>'));
+  assert.match(folded, /aria-expanded="false"/);
+  assert.doesNotMatch(folded, /gift-row/);
+  element('cards').onclick(target('data-collapse', { collapse: 'mom' }));
+  assert.equal(storage.get('santas-workshop-collapsed'), '[]');
+  storage.set('santas-workshop-collapsed', 'not json');
+  context.test.setView('christmas');
+  assert.match(element('cards').innerHTML, /gift-row/);
+  storage.delete('santas-workshop-collapsed');
+  // Spending: a card per person (their share of shared gifts), most of their budget used first.
   const chart = element('spending-summary');
   const cardOf = name => chart.innerHTML.split('<li').find(part => part.includes(`<h4>${name}</h4>`)) || '';
   assert.equal(chart.hidden, false);
-  assert.match(chart.innerHTML, /<b>\$120\.00<\/b><small>spent so far<\/small>/);
-  assert.match(chart.innerHTML, /<b>\$60\.00<\/b><small>left in 2 budgets<\/small>/);
-  assert.match(chart.innerHTML, /<b>0 over<\/b><small>0 not started<\/small>/);
+  assert.doesNotMatch(chart.innerHTML, /spend-stat|spent so far/); // the totals live in the overview row
+  assert.match(element('stats').innerHTML, /<strong>\$120\.00<\/strong><small>Spent of \$180 budget<\/small>/);
+  assert.match(element('stats').innerHTML, /<strong>\$60\.00<\/strong><small>Left to spend<\/small>/);
+  assert.match(element('stats').innerHTML, /<strong>\d+ of \d+<\/strong><small>Gifts bought<\/small>/);
   assert.match(
     cardOf('Mom'),
-    /conic-gradient\(var\(--green\) 216\.0deg[^]*<span>60%<\/span>[^]*\$60\.00 of \$100<\/p><p>\$40\.00 left/
+    /conic-gradient\(var\(--success\) 216\.0deg[^]*<span>60%<\/span>[^]*\$60\.00 of \$100<\/p><p>\$40\.00 left/
   );
   assert.match(cardOf('Dad'), /<span>75%<\/span>[^]*\$20\.00 left/);
   assert.ok(chart.innerHTML.indexOf('<h4>Dad</h4>') < chart.innerHTML.indexOf('<h4>Mom</h4>'));
@@ -515,10 +560,9 @@ async function choicesShown() {
   // Over budget: a full red ring, a red edge, and the amount over in words.
   assert.match(
     cardOf('Dad'),
-    /^ class="spend-card over"[^]*conic-gradient\(var\(--red\) 360\.0deg[^]*<span>120%<\/span>[^]*<p class="spend-over">⚠ \$10\.00 over<\/p>/
+    /^ class="spend-card over"[^]*conic-gradient\(var\(--danger\) 360\.0deg[^]*<span>120%<\/span>[^]*<p class="spend-over"><svg class="icon"[^]*<\/svg> \$10\.00 over<\/p>/
   );
-  assert.match(chart.innerHTML, /<b>1 over<\/b><small>1 not started<\/small>/);
-  assert.match(chart.innerHTML, /<b>\$40\.00<\/b><small>left in 2 budgets<\/small>/);
+  assert.match(element('stats').innerHTML, /<strong>\$40\.00<\/strong><small>Left to spend<\/small>/);
   // Someone without a budget still shows their spend, last.
   assert.match(cardOf('Kid &lt;b&gt;'), /<span>—<\/span>[^]*\$0\.00 spent · no budget/);
   assert.ok(chart.innerHTML.indexOf('Kid &lt;b&gt;') > chart.innerHTML.indexOf('<h4>Mom</h4>'));
@@ -529,9 +573,34 @@ async function choicesShown() {
   });
   assert.equal(await saveToSheet(noBudgets, 'Saved'), true);
   assert.equal(chart.hidden, false);
-  assert.match(chart.innerHTML, /<b>No budgets<\/b>/);
+  assert.match(element('stats').innerHTML, /<strong>—<\/strong><small>Left to spend<\/small>/);
   assert.match(cardOf('Mom'), /\$60\.00 spent · no budget/);
-  assert.doesNotMatch(chart.innerHTML, /left in/);
+  assert.doesNotMatch(chart.innerHTML, /left<\/p>/);
+  // Ring colours: green under 80%, gold from 80 to 100%, red over 100%.
+  const ring = context.test.ringColor;
+  assert.deepEqual([50, 79.9, 80, 100, 100.1, Infinity].map(ring), [
+    'var(--success)',
+    'var(--success)',
+    'var(--warning)',
+    'var(--warning)',
+    'var(--danger)',
+    'var(--danger)',
+  ]);
+  // Clicking a person's card filters the list to them; their chip clears it; status chips filter with counts.
+  assert.equal(element('person-filter').hidden, true);
+  chart.onclick({ target: { closest: () => ({ dataset: { filterPerson: 'mom' } }) } });
+  assert.match(element('cards').innerHTML, /<h3>Mom<\/h3>/);
+  assert.doesNotMatch(element('cards').innerHTML, /<h3>Dad<\/h3>|<h3>Up for grabs<\/h3>/);
+  assert.equal(element('person-filter').hidden, false);
+  assert.match(element('person-filter').innerHTML, /^Mom <svg/);
+  element('person-filter').onclick();
+  assert.match(element('cards').innerHTML, /<h3>Dad<\/h3>/);
+  assert.match(element('status-chips').innerHTML, /data-status="all" aria-pressed="true">All <span>\d+<\/span>/);
+  element('status-chips').onclick({ target: { closest: () => ({ dataset: { status: 'Searching' } }) } });
+  assert.match(element('status-chips').innerHTML, /data-status="Searching" aria-pressed="true"/);
+  assert.doesNotMatch(element('cards').innerHTML, /Shared TV/); // purchased, so hidden by the Searching filter
+  element('status-chips').onclick({ target: { closest: () => ({ dataset: { status: 'all' } }) } });
+  assert.match(element('cards').innerHTML, /Shared TV/);
   // Phones: the chart leaves the list and gets its own Spending tab, which hides the list, search and add buttons.
   context.window.matchMedia = () => ({ matches: true });
   context.test.setView('christmas');
@@ -557,17 +626,17 @@ async function choicesShown() {
   assert.match(element('fields').innerHTML, /name="recipientIds" value="mom" checked/);
   assert.match(element('fields').innerHTML, /name="recipientIds" value="dad" checked/);
   context.test.openEditor('gifts', null, 'dad');
-  assert.match(element('fields').innerHTML, /value="mom" >Mom/);
-  assert.match(element('fields').innerHTML, /value="dad" checked>Dad/);
+  assert.match(element('fields').innerHTML, /value="mom" ><span>Mom/);
+  assert.match(element('fields').innerHTML, /value="dad" checked><span>Dad/);
   // One "＋ Add gift" entry point: a person's card button opens the same link/screenshot/manual panel, with them ticked.
-  assert.equal(element('add-link').textContent, '＋ Add gift');
+  assert.equal(element('add-link-label').textContent, 'Add gift');
   element('cards').onclick({
     target: { closest: () => ({ hasAttribute: name => name === 'data-add-for', dataset: { addFor: 'mom' } }) },
   });
   assert.equal(element('edit-form').classList.contains('link-only'), true);
-  assert.match(element('fields').innerHTML, /id="manual-entry"/);
-  assert.match(element('fields').innerHTML, /value="mom" checked>Mom/);
-  assert.match(element('fields').innerHTML, /value="dad" >Dad/);
+  assert.match(element('fields').innerHTML, /data-way="type"/);
+  assert.match(element('fields').innerHTML, /value="mom" checked><span>Mom/);
+  assert.match(element('fields').innerHTML, /value="dad" ><span>Dad/);
   assert.equal(await saveToSheet(list, 'Saved'), true);
   assert.match(rows[2][1], /A private test gift/);
   // Store logo comes from the product link's site and is skipped without a link.
@@ -590,9 +659,37 @@ async function choicesShown() {
   assert.deepEqual(logos, ['class="store-logo" src="https://www.target.com/favicon.ico"']);
   assert.equal(await saveToSheet(list, 'Saved'), true);
 
+  // Hero only when signed out; signed in, a slim strip counts the days to Christmas.
+  assert.equal(element('hero').hidden, true);
+  assert.equal(element('season-strip').hidden, false);
+  assert.match(element('days-to-go').textContent, /^Christmas \d{4} · (Merry Christmas!|\d+ days? to go)$/);
+  const countdown = context.test.christmasCountdown;
+  assert.equal(countdown(new Date(2026, 10, 28)), 'Christmas 2026 · 27 days to go');
+  assert.equal(countdown(new Date(2026, 11, 24)), 'Christmas 2026 · 1 day to go');
+  assert.equal(countdown(new Date(2026, 11, 25)), 'Christmas 2026 · Merry Christmas!');
+  assert.equal(countdown(new Date(2026, 11, 26)), 'Christmas 2027 · 364 days to go');
+  // Account menu: a disclosure button; Esc and outside clicks close it, choosing an action closes it too.
+  const panel = element('account-panel');
+  const toggle = element('account-toggle');
+  panel.hidden = true;
+  toggle.onclick();
+  assert.equal(panel.hidden, false);
+  assert.equal(toggle.attrs?.['aria-expanded'], 'true');
+  docListeners.keydown({ key: 'Escape' });
+  assert.equal(panel.hidden, true);
+  toggle.onclick();
+  docListeners.click({ target: { closest: () => null } });
+  assert.equal(panel.hidden, true);
+  toggle.onclick();
+  docListeners.click({ target: { closest: selector => (selector === '.account-menu' ? {} : null) } });
+  assert.equal(panel.hidden, false);
+  docListeners.keydown({ key: 'a' });
+  assert.equal(panel.hidden, false);
+
   element('disconnect').onclick();
+  assert.equal(element('hero').hidden, false);
   assert.equal(element('workspace').hidden, true);
-  // The header's workbook actions (Open workbook … Sign out) hide with the list.
+  // The header's workbook actions (Open Google Sheet … Sign out) hide with the list.
   assert.equal(element('account-actions').hidden, true);
   assert.equal(element('cards').innerHTML, '');
   // A blank field with nothing remembered searches Drive; finding nothing asks before creating a workbook.
@@ -768,7 +865,7 @@ async function choicesShown() {
 
   // Invite: copies a link to this workbook with a reminder about Google sharing.
   assert.equal(element('invite').hidden, false);
-  await element('invite').onclick();
+  await element('copy-invite').onclick();
   assert.equal(copied.at(-1), 'https://jc214809.github.io/santas-workshop/?sheet=old-workbook-for-alice');
   assert.match(element('notice').textContent, /Invite link copied\. They also need edit access/);
 
@@ -850,6 +947,7 @@ async function choicesShown() {
   assert.match(element('sign-in-message').textContent, /invited to a shared Christmas list/);
   element('connect').onclick();
   assert.equal(element('sheet-id').value, 'old-workbook-for-alice');
+  assert.equal(element('other-list').open, true);
   await signIn('alice', element('sheet-id').value);
   assert.equal(replaced.at(-1), '/santas-workshop/');
   element('connect').onclick();
@@ -877,7 +975,7 @@ async function choicesShown() {
   // Opening a saved gift with a photo shows it large at the top of the form; a bad link shows nothing.
   form.elements.imageUrl.value = 'https://example.com/photo.jpg';
   context.test.openEditor('gifts', 'gift');
-  assert.match(element('fields').innerHTML, /^<figure id="edit-photo" class="edit-photo" hidden><\/figure>/);
+  assert.match(element('fields').innerHTML, /<legend>Item<\/legend><figure id="edit-photo" class="edit-photo" hidden><\/figure>/);
   assert.equal(element('edit-photo').hidden, false);
   form.elements.imageUrl.value = 'javascript:alert(1)';
   context.test.openEditor('gifts', 'gift');
@@ -886,28 +984,44 @@ async function choicesShown() {
   context.test.openEditor('gifts', 'gift');
   assert.match(element('fields').innerHTML, /Product link \(optional\)/);
   assert.match(element('fields').innerHTML, /id="fetch-product"/);
+  // Short labels with the hint below the field, and "Get details" for the lookup.
+  assert.match(element('fields').innerHTML, />Get details<\/button>/);
+  assert.match(
+    element('fields').innerHTML,
+    /<label>Paid<span class="money">[^]*?<input name="paid"[^>]*aria-describedby="hint-paid"><\/span><\/label><p id="hint-paid" class="help">/
+  );
+  assert.match(element('fields').innerHTML, /<label>Target<span class="money">[^]*?<input name="target"/);
+  // Icons are decorative inline SVG; unknown names render an empty icon rather than throwing.
+  assert.match(context.test.icon('gift'), /^<svg class="icon"[^>]*aria-hidden="true"/);
+  assert.doesNotMatch(context.test.icon('nope'), /<path|<rect/);
+  // Every dialog opens on its first field, never the ✕ close button.
+  const focused = [];
+  const primary = { focus: () => focused.push('primary') };
+  const fakeDialog = fieldTakesFocus => {
+    const field = { focus: () => { focused.push('first field'); if (fieldTakesFocus) context.document.activeElement = field; } };
+    return { showModal: () => focused.push('opened'), querySelector: selector => (/^input/.test(selector) ? field : primary) };
+  };
+  context.test.openDialog(fakeDialog(true));
+  assert.deepEqual(focused, ['opened', 'first field']);
+  // A field hidden in a closed <details> can't take focus, so the main action gets it instead of the ✕.
+  focused.length = 0;
+  context.test.openDialog(fakeDialog(false));
+  assert.deepEqual(focused, ['opened', 'first field', 'primary']);
+  delete context.document.activeElement;
+  assert.doesNotThrow(() => context.test.openDialog({ showModal() {}, querySelector: () => null }));
+  // Footers: the share dialog's dismiss button is "Cancel" like every other dialog.
+  assert.match(html, /id="cancel-share">Cancel<\/button/);
+  assert.match(html, /id="load-shared"[^>]*>Sync<\/button/);
   await context.test.fetchProductDetails();
   assert.equal(form.elements.url.value, 'https://www.target.com/p/toy/-/A-123');
   assert.equal(form.elements.name.value, 'Fetched toy');
   assert.equal(form.elements.target.value, 19.99);
-  // The panel keeps what was found at the top: values, not just "Found".
+  // The panel keeps one compact preview card: photo, name, store and price, flagging only what is missing.
   assert.equal(element('lookup-found-title').hidden, false);
-  assert.match(
-    element('lookup-fields').innerHTML,
-    /Product name<\/span><span class="lookup-value" title="Fetched toy">Fetched toy<\/span><span class="lookup-badge" data-status="Found">/
-  );
-  assert.match(
-    element('lookup-fields').innerHTML,
-    /Listed price<\/span><span class="lookup-value" title="\$19\.99">\$19\.99/
-  );
-  assert.match(
-    element('lookup-fields').innerHTML,
-    /<img class="lookup-thumb" src="https:\/\/target\.scene7\.com\/toy\.jpg"/
-  );
-  assert.match(
-    element('lookup-fields').innerHTML,
-    /Product link<\/span><span class="lookup-value" title="target\.com">/
-  );
+  const preview = element('lookup-fields').innerHTML;
+  assert.match(preview, /<img class="lookup-thumb" src="https:\/\/target\.scene7\.com\/toy\.jpg"/);
+  assert.match(preview, /<strong>Fetched toy<\/strong><span>Target · \$19\.99<\/span>/);
+  assert.doesNotMatch(preview, /Missing|Currency|Found/);
   // …and the large photo at the top of the form follows the image field.
   assert.equal(element('edit-photo').hidden, false);
   assert.match(
@@ -934,8 +1048,32 @@ async function choicesShown() {
   };
   context.test.openEditor('gifts', null, null, true);
   assert.equal(form.classList.contains('link-only'), true);
-  assert.match(element('fields').innerHTML, /id="manual-entry"/);
+  assert.match(element('fields').innerHTML, /data-way="type"/);
   assert.match(element('fields').innerHTML, /<div id="more-fields" hidden>/);
+  // Three equal tabs; "Type it" opens the whole form; the link field and Get details are one group.
+  assert.equal((element('fields').innerHTML.match(/class="add-way"/g) || []).length, 3);
+  assert.match(element('fields').innerHTML, /<div class="link-group"><label>Product link<input name="url"/);
+  context.test.showWay('type');
+  assert.equal(element('more-fields').hidden, false);
+  assert.equal(form.classList.contains('link-only'), false);
+  // Pasting a link starts the lookup; typing one does not.
+  context.test.openEditor('gifts', null, null, true);
+  resetForm();
+  context.test.onEditorInput({ target: form.elements.url, inputType: 'insertText' });
+  assert.equal(element('lookup-tracker').hidden, true);
+  context.test.onEditorInput({ target: { name: 'url', value: 'https://www.target.com/p/toy/-/A-123' }, inputType: 'insertFromPaste' });
+  assert.equal(element('lookup-tracker').hidden, false);
+  context.test.openEditor('gifts', null, null, true);
+  // Delete asks inline in the dialog footer instead of confirm(), and explains shared gifts for a person.
+  context.test.openEditor('recipient', 'mom');
+  element('delete-item').onclick();
+  assert.equal(element('delete-confirm').hidden, false);
+  assert.equal(element('edit-actions').hidden, true);
+  assert.match(element('delete-question').textContent, /shared gifts stay with the others/);
+  element('delete-no').onclick();
+  assert.equal(element('delete-confirm').hidden, true);
+  assert.equal(element('edit-actions').hidden, false);
+  context.test.openEditor('gifts', null, null, true);
 
   // The link-first dialog offers two ways side by side; the screenshot panel starts hidden.
   assert.match(element('fields').innerHTML, /data-way="link" aria-pressed="true"/);
@@ -954,7 +1092,7 @@ async function choicesShown() {
   await context.test.fetchProductDetails();
   assert.equal(element('paid-found').checked, false);
   assert.equal(element('paid-none').checked, false);
-  assert.match(element('lookup-for-list').innerHTML, /value="mom" >Mom/);
+  assert.match(element('lookup-for-list').innerHTML, /value="mom" ><span>Mom/);
   assert.equal(element('quick-save').textContent, 'Save gift');
   await element('quick-save').onclick();
   assert.match(element('finish-error').textContent, /Choose what you paid/);
@@ -1292,10 +1430,7 @@ async function choicesShown() {
   assert.equal(infos.at(-1)[1].photoChars, jpeg.length);
   assert.match(element('pick-photo-list').innerHTML, /<img class="pick-photo" src="data:image\/jpeg;base64,/);
   assert.match(element('pick-photo-list').innerHTML, /value="1" >No photo/);
-  assert.match(
-    element('lookup-fields').innerHTML,
-    /Product image<\/span><img class="lookup-thumb" src="data:image\/jpeg;base64,/
-  );
+  assert.match(element('lookup-fields').innerHTML, /<img class="lookup-thumb" src="data:image\/jpeg;base64,/);
   assert.match(element('edit-photo').innerHTML, /src="data:image\/jpeg;base64,/);
   element('pick-photo-list').querySelector = () => ({ value: '1' });
   element('review-details').onclick();
