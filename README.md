@@ -31,7 +31,14 @@ The public site shows a sign-in screen until Google authorizes access and the wo
 
 Adding, editing, deleting, or importing records writes to the connected Google Sheet before the app shows the updated list. Sign-out and session expiry clear the displayed list. Google tokens and the open list are held in memory. A JSON export contains the connected workbook’s app data and should be kept private.
 
-Sending the website link gives the recipient their own sign-in and workbook. To keep gifts a surprise, leave your Google Sheet’s sharing set to Restricted and grant access only to people you want to see its contents. Google applies sharing permissions to the whole workbook, including the watchlist.
+**Sharing one list (e.g. with your spouse):**
+1. In the app, click **Open workbook** → **Share**, and add their Google account as an Editor.
+2. If the OAuth app is in Testing mode, add them as a test user (see Google Sheets setup below).
+3. Click **Invite** and send them the link. On a phone it opens the share sheet; on a computer it copies the link.
+
+Opening the invite pre-fills **Sign in with Google** with your workbook, and the app remembers it for their account after that. The invite link only says *which* workbook to open. Access still comes from Google's sharing, and they'll see every gift in the workbook.
+
+Sending the plain website link, without an invite, gives the recipient their own sign-in and workbook. To keep gifts a surprise, leave your Google Sheet’s sharing set to Restricted and grant access only to people you want to see its contents. Google applies sharing permissions to the whole workbook, including the watchlist.
 
 The app checks for changes made elsewhere before saving. If it detects one, it asks you to refresh and reapply your edit. Two simultaneous saves can still overlap.
 

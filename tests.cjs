@@ -30,13 +30,15 @@ let callback;
 let account;
 let rows = [];
 let created = 0;
+const copied = [];
+const replaced = [];
 let productOk = true;
 let productResponse = {
   name: 'Fetched toy', store: 'Target', price: 19.99, currency: 'USD',
   imageUrl: 'https://target.scene7.com/toy.jpg', url: 'https://www.target.com/p/toy/-/A-123',
 };
 const context = vm.createContext({
-  URL, Intl, Date, AbortController, setTimeout() {}, clearTimeout() {},
+  URL, URLSearchParams, Intl, Date, AbortController, setTimeout() {}, clearTimeout() {},
   // Reads the fake form's fields the way the browser's FormData reads inputs.
   FormData: class { constructor(form) { this.entries = Object.entries(form.elements).map(([k, v]) => [k, String(v.value)]); }
     [Symbol.iterator]() { return this.entries[Symbol.iterator](); } getAll(key) { return this.entries.filter(([k]) => k === key).map(([, v]) => v); } },
@@ -47,6 +49,9 @@ const context = vm.createContext({
     setItem(key, value) { storage.set(key, value); },
   },
   window: { addEventListener() {} },
+  location: { origin: 'https://jc214809.github.io', pathname: '/santas-workshop/', search: '' },
+  history: { replaceState(state, title, url) { replaced.push(url); } },
+  navigator: { clipboard: { writeText: async text => { copied.push(text); } } },
   fetch: async (url, options) => {
     if (url.startsWith('https://santas-workshop-product-api.')) {
       // The app sends the cleaned link (tracking such as ref= removed).
@@ -76,7 +81,7 @@ context.window.google = context.google = { accounts: { oauth2: {
   initTokenClient(config) { callback = config.callback; return { requestAccessToken() {} }; },
 }}};
 vm.runInContext(fs.readFileSync(__dirname + '/app.js', 'utf8') +
-  '\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,cleanProductURL};', context);
+  '\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,cleanProductURL,readInvite};', context);
 
 async function signIn(id, sheet = '') {
   account = id;
@@ -191,6 +196,27 @@ async function signIn(id, sheet = '') {
   assert.match(element('cards').innerHTML, /A private test gift/);
   assert.equal(readKeys.includes('santas-workshop-v1'), false);
 
+  // Invite: copies a link to this workbook with a reminder about Google sharing.
+  assert.equal(element('invite').hidden, false);
+  await element('invite').onclick();
+  assert.equal(copied.at(-1), 'https://jc214809.github.io/santas-workshop/?sheet=old-workbook-for-alice');
+  assert.match(element('notice').textContent, /Invite link copied\. They also need edit access/);
+
+  // Opening an invite link pre-fills sign-in with that workbook, then the link is tidied away.
+  element('disconnect').onclick();
+  element('settings').showModal = () => {};
+  context.test.readInvite('?sheet=bad');
+  element('connect').onclick();
+  assert.equal(element('sheet-id').value, '');
+  context.test.readInvite('?sheet=old-workbook-for-alice');
+  assert.match(element('sign-in-message').textContent, /invited to a shared Christmas list/);
+  element('connect').onclick();
+  assert.equal(element('sheet-id').value, 'old-workbook-for-alice');
+  await signIn('alice', element('sheet-id').value);
+  assert.equal(replaced.at(-1), '/santas-workshop/');
+  element('connect').onclick();
+  assert.equal(element('sheet-id').value, '');
+
   // Fetch works while editing an existing gift and fills the store's product link.
   const field = value => ({ value, focus() {} });
   const form = element('edit-form');
@@ -296,5 +322,5 @@ async function signIn(id, sheet = '') {
   assert.equal(element('lookup-tracker').hidden, true);
   assert.equal(form.elements.url.required, false);
   productOk = true;
-  console.log('Passed sign-in gating, Sheets saves, sign-out, account isolation, fetch while editing, link-first add with quick save, link cleanup, shared gifts and Up for grabs.');
+  console.log('Passed sign-in gating, Sheets saves, sign-out, account isolation, fetch while editing, link-first add with quick save, link cleanup, invites, shared gifts and Up for grabs.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

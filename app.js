@@ -92,7 +92,7 @@ function render(){
  if(view==='personal'){$('cards').innerHTML=`<section class="recipient wide"><div class="recipient-head"><span class="avatar">☆</span><div><h3>Personal watchlist</h3><small>Separate from Christmas budgets · historical quotes only</small></div></div><div class="gift-list">${state.watchlist.filter(g=>matches(g)).map(g=>giftHTML(g,true)).join('')||'<p class="empty">No matching items. Add something you’re watching.</p>'}</div></section>`}
  else{const groups=[...state.recipients,{id:null,name:'Up for grabs',budget:null}];$('cards').innerHTML=groups.map(r=>{const gifts=state.gifts.filter(g=>r.id===null?!g.recipientIds.length:g.recipientIds.includes(r.id)),shown=gifts.filter(g=>matches(g,r.name)),t=totals(gifts,r.id);if((query||filter!=='all')&&!shown.length)return '';return `<section class="recipient ${r.id===null?'wide':''}"><div class="recipient-head"><span class="avatar" aria-hidden="true">${r.id===null?'✧':esc(r.name.charAt(0).toUpperCase())}</span><div><h3>${esc(r.name)}</h3><small>${gifts.length} gift${gifts.length===1?'':'s'} · ${gifts.filter(bought).length} purchased</small></div>${r.id!==null?`<button data-person="${esc(r.id)}" aria-label="Edit ${esc(r.name)} recipient">Edit person</button>`:''}</div><div class="gift-list">${shown.map(g=>giftHTML(g,false,r.id)).join('')||'<p class="empty">A little magic starts with an idea. Add their first gift.</p>'}</div><div class="recipient-foot"><span>${money(t.spent)} known spend${t.unknown?` · ${t.unknown} price${t.unknown===1?'':'s'} unknown`:''}${r.id!==null?`<br>${r.budget===null?'Budget not set':`${money(r.budget)} budget · ${money(Math.max(0,r.budget-t.spent))} remaining${t.spent>r.budget?' · over budget':''}`}`:''}</span><button data-add-for="${esc(r.id??'')}">＋ Add gift</button></div></section>`}).join('')||'<p class="empty wide">No matches. Try another search or status.</p>'}
  $('storage-state').textContent=busy?'Working with Google Sheets…':`Google Sheets · ${money(budget)} total set budgets`;
- for(const id of ['load-shared','disconnect','open-sheet'])$(id).hidden=false;
+ for(const id of ['load-shared','disconnect','open-sheet','invite'])$(id).hidden=false;
  $('load-shared').disabled=busy;
  $('disconnect').disabled=busy;
  $('open-sheet').href=`https://docs.google.com/spreadsheets/d/${encodeURIComponent(session.sheetId)}/edit`;
@@ -350,9 +350,30 @@ $('import-file').onchange=async event=>{
  finally{event.target.value=''}
 };
 
+// Invite links (?sheet=<workbook id>) pre-fill sign-in with a shared workbook.
+let invitedSheet='';
+function readInvite(search){
+ const id=new URLSearchParams(search).get('sheet')||'';
+ invitedSheet=/^[\w-]{15,}$/.test(id)?id:'';
+ if(invitedSheet)$('sign-in-message').textContent='You’ve been invited to a shared Christmas list. Sign in with Google to open it.';
+}
+readInvite(location.search);
+function inviteLink(sheetId){return `${location.origin}${location.pathname}?sheet=${encodeURIComponent(sheetId)}`}
+$('invite').onclick=async()=>{
+ if(!isConnected())return;
+ const link=inviteLink(session.sheetId);
+ const reminder='They also need edit access: Open workbook → Share in Google Sheets. They’ll see every gift on this list.';
+ // Phones get the share sheet; computers get the clipboard.
+ if(navigator.share&&window.matchMedia?.('(pointer: coarse)').matches){
+  try{await navigator.share({title:'Santa’s Workshop',text:'Join our Christmas list',url:link});notice(`Invite sent. ${reminder}`);return}
+  catch(error){if(error.name==='AbortError')return}
+ }
+ try{await navigator.clipboard.writeText(link);notice(`Invite link copied. ${reminder}`)}
+ catch{notice(`Send them this link: ${link} — ${reminder}`)}
+};
 $('connect').onclick=()=>{
- $('sheet-id').value='';
- signInStatus('');
+ $('sheet-id').value=invitedSheet;
+ signInStatus(invitedSheet?'This is the shared workbook from your invite.':'');
  $('settings').showModal();
 };
 for(const id of ['close-settings','cancel-settings'])$(id).onclick=()=>{if(!signingIn)$('settings').close()};
@@ -412,6 +433,10 @@ $('settings-form').onsubmit=event=>{
      signingIn=false;
      signInStatus('');
      $('settings').close();
+     if(invitedSheet&&current.sheetId===invitedSheet){
+      invitedSheet='';
+      try{history.replaceState(null,'',location.pathname)}catch{}
+     }
      render();
      notice('');
     }catch(error){
