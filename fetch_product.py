@@ -5,9 +5,10 @@ import argparse, html, json, re, socket, sys, uuid
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 import ipaddress
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MAX_BYTES = 5_000_000
 USER_AGENT = 'SantasWorkshopProductImporter/1.0 (+personal shopping list)'
@@ -112,14 +113,19 @@ def fetch(url):
 
 def main():
     ap=argparse.ArgumentParser(description='Read public product metadata and add it to an app JSON backup.')
-    ap.add_argument('url',help='Product page URL (http or https)')
-    ap.add_argument('--backup',required=True,type=Path,help='Santa’s Workshop JSON backup exported from the app')
+    ap.add_argument('url',nargs='?',help='Product page URL (http or https)')
+    ap.add_argument('--serve',action='store_true',help='Run the local helper so the web app can fetch links')
+    ap.add_argument('--backup',type=Path,help='Santa’s Workshop JSON backup exported from the app')
     ap.add_argument('--output',type=Path,help='Output backup (default: <backup>-enriched.json)')
     ap.add_argument('--list',choices=('christmas','personal'),default='christmas',help='Where to add the product')
     ap.add_argument('--recipient',help='Recipient ID from the backup; default is unassigned')
     ap.add_argument('--name',help='Override the detected product title')
     ap.add_argument('--price',type=float,help='Override the detected price')
     args=ap.parse_args()
+    if args.serve:
+        serve(); return 0
+    if not args.url or not args.backup:
+        ap.error('provide a product URL and --backup, or use --serve')
     try:
         data=json.loads(args.backup.read_text(encoding='utf-8'))
         if data.get('version')!=1 or not all(isinstance(data.get(k),list) for k in ('recipients','gifts','watchlist')):
@@ -143,4 +149,38 @@ def main():
     except (OSError,ValueError,HTTPError,URLError,TimeoutError) as exc:
         print(f'Import failed: {exc}',file=sys.stderr);return 1
     return 0
+class Handler(BaseHTTPRequestHandler):
+    def send_cors_headers(self):
+        origin=self.headers.get('Origin','')
+        allowed={'https://jc214809.github.io','http://localhost:8748','http://127.0.0.1:8748'}
+        if origin in allowed:
+            self.send_header('Access-Control-Allow-Origin',origin)
+            self.send_header('Vary','Origin')
+            self.send_header('Access-Control-Allow-Private-Network','true')
+        self.send_header('Content-Type','application/json; charset=utf-8')
+        self.send_header('Cache-Control','no-store')
+    def do_OPTIONS(self):
+        self.send_response(204);self.send_cors_headers();self.send_header('Access-Control-Allow-Methods','GET, OPTIONS');self.send_header('Access-Control-Allow-Headers','Content-Type');self.end_headers()
+    def do_GET(self):
+        from urllib.parse import urlparse
+        request=urlparse(self.path)
+        if request.path!='/fetch':
+            self.send_error(404);return
+        try:
+            url=parse_qs(request.query).get('url',[''])[0]
+            result=fetch(url)
+            body=json.dumps(result,ensure_ascii=False).encode()
+            self.send_response(200);self.send_cors_headers();self.end_headers();self.wfile.write(body)
+        except Exception as exc:
+            body=json.dumps({'error':str(exc)}).encode()
+            self.send_response(400);self.send_cors_headers();self.end_headers();self.wfile.write(body)
+    def log_message(self,fmt,*args): print(f'[product helper] {args[0]}')
+
+def serve():
+    server=ThreadingHTTPServer(('127.0.0.1',8765),Handler)
+    print('Product helper ready at http://127.0.0.1:8765. Keep this window open while using Add from link. Press Ctrl+C to stop.')
+    try: server.serve_forever()
+    except KeyboardInterrupt: print('Product helper stopped.')
+    finally: server.server_close()
+
 if __name__=='__main__': raise SystemExit(main())

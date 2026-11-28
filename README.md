@@ -92,36 +92,35 @@ Google Fonts and Google Identity Services are external resources. Fonts fall bac
 - `index.html`: accessible structure and dialogs.
 - `styles.css`: responsive festive design.
 - `app.js`: data validation, UI, local persistence, JSON and Sheets authorization/snapshots.
-- `fetch_product.py`: standard-library product metadata importer for exported JSON backups.
+- `fetch_product.py`: standard-library local helper for product URL fetching and optional JSON backup imports.
 - `tests.cjs`: dependency-free checks for seed data, validation, totals, safe links and rendering.
 
 Run `node --check app.js`, `node tests.cjs`, and `python3 -m py_compile fetch_product.py` to validate the app and helper. Live Google OAuth and collaborative Sheets access require the configured Google project and real accounts; automated tests do not simulate Google’s service.
 
-## Import product details from a URL
+## Add manually or fetch from a link
 
-The optional `fetch_product.py` script uses Python’s standard library to read public product pages. It checks Schema.org Product JSON-LD, Open Graph and common price metadata for the product name, store, listed price, currency and image. It never checks out, signs in, or submits data to the store. A detected listing price is saved as a **target price**, never as a paid price. Check it against the store before buying.
+The app has two clear paths: **Add manually** opens the regular form; **Add from link** fetches product details. Link fetching needs the small Python helper running on the same computer because GitHub Pages cannot run Python or read most store pages directly from a browser.
 
-1. In the app, choose **Export JSON** and save the backup.
-2. Run the script with the product URL and that backup:
-
-```bash
-python3 fetch_product.py "https://www.example.com/product" --backup santas-workshop-2026-11-27.json
-```
-
-3. The script writes a new `santas-workshop-2026-11-27-enriched.json` backup. In the app, choose **Import JSON** and select that file. Import replaces the browser’s local list with the enriched backup; confirm before importing.
-
-To assign it to someone (use the recipient ID from the JSON backup):
+1. Download this repository or the source ZIP and make sure Python 3 is installed.
+2. In a terminal, go to the downloaded `santas-workshop` folder and start the helper:
 
 ```bash
-python3 fetch_product.py "https://www.example.com/product" --backup backup.json --recipient mom
+python3 fetch_product.py --serve
 ```
 
-To add a personal shopping item:
+Keep that terminal window open. The helper runs on your computer at `127.0.0.1`; it is not a public service.
+
+3. Open Santa’s Workshop and click **Add from link**.
+4. Paste the product page URL and click **Fetch details**. Review the detected name, store, price, image and link, then click **Save changes**.
+
+The helper checks product metadata published by the store. It does not sign in to stores or submit data to them. Detected listing prices are saved as target prices, never paid prices. Only USD prices fill the app’s price field automatically. Verify price and availability before buying.
+
+Some stores block automated requests, require JavaScript, personalize prices, or publish no product metadata. In those cases, the app shows an error or leaves fields blank; use **Add manually** or edit the details yourself. The app hides a failed image and the gift card remains usable. The helper accepts public HTTP(S) addresses and refuses private/local network destinations. It has no external Python package dependencies.
+
+For command-line importing, export a JSON backup first, then run:
 
 ```bash
-python3 fetch_product.py "https://www.example.com/product" --backup backup.json --list personal
+python3 fetch_product.py "https://www.example.com/product" --backup santas-workshop.json
 ```
 
-Override a blocked or missing title/price with `--name "Product name"` and/or `--price 24.99`. The currency is detected when available; the app’s budget display is USD, so manually convert non-USD prices before importing. The product image is loaded from the store’s image URL and may be blocked by the store or its CDN. The app hides a failed image and keeps the gift card usable.
-
-This is best effort: some stores block automated requests, require JavaScript, personalize prices, or publish no structured product data. For those pages, the script reports missing values; add them manually in the app. It validates public HTTP(S) destinations and refuses private/local network addresses. The website itself remains static; run the script on your computer, then import its output.
+It writes a new backup that can be imported into the app.
