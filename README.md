@@ -6,6 +6,7 @@ A complete, buildless Christmas shopping app for GitHub Pages. Open on a phone o
 
 - Responsive pine green, cranberry and gold styling with a CSS Christmas tree and gifts.
 - Recipient cards, searchable lists, status filters and editable budgets.
+- Gift cards show the store's own icon (its `favicon.ico`, from the product link) next to the store name.
 - Add, edit, delete and reassign gifts. Delete a recipient to move their gifts to Unassigned ideas.
 - Searching, Purchased, Wrapped and Delivered statuses; all but Searching count as bought.
 - Paid price and target price fields. Blank means unknown; **$0 is a real known zero price**. Spending excludes unknown amounts and shows their count; remaining budgets are provisional while paid prices are missing.
