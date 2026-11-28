@@ -4,7 +4,13 @@ const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 
+const APP_ORIGIN = 'https://jc214809.github.io';
 const fixture = name => fs.readFileSync(path.join(__dirname, 'fixtures', name), 'utf8');
+// A minimal store page with the given <title> (and optional extra <head> markup and body text).
+const htmlPage = (title, { head = '', body = '' } = {}) =>
+  `<html><head><title>${title}</title>${head}</head><body>${body}</body></html>`;
+// A page that redirects to `location` (the Worker follows redirects itself).
+const redirectTo = (location, status = 302) => ({ status, body: '', headers: { Location: location } });
 let pages = {};
 const context = vm.createContext({
   URL,
@@ -30,7 +36,7 @@ vm.runInContext(source, context);
 
 async function lookup(url, env = {}) {
   const request = new Request('https://api.test/fetch?url=' + encodeURIComponent(url), {
-    headers: { Origin: 'https://jc214809.github.io' },
+    headers: { Origin: APP_ORIGIN },
   });
   const response = await context.worker.fetch(request, env);
   return { status: response.status, body: await response.json() };
@@ -62,9 +68,7 @@ async function lookup(url, env = {}) {
   assert.equal(body.note, undefined);
 
   // Amazon page with no product markup (e.g. a captcha) leaves price empty rather than guessing.
-  pages = {
-    [amazon]: { body: '<html><head><title>Amazon.com</title></head><body>Type the characters you see</body></html>' },
-  };
+  pages = { [amazon]: { body: htmlPage('Amazon.com', { body: 'Type the characters you see' }) } };
   ({ body } = await lookup(amazon));
   assert.equal(body.price, null);
   assert.equal(body.imageUrl, '');
@@ -102,27 +106,21 @@ async function lookup(url, env = {}) {
   // A bot check (Walmart redirects to /blocked with "Robot or human?") is an error, not a product.
   const blocked = 'https://www.walmart.com/blocked?url=L2lwLzk0MjE0NjEyMDQ=';
   pages = {
-    [walmart]: { status: 307, body: '', headers: { Location: blocked } },
-    [blocked]: {
-      body: '<html><head><title>Robot or human?</title></head><body>Activate and hold the button</body></html>',
-    },
+    [walmart]: redirectTo(blocked, 307),
+    [blocked]: { body: htmlPage('Robot or human?', { body: 'Activate and hold the button' }) },
   };
   ({ status, body } = await lookup(walmart));
   assert.equal(status, 400);
   assert.equal(body.error, 'Walmart blocked the automatic lookup. Enter the details yourself.');
   const samsBlocked = 'https://www.samsclub.com/are-you-human?url=L2lw';
   pages = {
-    [sams]: { status: 302, body: '', headers: { Location: samsBlocked } },
-    [samsBlocked]: {
-      body: "<html><head><title>Let us know you're not a robot - Sam's Club</title></head><body></body></html>",
-    },
+    [sams]: redirectTo(samsBlocked, 302),
+    [samsBlocked]: { body: htmlPage("Let us know you're not a robot - Sam's Club") },
   };
   ({ status, body } = await lookup(sams));
   assert.equal(status, 400);
   assert.match(body.error, /^Sam’s Club blocked the automatic lookup/);
-  pages = {
-    [amazon]: { body: '<html><head><title>Access Denied</title></head><body>Reference #18.abc</body></html>' },
-  };
+  pages = { [amazon]: { body: htmlPage('Access Denied', { body: 'Reference #18.abc' }) } };
   ({ status, body } = await lookup(amazon));
   assert.equal(status, 400);
   assert.match(body.error, /^Amazon blocked the automatic lookup/);
@@ -133,7 +131,7 @@ async function lookup(url, env = {}) {
   const tiktokPage =
     'https://shop.tiktok.com/us/pdp/zila-cropped-cable-knit-top/1732500518270439586?source=product_detail&enter_method=url_semantic_301';
   pages = {
-    [tiktokShare]: { status: 301, body: '', headers: { Location: tiktokPage } },
+    [tiktokShare]: redirectTo(tiktokPage, 301),
     [tiktokPage]: { body: fixture('tiktok.html') },
   };
   ({ status, body } = await lookup(tiktokShare));
@@ -153,7 +151,7 @@ async function lookup(url, env = {}) {
   const tiktokVideo = 'https://www.tiktok.com/@someone/video/7400000000000000000';
   pages = {
     [tiktokVideo]: {
-      body: '<html><head><title>Cute sweater haul | TikTok</title><meta property="og:title" content="Cute sweater haul"></head><body></body></html>',
+      body: htmlPage('Cute sweater haul | TikTok', { head: '<meta property="og:title" content="Cute sweater haul">' }),
     },
   };
   ({ status, body } = await lookup(tiktokVideo));
