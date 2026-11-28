@@ -92,6 +92,36 @@ Google Fonts and Google Identity Services are external resources. Fonts fall bac
 - `index.html`: accessible structure and dialogs.
 - `styles.css`: responsive festive design.
 - `app.js`: data validation, UI, local persistence, JSON and Sheets authorization/snapshots.
+- `fetch_product.py`: standard-library product metadata importer for exported JSON backups.
 - `tests.cjs`: dependency-free checks for seed data, validation, totals, safe links and rendering.
 
 Run `node --check app.js` and `node tests.cjs` to validate core data behavior. Live Google OAuth and collaborative Sheets access require the configured Google project and real accounts; automated tests do not simulate Google’s service.
+
+## Import product details from a URL
+
+The optional `fetch_product.py` script uses Python’s standard library to read public product pages. It checks Schema.org Product JSON-LD, Open Graph and common price metadata for the product name, store, listed price, currency and image. It never checks out, signs in, or submits data to the store. A detected listing price is saved as a **target price**, never as a paid price. Check it against the store before buying.
+
+1. In the app, choose **Export JSON** and save the backup.
+2. Run the script with the product URL and that backup:
+
+```bash
+python3 fetch_product.py "https://www.example.com/product" --backup santas-workshop-2026-11-27.json
+```
+
+3. The script writes a new `santas-workshop-2026-11-27-enriched.json` backup. In the app, choose **Import JSON** and select that file. Import replaces the browser’s local list with the enriched backup; confirm before importing.
+
+To assign it to someone (use the recipient ID from the JSON backup):
+
+```bash
+python3 fetch_product.py "https://www.example.com/product" --backup backup.json --recipient mom
+```
+
+To add a personal shopping item:
+
+```bash
+python3 fetch_product.py "https://www.example.com/product" --backup backup.json --list personal
+```
+
+Override a blocked or missing title/price with `--name "Product name"` and/or `--price 24.99`. The currency is detected when available; the app’s budget display is USD, so manually convert non-USD prices before importing. The product image is loaded from the store’s image URL and may be blocked by the store or its CDN. The app hides a failed image and keeps the gift card usable.
+
+This is best effort: some stores block automated requests, require JavaScript, personalize prices, or publish no structured product data. For those pages, the script reports missing values; add them manually in the app. It validates public HTTP(S) destinations and refuses private/local network addresses. The website itself remains static; run the script on your computer, then import its output.
