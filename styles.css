@@ -4,3 +4,5 @@
 .gift-photo{flex:none;width:62px;height:69px;object-fit:contain;background:#fff;border:1px solid #edf0eb;border-radius:10px;padding:3px}@media(max-width:600px){.gift-photo{width:48px;height:58px}}
 
 .gift-photo{flex:none;width:62px;height:69px;object-fit:contain;background:#fff;border:1px solid #edf0eb;border-radius:10px;padding:3px}@media(max-width:600px){.gift-photo{width:48px;height:58px}}
+
+.sync-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sheet-link{font-size:13px;color:var(--green);font-weight:600}

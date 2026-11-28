@@ -36,7 +36,7 @@ Local preview: run `python3 -m http.server 8748` in this folder, then open `http
 
 **Local mode:** Changes save automatically to `localStorage` under `santas-workshop-v1`. Each browser profile and website origin has its own copy. Clearing browser data removes it. Browser privacy mode or storage limits may prevent saving; use Export JSON as a backup. The app reports failed saves. The page is public; local data is not uploaded to GitHub. Anyone using the same unlocked browser profile can read its local copy.
 
-**Shared Sheets mode:** A Google access token authorizes direct browser-to-Google API calls. Tokens stay in memory and expire; reconnect when prompted. Sign-in is authorization for Sheets, not a password gate for the public web page. Anyone may view the public app and starter records; only accounts with spreadsheet access can read its shared data, and only editors can save. Sharing the website link does not grant workbook access. Google settings (client ID and spreadsheet ID) are saved locally; these identifiers are not passwords.
+**Shared Sheets mode:** A Google access token authorizes direct browser-to-Google API calls. Tokens stay in memory and expire; reconnect when prompted. Sign-in is authorization for Sheets, not a password gate for the public web page. Anyone may view the public app and starter records; only accounts with spreadsheet access can read its shared data, and only editors can save. Sharing the website link does not grant workbook access. The selected spreadsheet ID is saved locally so the app can reconnect to the same workbook. The OAuth client ID is fixed app configuration. Neither is your password.
 
 **Load shared data** explicitly replaces the local snapshot. **Save to Sheets** explicitly publishes the full local snapshot to the workbook. No background polling, real-time merging, or automatic uploading occurs. Sign-in alone does not load or save data. Disconnect retains the local copy and does not revoke the Google account’s existing app consent. Revoke consent through Google Account settings if desired.
 
@@ -46,17 +46,17 @@ JSON import replaces the local list after validation and confirmation; it never 
 
 ## Google Sheets setup — reusing Disney Planning
 
-The app defaults to the same **public OAuth web client ID** found in your local Disney Planning configuration. No API key or client secret was copied. This client ID is designed to be visible in browser applications.
+The app is configured with the same **public OAuth web client ID** used by Disney Planning. It is app configuration, not your Google account ID or password. The app sends it to Google during sign-in; you never need to copy or type it. No client secret or API key is used by Santa’s Workshop.
 
 1. In that Google Cloud project, ensure **Google Sheets API** is enabled.
 2. Open **Google Auth Platform → Clients** (or **APIs & Services → Credentials**) and select the Web application client used by Disney Planning.
 3. Ensure Authorized JavaScript origins includes `https://jc214809.github.io`. Origins contain scheme and host, **not** `/santas-workshop/`. Both GitHub Pages apps share this origin. For local testing also add `http://localhost:8748`.
-4. Configure the OAuth consent screen’s audience and data access. This app requests `https://www.googleapis.com/auth/spreadsheets`, which grants access to the signed-in account’s spreadsheets. This broad scope supports connecting an existing workbook by ID; the app only calls the selected workbook. This is a sensitive Google scope. A future Google Picker implementation could use the narrower `drive.file` scope instead.
+4. Configure the OAuth consent screen’s audience and data access. This app requests `https://www.googleapis.com/auth/spreadsheets` so it can create a workbook or edit the one you choose. Google’s consent screen explains the access. The browser app needs no client secret.
 5. If the OAuth app is in Testing mode, add each intended Google account as a test user. Google may require verification for wider public use. Reusing the Disney client also reuses its app name/branding on Google’s consent screen; create a separate client/project later if you want independent branding and consent.
 6. Create a **new private Google spreadsheet**, such as “Santa’s Workshop 2026”. Share it only with the intended collaborators as Editors. Leave link sharing Restricted. A separate workbook keeps Christmas access independent of Disney trip sharing.
-7. Click **Connect Google Sheets** in the app. The client ID is prefilled. Paste the spreadsheet URL or ID. Sign in and authorize Sheets access.
-8. On the first save, the app creates the `SantaWorkshop` tab if it does not exist. A blank tab with that exact name also works. The app requires Load before overwriting an existing nonempty data tab. Other workbook tabs are left unchanged.
-9. Click **Save to Sheets** to initialize. On another device, connect to the same spreadsheet and choose **Load shared data**.
+7. Click **Connect Google Sheets** and sign in. The app’s OAuth client ID is already configured; there is no client ID to copy or enter. Leave the spreadsheet field blank and it creates a workbook for you.
+8. Leave the optional spreadsheet field blank and the app creates a general-purpose workbook named “Santa’s Workshop” with a `SantaWorkshop` tab. Or paste an existing spreadsheet link to connect that workbook.
+9. Click **Save to Sheets** to publish your local list. Use the **Open workbook** link and Google Sheets’ Share button to give collaborators access. On another device, connect to the same workbook and choose **Load shared data**.
 
 You can use the Disney workbook instead by pasting its ID, but the Christmas tab will be visible to every person who can access that workbook. Spreadsheet permissions apply to the whole file, not separately to tabs. This app never edits Disney trip tabs.
 
@@ -95,7 +95,7 @@ Google Fonts and Google Identity Services are external resources. Fonts fall bac
 - `fetch_product.py`: standard-library product metadata importer for exported JSON backups.
 - `tests.cjs`: dependency-free checks for seed data, validation, totals, safe links and rendering.
 
-Run `node --check app.js` and `node tests.cjs` to validate core data behavior. Live Google OAuth and collaborative Sheets access require the configured Google project and real accounts; automated tests do not simulate Google’s service.
+Run `node --check app.js`, `node tests.cjs`, and `python3 -m py_compile fetch_product.py` to validate the app and helper. Live Google OAuth and collaborative Sheets access require the configured Google project and real accounts; automated tests do not simulate Google’s service.
 
 ## Import product details from a URL
 
