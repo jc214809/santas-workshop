@@ -7,7 +7,7 @@ A complete, buildless Christmas shopping app for GitHub Pages. Open on a phone o
 - Responsive pine green, cranberry and gold styling with a CSS Christmas tree and gifts.
 - Recipient cards, searchable lists, status filters and editable budgets.
 - Gift cards show the store's own icon (its `favicon.ico`, from the product link) next to the store name.
-- Add, edit, delete and reassign gifts. Delete a recipient to move their gifts to Unassigned ideas.
+- Add, edit, delete and reassign gifts. A gift can be for several people. Its paid price is split evenly across their budgets and counted once in the overall total. Gifts for no one yet live in **Up for grabs**. Deleting a recipient moves gifts that were only for them to Up for grabs.
 - Searching, Purchased, Wrapped and Delivered statuses; all but Searching count as bought.
 - Paid price and target price fields. Blank means unknown; **$0 is a real known zero price**. Spending excludes unknown amounts and shows their count; remaining budgets are provisional while paid prices are missing.
 - Google sign-in is required to view the planner. Gifts, recipients, budgets, and the watchlist save directly to the connected Google Sheet.
