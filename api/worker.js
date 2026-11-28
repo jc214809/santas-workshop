@@ -99,8 +99,44 @@ async function fetchProduct(input) {
   }
   throw new Error('Could not reach the product page.');
 }
+const TARGET_PRICE_SELECTOR = '[data-test="product-price"]';
+
+async function renderedTargetPrice(product, browser) {
+  if (!browser || product.price !== null || product.store !== 'Target') return product;
+  const url = new URL(product.url);
+  if (url.hostname !== 'www.target.com' || !/^\/p\/(?:[^/]+\/)?-\/A-\d+$/.test(url.pathname)) return product;
+  // Preserve the selected variant and discard unrelated query parameters.
+  const variant = url.searchParams.get('preselect');
+  url.search = '';
+  url.hash = '';
+  if (/^\d+$/.test(variant || '')) url.searchParams.set('preselect', variant);
+  const cacheKey = new Request('https://www.target.com' + url.pathname + url.search);
+  try {
+    const cached = await caches.default.match(cacheKey);
+    if (cached) return { ...product, price: (await cached.json()).price, currency: 'USD' };
+    const response = await browser.quickAction('scrape', {
+      url: url.href,
+      elements: [{ selector: TARGET_PRICE_SELECTOR }],
+      gotoOptions: { waitUntil: 'domcontentloaded', timeout: 10000 },
+      waitForSelector: { selector: TARGET_PRICE_SELECTOR, timeout: 6000 }
+    });
+    if (!response.ok) return product;
+    const { result } = await response.json();
+    const prices = result?.[0]?.results ?? [];
+    if (prices.length !== 1) return product;
+    const amount = prices[0].text?.trim().match(/^\$([\d,]+\.\d{2})(?:\s+reg\s+\$[\d,]+\.\d{2})?$/i);
+    if (!amount) return product;
+    const price = Number(amount[1].replace(/,/g, ''));
+    if (!Number.isFinite(price)) return product;
+    await caches.default.put(cacheKey, Response.json({ price }, { headers: { 'Cache-Control': 'public, max-age=300' } }));
+    return { ...product, price, currency: 'USD' };
+  } catch {
+    return product;
+  }
+}
+
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const headers = cors(request);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
     const url = new URL(request.url);
@@ -111,7 +147,7 @@ export default {
       const productUrl = url.searchParams.get('url');
       if (!productUrl || productUrl.length > 2048) throw new Error('Enter a product URL under 2,048 characters.');
       const product = await fetchProduct(productUrl);
-      return Response.json(product, { headers });
+      return Response.json(await renderedTargetPrice(product, env.BROWSER), { headers });
     } catch (error) {
       return Response.json({ error: error.message || 'Product details could not be fetched.' }, { status: 400, headers });
     }
