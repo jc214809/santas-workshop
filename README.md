@@ -115,6 +115,10 @@ The helper checks product metadata published by the store. It does not sign in t
 
 Some stores block automated requests, require JavaScript, personalize prices, or publish no product metadata. In those cases, the app shows an error or leaves fields blank; use **Add manually** or edit the details yourself. The app hides a failed image and the gift card remains usable. The helper accepts public HTTP(S) addresses and refuses private/local network destinations. It has no external Python package dependencies.
 
+### Add from a screenshot
+
+TikTok Shop and some other stores block the link lookup. In **Add from link**, choose **Add from a screenshot** (or **Use a screenshot instead** after a failed lookup) and pick a screenshot of the product page. The app reads the text on your device with [Tesseract.js](https://github.com/naptha/tesseract.js); the image is never uploaded or saved. It fills the name from the longest title-like line and the target price from the first `$` amount, and labels the store TikTok Shop unless the pasted link is from another store. The item gets no product photo. The first use downloads the text reader from jsDelivr (several MB); after that, each screenshot takes a few seconds on a phone. Recognition can misread text, so check the name before saving.
+
 For command-line importing, export a JSON backup first, then run:
 
 ```bash

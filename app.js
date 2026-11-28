@@ -108,13 +108,15 @@ function openEditor(kind,id=null,recipientId=null,linkMode=false){
  if(kind==='recipient')$('fields').innerHTML=input('Name','name',obj?.name??'','text','required maxlength="200"')+input('Christmas budget ($, blank = unknown)','budget',obj?.budget,'number','min="0" max="1000000000" step="0.01"');
  else{const g=obj||{name:'',recipientIds:recipientId?[recipientId]:[],status:'Searching',store:'',paid:null,target:null,url:'',imageUrl:'',notes:'',icon:'🎁'};
  const urlField=(linkMode?input('Product link','url',g.url,'url','required maxlength="2000" placeholder="Paste a store link"'):input('Product link (optional)','url',g.url,'url','maxlength="2000"'))+`<button type="button" id="fetch-product" class="fetch-product">Fetch details</button>`;
- $('fields').innerHTML=(linkMode?urlField+`<button type="button" id="manual-entry" class="manual-entry">Enter details manually</button><div id="more-fields" hidden>`:'')+input('Gift name','name',g.name,'text','required maxlength="200"')+(!personal?`<fieldset class="recipient-picks"><legend>For</legend>${state.recipients.map(r=>`<label class="pick"><input type="checkbox" name="recipientIds" value="${esc(r.id)}" ${g.recipientIds.includes(r.id)?'checked':''}>${esc(r.name)}</label>`).join('')}<p class="help">Pick more than one to share a gift; its price is split evenly. Leave all unchecked for Up for grabs.</p></fieldset>`:'')+`<div class="field-row"><label>Status<select name="status">${statuses.map(s=>`<option ${s===g.status?'selected':''}>${s}</option>`).join('')}</select></label>${input('Store','store',g.store,'text','maxlength="200"')}</div><div class="field-row">${input('Paid price ($, blank = unknown)','paid',g.paid,'number','min="0" max="1000000000" step="0.01"')}${input('Target price ($)','target',g.target,'number','min="0" max="1000000000" step="0.01"')}</div>`+(linkMode?'':urlField)+input('Product image link (optional)','imageUrl',g.imageUrl,'url','maxlength="2000"')+input('Icon / emoji','icon',g.icon,'text','maxlength="20"')+`<label>Notes<textarea name="notes" rows="3" maxlength="4000">${esc(g.notes)}</textarea></label>`+(linkMode?'</div>':'');}
+ $('fields').innerHTML=(linkMode?urlField+`<button type="button" id="screenshot-entry" class="manual-entry">Add from a screenshot</button><p class="help">For TikTok Shop and stores that block the lookup. The image is read on this device and isn’t saved.</p><button type="button" id="manual-entry" class="manual-entry">Enter details manually</button><div id="more-fields" hidden>`:'')+input('Gift name','name',g.name,'text','required maxlength="200"')+(!personal?`<fieldset class="recipient-picks"><legend>For</legend>${state.recipients.map(r=>`<label class="pick"><input type="checkbox" name="recipientIds" value="${esc(r.id)}" ${g.recipientIds.includes(r.id)?'checked':''}>${esc(r.name)}</label>`).join('')}<p class="help">Pick more than one to share a gift; its price is split evenly. Leave all unchecked for Up for grabs.</p></fieldset>`:'')+`<div class="field-row"><label>Status<select name="status">${statuses.map(s=>`<option ${s===g.status?'selected':''}>${s}</option>`).join('')}</select></label>${input('Store','store',g.store,'text','maxlength="200"')}</div><div class="field-row">${input('Paid price ($, blank = unknown)','paid',g.paid,'number','min="0" max="1000000000" step="0.01"')}${input('Target price ($)','target',g.target,'number','min="0" max="1000000000" step="0.01"')}</div>`+(linkMode?'':urlField)+input('Product image link (optional)','imageUrl',g.imageUrl,'url','maxlength="2000"')+input('Icon / emoji','icon',g.icon,'text','maxlength="20"')+`<label>Notes<textarea name="notes" rows="3" maxlength="4000">${esc(g.notes)}</textarea></label>`+(linkMode?'</div>':'');}
  $('edit-form').classList.toggle('link-only',kind!=='recipient'&&linkMode);
  $('editor').showModal();
  const fetchButton=$('fetch-product');
  if(fetchButton)fetchButton.onclick=fetchProductDetails;
  const manual=$('manual-entry');
  if(manual)manual.onclick=()=>showAllFields();
+ const shot=$('screenshot-entry');
+ if(shot)shot.onclick=()=>$('screenshot-file').click();
 }
 
 const lookupFields=[
@@ -135,6 +137,7 @@ function resetLookup(){
  $('lookup-tracker').hidden=true;
  $('lookup-finish').hidden=true;
  $('lookup-manual').hidden=true;
+ $('lookup-screenshot').hidden=true;
  $('lookup-dismiss').hidden=false;
  $('edit-form').inert=false;
 }
@@ -276,11 +279,92 @@ async function fetchProductDetails(){
   status.textContent=message;
   $('lookup-dismiss').textContent=form.classList.contains('link-only')?'Try another link':'Back to form';
   $('lookup-manual').hidden=false;
+  $('lookup-screenshot').hidden=false;
  }finally{
   clearTimeout(slow);
   clearTimeout(timeout);
  }
 }
+
+// Add from a screenshot: Tesseract.js reads the image in the browser (nothing is uploaded), loaded only on first use.
+const TESSERACT_URL='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js',TESSERACT_SRI='sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F';
+let ocrWorker=null,ocrProgress=null;
+function loadTesseract(){
+ if(globalThis.Tesseract)return Promise.resolve(globalThis.Tesseract);
+ return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=TESSERACT_URL;s.integrity=TESSERACT_SRI;s.crossOrigin='anonymous';s.onload=()=>globalThis.Tesseract?resolve(globalThis.Tesseract):reject(Error('The text reader didn’t load.'));s.onerror=()=>{s.remove();reject(Error('Couldn’t load the text reader. Check your connection and try again.'))};document.head.appendChild(s)});
+}
+// One worker is kept for the page's lifetime; a failed load is retried next time.
+async function ocrReady(){
+ if(!ocrWorker){const started=Date.now();ocrWorker=loadTesseract().then(T=>T.createWorker('eng',1,{logger:m=>ocrProgress?.(m)})).then(worker=>{console.info('Text reader loaded',{ms:Date.now()-started});return worker});}
+ try{return await ocrWorker}catch(error){ocrWorker=null;console.warn('Text reader failed to load',error);throw error}
+}
+// Price: the first $x.xx. Name: the longest line that isn't a price, rating, "sold" count, button label or OCR noise.
+const OCR_LABELS=/\b(add to cart|buy now|buy with|shop now|visit shop|follow|chat|message|share|reviews?|ratings?|description|specifications|details|overview|shipping|delivery|returns?|coupons?|vouchers?|you may also like|recommended|select|options?|quantity|cart|home|search)\b/i;
+function parseScreenshotText(text){
+ const raw=String(text||''),match=raw.match(/\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{2}))?(?!\d)/);
+ const price=match?Number(match[1].replace(/,/g,'')+'.'+(match[2]||'00')):null;
+ const lines=raw.split(/\r?\n/).map(line=>line.replace(/\s+/g,' ').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N})\]”"']+$/gu,'').trim());
+ const ok=line=>{
+  if(line.length<4||/[$€£]\s?\d/.test(line)||/\d[\d.,]*\s*[kKmM]?\+?\s*sold\b/i.test(line)||/[★☆]|^\d(\.\d)?\s*(\/\s*5|stars?\b|\()/i.test(line))return false;
+  if(line.length<30&&OCR_LABELS.test(line))return false;
+  return (line.match(/\p{L}/gu)||[]).length>=line.length*0.6&&/\p{L}{2,}\s+\p{L}{2,}/u.test(line);
+ };
+ // A wrapped title continues on the lines right below the longest one.
+ let at=-1;lines.forEach((line,i)=>{if(ok(line)&&(at<0||line.length>lines[at].length))at=i});
+ let name=at<0?'':lines[at];
+ for(let i=at+1;at>=0&&i<lines.length&&ok(lines[i]);i++)name+=' '+lines[i];
+ name=name.slice(0,200);
+ return {name,price:Number.isFinite(price)&&price<=1e9?price:null};
+}
+async function readScreenshot(file){
+ const form=$('edit-form'),status=$('edit-status');
+ if(!file||!isConnected()||!editing||editing.kind==='recipient')return;
+ if(!/^image\//.test(file.type||'')){status.textContent='Choose an image file.';return}
+ resetLookup();
+ const controller=new AbortController(),currentEdit=editing;
+ lookup=controller;
+ status.textContent='';
+ showLookupFields({},true);
+ $('lookup-progress').textContent=ocrWorker?'Reading your screenshot…':'Loading the text reader. The first time downloads a few megabytes…';
+ $('lookup-dismiss').textContent='Cancel';
+ $('lookup-tracker').hidden=false;
+ form.inert=true;
+ $('lookup-title').focus();
+ const isCurrent=()=>lookup===controller&&editing===currentEdit&&$('editor').open&&isConnected();
+ ocrProgress=m=>{if(isCurrent()&&m?.status==='recognizing text')$('lookup-progress').textContent=`Reading your screenshot… ${Math.round((m.progress||0)*100)}%`};
+ try{
+  const worker=await ocrReady();
+  if(!isCurrent())return;
+  $('lookup-progress').textContent='Reading your screenshot…';
+  const started=Date.now(),result=await worker.recognize(file);
+  const found=parseScreenshotText(result?.data?.text);
+  // Outcome only: the screenshot's text can hold personal details, so it isn't logged.
+  console.info('Screenshot read',{ms:Date.now()-started,bytes:file.size,confidence:result?.data?.confidence,chars:String(result?.data?.text||'').length,foundName:Boolean(found.name),foundPrice:found.price!=null,current:isCurrent()});
+  if(!isCurrent())return;
+  if(!found.name&&found.price==null)throw Error('Couldn’t find product text in that image. Try a clearer screenshot of the product page.');
+  if(found.name)form.elements.name.value=found.name;
+  if(found.price!=null)form.elements.target.value=found.price;
+  const url=validURL(cleanProductURL(form.elements.url.value.trim()));
+  let host='';try{host=new URL(url).hostname}catch{}
+  if(!form.elements.store.value.trim()&&(!host||/(^|\.)tiktok\.com$/.test(host)))form.elements.store.value='TikTok Shop';
+  showLookupFields({name:found.name,store:form.elements.store.value,price:found.price,currency:found.price!=null?'USD':'',url});
+  lookupNote='Text read from a screenshot can be wrong.';
+  const message=`${lookupNote} ${found.price==null?'No price found. ':''}Check the name before saving.`;
+  $('lookup-progress').textContent=message;
+  status.textContent=message;
+  askFinish(found.price);
+ }catch(error){
+  if(!isCurrent())return;
+  console.warn('Screenshot reading failed',error);
+  showLookupFields();
+  $('lookup-progress').textContent=error.message;
+  status.textContent=error.message;
+  $('lookup-dismiss').textContent='Back to form';
+  $('lookup-manual').hidden=false;
+ }
+}
+$('screenshot-file').onchange=event=>{const file=event.target.files?.[0];event.target.value='';readScreenshot(file)};
+$('lookup-screenshot').onclick=()=>$('screenshot-file').click();
 
 async function saveEditor(overrides={}){
  if(!isConnected()||busy||!editing)return false;

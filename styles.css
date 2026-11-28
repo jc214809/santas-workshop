@@ -18,7 +18,7 @@
 .lookup-fields{list-style:none;display:grid;gap:6px;margin:0 0 16px;padding:0}
 .lookup-fields li{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#f4f2eb;border-radius:8px;padding:6px 10px}
 .lookup-badge{font-size:.85rem;font-weight:700}
-.lookup-finish{display:grid;gap:10px;margin-bottom:10px}.lookup-finish[hidden]{display:none}.choice-group{border:1px solid var(--line);border-radius:10px;margin:0;padding:6px 12px 8px}.choice-group legend{font-weight:700;padding:0 4px}.choice-group .help{margin:4px 0 0}.pick-list{display:flex;flex-wrap:wrap;gap:0 16px}input.paid-other{width:100%;margin:2px 0 6px}#finish-error:empty{display:none}#lookup-manual{width:100%;margin-bottom:8px}.lookup-ticket>button{width:100%}.link-only .dialog-actions [type=submit]{display:none}.manual-entry{display:block;margin-top:10px}
+.lookup-finish{display:grid;gap:10px;margin-bottom:10px}.lookup-finish[hidden]{display:none}.choice-group{border:1px solid var(--line);border-radius:10px;margin:0;padding:6px 12px 8px}.choice-group legend{font-weight:700;padding:0 4px}.choice-group .help{margin:4px 0 0}.pick-list{display:flex;flex-wrap:wrap;gap:0 16px}input.paid-other{width:100%;margin:2px 0 6px}#finish-error:empty{display:none}#lookup-manual,#lookup-screenshot{width:100%;margin-bottom:8px}.lookup-ticket>button{width:100%}.link-only .dialog-actions [type=submit]{display:none}.manual-entry{display:block;margin-top:10px}
 .lookup-badge[data-status="Checking"]{color:#7c5c21}
 .lookup-badge[data-status="Found"]{color:#23634f}
 .lookup-badge[data-status="Unavailable"]{color:#73594d}

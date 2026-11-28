@@ -42,7 +42,21 @@ let productResponse = {
   name: 'Fetched toy', store: 'Target', price: 19.99, currency: 'USD',
   imageUrl: 'https://target.scene7.com/toy.jpg', url: 'https://www.target.com/p/toy/-/A-123',
 };
+// Tesseract.js stand-in: `ocrText` is what the screenshot "reads" as; `ocrGate` holds a read open.
+let ocrText = '';
+let ocrGate = null;
+let ocrWorkers = 0;
+let ocrLoadFails = false;
+const warnings = [];
+const infos = [];
 const context = vm.createContext({
+  console: { ...console, warn: (...args) => warnings.push(args), info: (...args) => infos.push(args) },
+  Tesseract: { async createWorker(lang) {
+    assert.equal(lang, 'eng');
+    if (ocrLoadFails) { ocrLoadFails = false; throw Error('Couldn’t load the text reader. Check your connection and try again.'); }
+    ocrWorkers++;
+    return { async recognize(file) { assert.equal(file.type, 'image/png'); if (ocrGate) await ocrGate; return { data: { text: ocrText } }; } };
+  } },
   URL, URLSearchParams, Intl, Date, AbortController, setTimeout() {}, clearTimeout() {},
   // Reads the fake form's fields the way the browser's FormData reads inputs.
   FormData: class { constructor(form) { this.entries = Object.entries(form.elements).map(([k, v]) => [k, String(v.value)]); }
@@ -106,7 +120,7 @@ context.window.google = context.google = { accounts: { oauth2: {
   hasGrantedAllScopes: (result, scope) => (result.scope || '').split(' ').includes(scope),
 }}};
 vm.runInContext(fs.readFileSync(__dirname + '/app.js', 'utf8') +
-  '\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,cleanProductURL,readInvite,addEditor,forgetDrive:()=>{session.drive=null}};', context);
+  '\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,readScreenshot,cleanProductURL,readInvite,addEditor,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null}};', context);
 
 async function signIn(id, sheet = '') {
   account = id;
@@ -393,11 +407,86 @@ async function signIn(id, sheet = '') {
   assert.equal(element('lookup-progress').textContent, 'The store returned HTTP 403.');
   assert.equal(element('lookup-manual').hidden, false);
   assert.equal(element('lookup-dismiss').textContent, 'Try another link');
+  assert.equal(element('lookup-screenshot').hidden, false, 'a failed fetch also offers a screenshot');
   element('more-fields').hidden = true;
   element('lookup-manual').onclick();
   assert.equal(element('more-fields').hidden, false);
   assert.equal(element('lookup-tracker').hidden, true);
   assert.equal(form.elements.url.required, false);
   productOk = true;
-  console.log('Passed sign-in gating, Sheets saves, sign-out, account isolation, fetch while editing, link-first add with quick save, link cleanup, invites, add editor, shared gifts and Up for grabs.');
+
+  // Screenshot parsing: first $ price, longest real line as the name.
+  const tiktokText = '9:41 .ul 5G\n< Q Search\n$12.99 $24.99 -48%\n4.8 ★★★★★ (2.3K)\n12.5K sold\nStanley Quencher H2.0 FlowState Tumbler 40 oz, Rose Quartz\nFree shipping\nVisit shop\nAdd to cart\nBuy now';
+  assert.equal(JSON.stringify(context.test.parseScreenshotText(tiktokText)), JSON.stringify({ name: 'Stanley Quencher H2.0 FlowState Tumbler 40 oz, Rose Quartz', price: 12.99 }));
+  // Real Tesseract output from a mock TikTok page: the title wraps onto a second line.
+  assert.equal(context.test.parseScreenshotText('9:41 5G\n$12.99 $2400 -48%\nStanley Quencher H2.0 FlowState Tumbler 40 oz,\nRose Quartz\n4.8 (2.3K) | 12.5K sold\nFree shipping\n\nAdd to cart Buy now\n').name, 'Stanley Quencher H2.0 FlowState Tumbler 40 oz Rose Quartz');
+  assert.equal(JSON.stringify(context.test.parseScreenshotText('Gift set\n$1,299 today')), JSON.stringify({ name: 'Gift set', price: 1299 }));
+  assert.equal(JSON.stringify(context.test.parseScreenshotText('~~ |@# 12:00\n')), JSON.stringify({ name: '', price: null }));
+  assert.equal(JSON.stringify(context.test.parseScreenshotText(undefined)), JSON.stringify({ name: '', price: null }));
+
+  // Add from a screenshot fills the form, labels it TikTok Shop, and saves through the finish step.
+  const png = { type: 'image/png' };
+  context.test.openEditor('gifts', null, null, true);
+  assert.match(element('fields').innerHTML, /id="screenshot-entry"/);
+  resetForm(); form.elements.url.value = ''; form.elements.name.value = '';
+  ocrText = tiktokText;
+  await context.test.readScreenshot(png);
+  assert.equal(form.elements.name.value, 'Stanley Quencher H2.0 FlowState Tumbler 40 oz, Rose Quartz');
+  assert.equal(form.elements.store.value, 'TikTok Shop');
+  assert.equal(form.elements.target.value, 12.99);
+  assert.equal(element('paid-question').textContent, 'Did you pay $12.99?');
+  assert.match(element('lookup-progress').textContent, /can be wrong/);
+  element('paid-none').checked = true;
+  await element('quick-save').onclick();
+  element('paid-none').checked = false;
+  const shotGift = rows.slice(2).map(r => JSON.parse(r[1])).find(g => g.store === 'TikTok Shop');
+  assert.ok(shotGift, 'screenshot gift saved');
+  assert.equal(shotGift.target, 12.99);
+  assert.equal(shotGift.paid, null);
+  assert.equal(shotGift.imageUrl, '');
+  assert.equal(ocrWorkers, 1);
+  // Logs timing and what was found, never the screenshot's text.
+  const readLog = infos.find(([msg]) => msg === 'Screenshot read');
+  assert.ok(readLog, 'logged the read');
+  assert.equal(readLog[1].foundName, true);
+  assert.equal(readLog[1].foundPrice, true);
+  assert.equal(JSON.stringify(infos).includes('Stanley'), false);
+
+  // A non-TikTok link keeps the store blank; the worker is reused.
+  context.test.openEditor('gifts', null, null, true);
+  resetForm();
+  await context.test.readScreenshot(png);
+  assert.equal(form.elements.store.value, '');
+  assert.equal(ocrWorkers, 1);
+
+  // Not an image, no product text, or a failed load: say so and offer manual entry; the next try loads again.
+  context.test.openEditor('gifts', null, null, true);
+  resetForm();
+  await context.test.readScreenshot({ type: 'application/pdf' });
+  assert.equal(element('edit-status').textContent, 'Choose an image file.');
+  ocrText = '12:00\n~~~';
+  await context.test.readScreenshot(png);
+  assert.match(element('lookup-progress').textContent, /Couldn’t find product text/);
+  assert.equal(element('lookup-manual').hidden, false);
+  assert.equal(form.elements.name.value, 'A private test gift');
+  assert.equal(warnings.length, 1);
+  context.test.openEditor('gifts', null, null, true);
+  resetForm();
+  context.test.forgetOcr(); ocrLoadFails = true; ocrText = tiktokText;
+  await context.test.readScreenshot(png);
+  assert.match(element('lookup-progress').textContent, /Couldn’t load the text reader/);
+  await context.test.readScreenshot(png);
+  assert.equal(form.elements.target.value, 12.99);
+
+  // Cancelling while the image is read drops the late result.
+  context.test.openEditor('gifts', null, null, true);
+  resetForm();
+  let release; ocrGate = new Promise(resolve => { release = resolve; });
+  const reading = context.test.readScreenshot(png);
+  await new Promise(resolve => setImmediate(resolve));
+  element('lookup-dismiss').onclick();
+  release(); await reading; ocrGate = null;
+  assert.equal(form.elements.name.value, 'A private test gift');
+  assert.equal(element('lookup-tracker').hidden, true);
+  console.log('Passed sign-in gating, Sheets saves, sign-out, account isolation, fetch while editing, link-first add with quick save, link cleanup, invites, add editor, shared gifts and Up for grabs, add from screenshot.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

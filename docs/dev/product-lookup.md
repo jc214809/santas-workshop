@@ -1,6 +1,6 @@
 # Product link lookup
 
-How "Fetch details" turns a store URL into form fields.
+How "Fetch details" turns a store URL into form fields, and how "Add from a screenshot" does the same from an image.
 
 ## Flow
 
@@ -15,6 +15,17 @@ How "Fetch details" turns a store URL into form fields.
    - **Review all details** copies the answers into the form and shows every field.
    - **A failed fetch** shows **Enter details manually** (`#lookup-manual`) instead. `lookupNote` keeps any Worker `note` (e.g. Amazon renewed) in the status line.
 6. `isCurrent()` drops any response that arrives after the dialog closed, a different item opened, or the session ended. `resetLookup()` aborts and unhides the form.
+
+## Add from a screenshot (`readScreenshot` in `app.js`)
+
+For stores that block the Worker (TikTok Shop). Nothing leaves the device except the Tesseract.js downloads.
+
+- **Entry points:** `#screenshot-entry` in link mode, and `#lookup-screenshot` in the tracker after a failed fetch. Both click the hidden `#screenshot-file` input, which sits outside `#edit-form` so it still works while the form is `inert`.
+- **Loading:** `loadTesseract()` adds a `<script>` for `tesseract.js@5.1.1` from jsDelivr with an SRI hash (`TESSERACT_SRI`) only on first use. The library then pulls its worker, WASM core and `eng` data from jsDelivr. `ocrReady()` keeps one worker for the page; a failed load clears it, so the next try reloads. Bumping the version means recomputing the hash: `curl -s <url> | openssl dgst -sha384 -binary | openssl base64 -A`.
+- **Parsing (`parseScreenshotText`):** price is the first `$x.xx` (commas allowed). The name is the longest line left after dropping lines with a price, a rating (`★`, `4.8 (`), a "sold" count, short button/section labels (`OCR_LABELS`), or under 60% letters. The kept lines directly below it are joined, so a wrapped title comes through whole. The result is capped at 200 characters.
+- **Filling:** sets `name` and `target`, and sets `store` to "TikTok Shop" when it's empty and the link is blank or on `tiktok.com`. No image: a screenshot can't be stored in a Sheets cell. Then it calls `askFinish(price)` like a fetch. It uses the same `lookup` controller and `isCurrent()` guard, so Cancel drops a late result (Tesseract can't be interrupted; its result is ignored).
+- **Logging:** `console.info('Text reader loaded', {ms})` and `console.info('Screenshot read', {ms, bytes, confidence, chars, foundName, foundPrice, current})`, plus `console.warn` on load or read failures. Never the recognized text, which can hold personal details.
+- **Tests:** `tests.cjs` puts a `Tesseract` mock on the `vm` context (`ocrText`, `ocrGate`, `ocrLoadFails`), so the CDN script is never loaded there. One parse case is real Tesseract output from a mock TikTok page.
 
 ## Link cleanup (`cleanProductURL` in `app.js`)
 
