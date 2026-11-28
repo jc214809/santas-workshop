@@ -8,6 +8,9 @@
   1. A pasted Sheets link or ID.
   2. Otherwise, the remembered ID.
   3. Otherwise, a new spreadsheet with a `SantaWorkshop` tab.
+- **Invites:** `?sheet=<id>` in the page URL (checked against `^[\w-]{15,}$`) sets `invitedSheet` (`readInvite`). Clicking **Sign in** pre-fills `#sheet-id` with it. After signing in to that workbook, the parameter is removed with `history.replaceState`.
+  - The **Invite** button builds the link with `inviteLink(session.sheetId)`. It uses `navigator.share` on touch devices and the clipboard otherwise, and shows the link in the notice if both fail.
+  - The link grants nothing: Google Sheets sharing controls access. Because the sheet ID comes from a URL, the pre-filled field stays visible in the sign-in dialog before anything is opened.
 - The token and the list live only in memory (`session`, `state`). `lock()` clears both on sign-out, on a 401, or when the token expires (a timer set from `expires_in`).
 - The old browser-only key `santas-workshop-v1` must never be read. `tests.cjs` asserts this.
 
