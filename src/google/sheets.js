@@ -110,7 +110,7 @@ async function saveToSheet(next, message) {
     const snapshot = validate(next);
     const remote = await readRemote(current);
     if (remote.signature !== current.signature)
-      throw Error('The workbook changed elsewhere. Refresh from Sheets, then reapply your changes.');
+      throw Error('Your Google Sheet changed elsewhere. Sync, then reapply your changes.');
     const rows = encodeRows(snapshot);
     // Rows past the new list's end are cleared (written empty) when the old list was longer.
     const count = Math.max(rows.length, remote.rows.length);

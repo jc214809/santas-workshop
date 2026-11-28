@@ -3,8 +3,11 @@
 
 const PRICE_LIMITS = 'min="0" max="1000000000" step="0.01"';
 
-function input(label, name, value = '', type = 'text', extra = '') {
-  return `<label>${label}<input name="${name}" type="${type}" value="${esc(value ?? '')}" ${extra}></label>`;
+// A hint goes below the field (linked with aria-describedby) rather than inside the label.
+function input(label, name, value = '', type = 'text', extra = '', hint = '') {
+  const describedBy = hint ? ` aria-describedby="hint-${name}"` : '';
+  const field = `<label>${label}<input name="${name}" type="${type}" value="${esc(value ?? '')}" ${extra}${describedBy}></label>`;
+  return hint ? `<div class="field">${field}<p id="hint-${name}" class="help">${hint}</p></div>` : field;
 }
 
 const newGift = recipientId => ({
@@ -37,14 +40,21 @@ function openEditor(kind, id = null, recipientId = null, linkMode = false) {
     kind === 'recipient' ? recipientFields(existing) : giftFields(existing || newGift(recipientId), personal, linkMode);
   $('edit-form').classList.toggle('link-only', kind !== 'recipient' && linkMode);
   updateEditPhoto();
-  $('editor').showModal();
   wireEditorButtons();
+  openDialog($('editor'));
 }
 
 function recipientFields(person) {
   return (
     input('Name', 'name', person?.name ?? '', 'text', 'required maxlength="200"') +
-    input('Christmas budget ($, blank = unknown)', 'budget', person?.budget, 'number', PRICE_LIMITS)
+    input(
+      'Budget',
+      'budget',
+      person?.budget,
+      'number',
+      PRICE_LIMITS,
+      'For Christmas, in dollars. Leave blank if unknown.'
+    )
   );
 }
 
@@ -52,13 +62,14 @@ function productLinkField(url, linkMode) {
   const field = linkMode
     ? input('Product link', 'url', url, 'url', 'required maxlength="2000" placeholder="Paste a store link"')
     : input('Product link (optional)', 'url', url, 'url', 'maxlength="2000"');
-  return `${field}<button type="button" id="fetch-product" class="fetch-product">Fetch details</button>`;
+  // In link mode the lookup is the only action on screen, so it is the primary button.
+  return `${field}<button type="button" id="fetch-product" class="${linkMode ? 'primary' : ''}">Get details</button>`;
 }
 
 // The three ways to add in link mode; the rest of the form opens after a lookup or "Enter details manually".
 function addWays(linkField) {
   return (
-    `<div class="add-ways" role="group" aria-label="How do you want to add it?"><button type="button" class="add-way" data-way="link" aria-pressed="true"><span aria-hidden="true">🔗</span> Store link</button><button type="button" class="add-way" data-way="shot" aria-pressed="false"><span aria-hidden="true">📷</span> Screenshot</button></div>` +
+    `<div class="add-ways" role="group" aria-label="How do you want to add it?"><button type="button" class="add-way" data-way="link" aria-pressed="true">${icon('link')} Store link</button><button type="button" class="add-way" data-way="shot" aria-pressed="false">${icon('camera')} Screenshot</button></div>` +
     `<div id="way-link" class="add-panel">${linkField}<p class="help">Amazon, Target, Walmart and most big stores. TikTok Shop blocks link lookups, so use a screenshot for it.</p></div>` +
     `<div id="way-shot" class="add-panel" hidden><button type="button" id="screenshot-entry" class="drop-zone"><strong>Choose a screenshot</strong><span>or drag one here · paste with ⌘V</span></button><p class="help">A product or order page. The name, price and photo are read on this device; the image isn’t uploaded or kept.</p></div>` +
     `<p class="add-manual">Rather type it? <button type="button" id="manual-entry" class="text-button">Enter details manually</button></p><div id="more-fields" hidden>`
@@ -86,7 +97,7 @@ function giftFields(gift, personal, linkMode) {
     input('Gift name', 'name', gift.name, 'text', 'required maxlength="200"') +
     (personal ? '' : recipientPicks(gift)) +
     `<div class="field-row"><label>Status<select name="status">${statusOptions}</select></label>${input('Store', 'store', gift.store, 'text', 'maxlength="200"')}</div>` +
-    `<div class="field-row">${input('Paid price ($, blank = unknown)', 'paid', gift.paid, 'number', PRICE_LIMITS)}${input('Target price ($)', 'target', gift.target, 'number', PRICE_LIMITS)}</div>` +
+    `<div class="field-row">${input('Paid', 'paid', gift.paid, 'number', PRICE_LIMITS, 'In dollars. Leave blank if unknown.')}${input('Target', 'target', gift.target, 'number', PRICE_LIMITS, 'In dollars: what you expect to pay.')}</div>` +
     (linkMode ? '' : linkField) +
     input('Product image link (optional)', 'imageUrl', gift.imageUrl, 'url', 'maxlength="2000"') +
     input('Icon / emoji', 'icon', gift.icon, 'text', 'maxlength="20"') +

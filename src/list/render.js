@@ -51,7 +51,7 @@ function giftHTML(gift, personal = false, personId = null) {
     ? `<a class="product-link" href="${esc(validURL(gift.url))}" target="_blank" rel="noopener noreferrer">Product website</a>`
     : '';
   const badge = `<span class="badge ${gift.status === 'Searching' ? 'searching' : ''}">${esc(gift.status)}</span>`;
-  const edit = `<button class="gift-edit" data-edit="${esc(gift.id)}" data-personal="${personal}" aria-label="Edit ${esc(gift.name)}">Edit</button>`;
+  const edit = `<button class="text-button" data-edit="${esc(gift.id)}" data-personal="${personal}" aria-label="Edit ${esc(gift.name)}">Edit</button>`;
   const price = `<span class="price ${bought(gift) && gift.paid === null ? 'unknown' : ''}">${priceText(gift, personId)}</span>`;
   return (
     `<article class="gift">${giftPicture(gift)}<div class="gift-content">` +
@@ -113,17 +113,17 @@ const wholeMoney = value => (Number.isInteger(value) ? money(value).replace(/\.0
 function spendingCard({ person, spent, hasBudget, percent, over }) {
   let label = '—';
   if (hasBudget) label = Number.isFinite(percent) ? `${Math.round(percent)}%` : 'Over';
-  const fill = over ? 'var(--red)' : 'var(--green)';
+  const fill = over ? 'var(--danger)' : 'var(--success)';
   const degrees = hasBudget ? Math.min(100, Number.isFinite(percent) ? percent : 100) * 3.6 : 0;
   let detail = `<p>${money(spent)} spent · no budget</p>`;
   if (hasBudget) {
     const status = over
-      ? `<p class="spend-over">⚠ ${money(spent - person.budget)} over</p>`
+      ? `<p class="spend-over">${icon('warning')} ${money(spent - person.budget)} over</p>`
       : `<p>${money(person.budget - spent)} left</p>`;
     detail = `<p>${money(spent)} of ${wholeMoney(person.budget)}</p>${status}`;
   }
   const tooltip = `${person.name}: ${money(spent)} spent${hasBudget ? ` of ${money(person.budget)} budget` : ', no budget set'}`;
-  const ring = `<span class="spend-ring" aria-hidden="true" style="background:conic-gradient(${fill} ${degrees.toFixed(1)}deg,var(--line) 0)"><span>${label}</span></span>`;
+  const ring = `<span class="spend-ring" aria-hidden="true" style="background:conic-gradient(${fill} ${degrees.toFixed(1)}deg,var(--border) 0)"><span>${label}</span></span>`;
   return `<li class="spend-card${over ? ' over' : ''}" title="${esc(tooltip)}">${ring}<div><h4>${esc(person.name)}</h4>${detail}</div></li>`;
 }
 
@@ -131,14 +131,14 @@ function renderStats() {
   const overall = totals(state.gifts);
   const purchased = state.gifts.filter(bought).length;
   $('stats').innerHTML = [
-    ['♡', state.recipients.length, 'People on your list'],
-    ['🎁', purchased, 'Gifts purchased'],
-    ['✧', state.gifts.length - purchased, 'Ideas still to find'],
-    ['＄', money(overall.spent), `${plural(overall.unknown, 'paid price')} unknown`],
+    ['heart', state.recipients.length, 'People on your list'],
+    ['gift', purchased, 'Gifts purchased'],
+    ['sparkle', state.gifts.length - purchased, 'Ideas still to find'],
+    ['dollar', money(overall.spent), `${plural(overall.unknown, 'paid price')} unknown`],
   ]
     .map(
-      ([icon, value, label]) =>
-        `<div class="stat"><span class="stat-icon" aria-hidden="true">${icon}</span><div><strong>${value}</strong><small>${label}</small></div></div>`
+      ([name, value, label]) =>
+        `<div class="stat"><span class="stat-icon">${icon(name)}</span><div><strong>${value}</strong><small>${label}</small></div></div>`
     )
     .join('');
 }
@@ -150,7 +150,7 @@ function renderWatchlist(matches) {
       .map(gift => giftHTML(gift, true))
       .join('') || '<p class="empty">No matching items. Add something you’re watching.</p>';
   $('cards').innerHTML =
-    `<section class="recipient wide"><div class="recipient-head"><span class="avatar">☆</span><div><h3>Personal watchlist</h3><small>Separate from Christmas budgets · historical quotes only</small></div></div><div class="gift-list">${items}</div></section>`;
+    `<section class="recipient wide"><div class="recipient-head"><span class="avatar" aria-hidden="true">${icon('star')}</span><div><h3>Personal watchlist</h3><small>Separate from Christmas budgets · historical quotes only</small></div></div><div class="gift-list">${items}</div></section>`;
 }
 
 const UP_FOR_GRABS = { id: null, name: 'Up for grabs', budget: null };
@@ -168,15 +168,15 @@ function recipientSection(person, matches, filtering) {
   );
   const shown = gifts.filter(gift => matches(gift, person.name));
   if (filtering && !shown.length) return '';
-  const avatar = isPerson ? esc(person.name.charAt(0).toUpperCase()) : '✧';
+  const avatar = isPerson ? esc(person.name.charAt(0).toUpperCase()) : icon('sparkle');
   const editButton = isPerson
-    ? `<button data-person="${esc(person.id)}" aria-label="Edit ${esc(person.name)} recipient">Edit person</button>`
+    ? `<button data-person="${esc(person.id)}" class="small" aria-label="Edit ${esc(person.name)} recipient">Edit person</button>`
     : '';
   const head = `<div class="recipient-head"><span class="avatar" aria-hidden="true">${avatar}</span><div><h3>${esc(person.name)}</h3><small>${plural(gifts.length, 'gift')} · ${gifts.filter(bought).length} purchased</small></div>${editButton}</div>`;
   const list =
     shown.map(gift => giftHTML(gift, false, person.id)).join('') ||
     '<p class="empty">A little magic starts with an idea. Add their first gift.</p>';
-  const foot = `<div class="recipient-foot"><span>${recipientSpend(person, gifts)}</span><button data-add-for="${esc(person.id ?? '')}">＋ Add gift</button></div>`;
+  const foot = `<div class="recipient-foot"><span>${recipientSpend(person, gifts)}</span><button class="small" data-add-for="${esc(person.id ?? '')}">${icon('plus')} Add gift</button></div>`;
   return `<section class="recipient ${isPerson ? '' : 'wide'}">${head}<div class="gift-list">${list}</div>${foot}</section>`;
 }
 
@@ -222,7 +222,7 @@ function render() {
   $('add-person').hidden = personal;
   for (const id of ['section-heading', 'cards', 'item-actions']) $(id).hidden = view === 'spending';
   // One entry point: the panel offers a store link, a screenshot, or typing it in.
-  $('add-link').textContent = personal ? '＋ Add item' : '＋ Add gift';
+  $('add-link-label').textContent = personal ? 'Add item' : 'Add gift';
   if (personal) renderWatchlist(matches);
   else renderChristmasList(matches, Boolean(query) || filter !== 'all');
   spendingSummary();

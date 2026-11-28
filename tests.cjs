@@ -249,7 +249,7 @@ assert.ok(scripts.length > 5, 'index.html lists the src/ scripts');
 for (const file of scripts)
   vm.runInContext(fs.readFileSync(__dirname + '/' + file, 'utf8'), context, { filename: file });
 vm.runInContext(
-  '\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null}};',
+  '\n globalThis.test={icon,openDialog,validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null}};',
   context
 );
 
@@ -504,7 +504,7 @@ async function choicesShown() {
   assert.match(chart.innerHTML, /<b>0 over<\/b><small>0 not started<\/small>/);
   assert.match(
     cardOf('Mom'),
-    /conic-gradient\(var\(--green\) 216\.0deg[^]*<span>60%<\/span>[^]*\$60\.00 of \$100<\/p><p>\$40\.00 left/
+    /conic-gradient\(var\(--success\) 216\.0deg[^]*<span>60%<\/span>[^]*\$60\.00 of \$100<\/p><p>\$40\.00 left/
   );
   assert.match(cardOf('Dad'), /<span>75%<\/span>[^]*\$20\.00 left/);
   assert.ok(chart.innerHTML.indexOf('<h4>Dad</h4>') < chart.innerHTML.indexOf('<h4>Mom</h4>'));
@@ -515,7 +515,7 @@ async function choicesShown() {
   // Over budget: a full red ring, a red edge, and the amount over in words.
   assert.match(
     cardOf('Dad'),
-    /^ class="spend-card over"[^]*conic-gradient\(var\(--red\) 360\.0deg[^]*<span>120%<\/span>[^]*<p class="spend-over">⚠ \$10\.00 over<\/p>/
+    /^ class="spend-card over"[^]*conic-gradient\(var\(--danger\) 360\.0deg[^]*<span>120%<\/span>[^]*<p class="spend-over"><svg class="icon"[^]*<\/svg> \$10\.00 over<\/p>/
   );
   assert.match(chart.innerHTML, /<b>1 over<\/b><small>1 not started<\/small>/);
   assert.match(chart.innerHTML, /<b>\$40\.00<\/b><small>left in 2 budgets<\/small>/);
@@ -560,7 +560,7 @@ async function choicesShown() {
   assert.match(element('fields').innerHTML, /value="mom" >Mom/);
   assert.match(element('fields').innerHTML, /value="dad" checked>Dad/);
   // One "＋ Add gift" entry point: a person's card button opens the same link/screenshot/manual panel, with them ticked.
-  assert.equal(element('add-link').textContent, '＋ Add gift');
+  assert.equal(element('add-link-label').textContent, 'Add gift');
   element('cards').onclick({
     target: { closest: () => ({ hasAttribute: name => name === 'data-add-for', dataset: { addFor: 'mom' } }) },
   });
@@ -592,7 +592,7 @@ async function choicesShown() {
 
   element('disconnect').onclick();
   assert.equal(element('workspace').hidden, true);
-  // The header's workbook actions (Open workbook … Sign out) hide with the list.
+  // The header's workbook actions (Open Google Sheet … Sign out) hide with the list.
   assert.equal(element('account-actions').hidden, true);
   assert.equal(element('cards').innerHTML, '');
   // A blank field with nothing remembered searches Drive; finding nothing asks before creating a workbook.
@@ -886,6 +886,28 @@ async function choicesShown() {
   context.test.openEditor('gifts', 'gift');
   assert.match(element('fields').innerHTML, /Product link \(optional\)/);
   assert.match(element('fields').innerHTML, /id="fetch-product"/);
+  // Short labels with the hint below the field, and "Get details" for the lookup.
+  assert.match(element('fields').innerHTML, />Get details<\/button>/);
+  assert.match(
+    element('fields').innerHTML,
+    /<label>Paid<input name="paid"[^>]*aria-describedby="hint-paid"><\/label><p id="hint-paid" class="help">/
+  );
+  assert.match(element('fields').innerHTML, /<label>Target<input name="target"/);
+  // Icons are decorative inline SVG; unknown names render an empty icon rather than throwing.
+  assert.match(context.test.icon('gift'), /^<svg class="icon"[^>]*aria-hidden="true"/);
+  assert.doesNotMatch(context.test.icon('nope'), /<path|<rect/);
+  // Every dialog opens on its first field, never the ✕ close button.
+  const focused = [];
+  const fakeDialog = {
+    showModal: () => focused.push('opened'),
+    querySelector: selector => (/^input/.test(selector) ? { focus: () => focused.push('first field') } : null),
+  };
+  context.test.openDialog(fakeDialog);
+  assert.deepEqual(focused, ['opened', 'first field']);
+  assert.doesNotThrow(() => context.test.openDialog({ showModal() {}, querySelector: () => null }));
+  // Footers: the share dialog's dismiss button is "Cancel" like every other dialog.
+  assert.match(html, /id="cancel-share">Cancel<\/button/);
+  assert.match(html, /id="load-shared"[^>]*>Sync<\/button/);
   await context.test.fetchProductDetails();
   assert.equal(form.elements.url.value, 'https://www.target.com/p/toy/-/A-123');
   assert.equal(form.elements.name.value, 'Fetched toy');

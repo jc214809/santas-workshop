@@ -22,29 +22,31 @@ A review of every screen (November 2026, sample data, desktop 1280 px and phone 
 
 ## Foundations (phase 1)
 
-- **Colour roles** (tokens in `:root`): `--surface`, `--surface-muted`, `--border`, `--text`, `--text-muted`, `--primary` (pine) and `--primary-hover`, `--accent` (festive red, for brand moments only), `--danger` (red: over budget, delete, errors), `--warning` (gold/amber), `--success` (green), `--focus` (gold). Keep the existing pine, gold, red and paper palette; this gives each colour one job.
+- ✅ **Colour roles** (tokens in `:root`): `--surface`, `--surface-muted`, `--border`, `--text`, `--text-muted`, `--primary` (pine) and `--primary-hover`, `--accent` (festive red, for brand moments only), `--danger` (red: over budget, delete, errors), `--warning` (gold/amber), `--success` (green), `--focus` (gold). Keep the existing pine, gold, red and paper palette; this gives each colour one job.
   - Main actions (Save, Add gift, Sign in) are **pine**.
   - Red means danger.
-- **Scales** (also tokens):
+- ✅ **Scales** (also tokens):
   - Spacing: 4, 8, 12, 16, 24, 32 and 48 px.
   - Corners: 6 px (small), 10 px (controls), 16 px (cards), and fully round for pills.
   - Type: 12, 14, 16, 20 and 28 px, plus one hero size.
-- **Fonts:** Playfair Display for page and dialog titles only. DM Sans everywhere else, including all numbers, with `font-variant-numeric: tabular-nums` on money.
-- **Buttons:** one set of variants.
+- ✅ **Fonts:** Playfair Display for page and dialog titles only. DM Sans everywhere else, including all numbers, with `font-variant-numeric: tabular-nums` on money.
+- ✅ **Buttons:** one set of variants.
   - Primary: filled pine.
   - Secondary: outlined.
   - Text: link-style.
   - Danger: red text, confirmed before acting.
   - Two sizes, with at least 44 px height on phones and one primary per screen.
-- **Icons:** one small inline-SVG icon set (`src/core/icons.js` or similar) replaces the mixed emoji icons (🎁 ☆ 📊 🔗 📷 🍕) in buttons, tabs and panels. Decorative icons get `aria-hidden`; icon-only buttons get an `aria-label`.
-- **Dialogs:** one shared behaviour.
+- ✅ **Icons:** one small inline-SVG icon set (`src/core/icons.js` or similar) replaces the mixed emoji icons (🎁 ☆ 📊 🔗 📷 🍕) in buttons, tabs and panels. Decorative icons get `aria-hidden`; icon-only buttons get an `aria-label`.
+- ✅ **Dialogs:** one shared behaviour.
   - Opening one focuses the first field, not the ✕.
   - The footer always has Delete (if any) on the left, then Cancel and the main action on the right. The cancel button is always labelled "Cancel".
   - On phones, dialogs are full-height sheets with a footer that stays visible while scrolling.
-- **Wording:**
+- ✅ **Wording:**
   - "List" is what users manage, and "Google Sheet" is where it's stored. Avoid mixing "workbook", "spreadsheet" and "list" in UI text.
   - "Refresh from Sheets" becomes "Sync", and "Fetch details" becomes "Get details".
   - Short field labels ("Paid", "Target", "Budget") with the hint below the field, not inside the label.
+
+Phase 1 notes: the tree illustration keeps its literal pixel geometry (colours are `--scene-*` tokens); the lookup panel's dismiss button keeps its context labels ("Cancel lookup", "Try another link", "Back to form") because it isn't a dialog footer. The remaining "workbook" wording in error messages and the workbook picker is untouched.
 
 ## Layout (phase 2)
 

@@ -14,7 +14,7 @@ const DEFAULT_TOKEN_SECONDS = 3600;
 $('connect').onclick = () => {
   $('sheet-id').value = invitedSheet;
   signInStatus(invitedSheet ? 'This is the shared workbook from your invite.' : '');
-  $('settings').showModal();
+  openDialog($('settings'));
 };
 for (const id of ['close-settings', 'cancel-settings'])
   $(id).onclick = () => {

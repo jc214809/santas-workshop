@@ -69,7 +69,7 @@ $('load-shared').onclick = () =>
     const remote = await readRemote(current);
     state = remote.rows.length ? decodeRows(remote.rows) : emptyList();
     current.signature = remote.signature;
-    notice('Refreshed from Google Sheets.');
+    notice('Synced with your Google Sheet.');
   });
 
 $('disconnect').onclick = () => {
