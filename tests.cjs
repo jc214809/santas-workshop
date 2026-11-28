@@ -10,15 +10,27 @@ function element(id) {
       innerHTML: '',
       dataset: {},
       focus() {},
-      classList: (() => { const set = new Set(); return {
-        add: c => set.add(c), remove: c => set.delete(c), contains: c => set.has(c),
-        toggle: (c, force) => ((force ?? !set.has(c)) ? set.add(c) : set.delete(c)) }; })(),
+      classList: (() => {
+        const set = new Set();
+        return {
+          add: c => set.add(c),
+          remove: c => set.delete(c),
+          contains: c => set.has(c),
+          toggle: (c, force) => ((force ?? !set.has(c)) ? set.add(c) : set.delete(c)),
+        };
+      })(),
       addEventListener() {},
       setAttribute() {},
       removeAttribute() {},
-      replaceChildren() { this.innerHTML = ''; },
-      querySelector() { return {}; },
-      querySelectorAll() { return []; },
+      replaceChildren() {
+        this.innerHTML = '';
+      },
+      querySelector() {
+        return {};
+      },
+      querySelectorAll() {
+        return [];
+      },
       close() {},
     });
   }
@@ -45,8 +57,12 @@ const goneWorkbooks = new Set();
 const replaced = [];
 let productOk = true;
 let productResponse = {
-  name: 'Fetched toy', store: 'Target', price: 19.99, currency: 'USD',
-  imageUrl: 'https://target.scene7.com/toy.jpg', url: 'https://www.target.com/p/toy/-/A-123',
+  name: 'Fetched toy',
+  store: 'Target',
+  price: 19.99,
+  currency: 'USD',
+  imageUrl: 'https://target.scene7.com/toy.jpg',
+  url: 'https://www.target.com/p/toy/-/A-123',
 };
 // Tesseract.js stand-in: `ocrText` is what the screenshot "reads" as; `ocrGate` holds a read open.
 let ocrText = '';
@@ -60,39 +76,106 @@ const ocrCalls = [];
 let ocrLineHeight = 40;
 const context = vm.createContext({
   console: { ...console, warn: (...args) => warnings.push(args), info: (...args) => infos.push(args) },
-  Tesseract: { async createWorker(lang) {
-    assert.equal(lang, 'eng');
-    if (ocrLoadFails) { ocrLoadFails = false; throw Error('Couldn’t load the text reader. Check your connection and try again.'); }
-    ocrWorkers++;
-    return { async recognize(image) { ocrCalls.push(image); if (ocrGate) await ocrGate; return { data: { text: ocrText, blocks: [{ paragraphs: [{ lines: [{ bbox: { y0: 0, y1: ocrLineHeight } }] }] }] } }; } };
-  } },
-  URL, URLSearchParams, Intl, Date, AbortController, setTimeout() {}, clearTimeout() {},
+  Tesseract: {
+    async createWorker(lang) {
+      assert.equal(lang, 'eng');
+      if (ocrLoadFails) {
+        ocrLoadFails = false;
+        throw Error('Couldn’t load the text reader. Check your connection and try again.');
+      }
+      ocrWorkers++;
+      return {
+        async recognize(image) {
+          ocrCalls.push(image);
+          if (ocrGate) await ocrGate;
+          return {
+            data: { text: ocrText, blocks: [{ paragraphs: [{ lines: [{ bbox: { y0: 0, y1: ocrLineHeight } }] }] }] },
+          };
+        },
+      };
+    },
+  },
+  URL,
+  URLSearchParams,
+  Intl,
+  Date,
+  AbortController,
+  setTimeout() {},
+  clearTimeout() {},
   // Reads the fake form's fields the way the browser's FormData reads inputs.
-  FormData: class { constructor(form) { this.entries = Object.entries(form.elements).map(([k, v]) => [k, String(v.value)]); }
-    [Symbol.iterator]() { return this.entries[Symbol.iterator](); } getAll(key) { return this.entries.filter(([k]) => k === key).map(([, v]) => v); } },
+  FormData: class {
+    constructor(form) {
+      this.entries = Object.entries(form.elements).map(([k, v]) => [k, String(v.value)]);
+    }
+    [Symbol.iterator]() {
+      return this.entries[Symbol.iterator]();
+    }
+    getAll(key) {
+      return this.entries.filter(([k]) => k === key).map(([, v]) => v);
+    }
+  },
   crypto: require('node:crypto').webcrypto,
-  document: { getElementById: element, querySelectorAll() { return []; }, addEventListener(type, fn) { docListeners[type] = fn; } },
+  document: {
+    getElementById: element,
+    querySelectorAll() {
+      return [];
+    },
+    addEventListener(type, fn) {
+      docListeners[type] = fn;
+    },
+  },
   localStorage: {
-    getItem(key) { readKeys.push(key); return storage.get(key); },
-    setItem(key, value) { storage.set(key, value); },
-    removeItem(key) { storage.delete(key); },
+    getItem(key) {
+      readKeys.push(key);
+      return storage.get(key);
+    },
+    setItem(key, value) {
+      storage.set(key, value);
+    },
+    removeItem(key) {
+      storage.delete(key);
+    },
   },
   window: { addEventListener() {} },
   location: { origin: 'https://jc214809.github.io', pathname: '/santas-workshop/', search: '' },
-  history: { replaceState(state, title, url) { replaced.push(url); } },
-  navigator: { clipboard: { writeText: async text => { copied.push(text); } } },
+  history: {
+    replaceState(state, title, url) {
+      replaced.push(url);
+    },
+  },
+  navigator: {
+    clipboard: {
+      writeText: async text => {
+        copied.push(text);
+      },
+    },
+  },
   fetch: async (url, options) => {
     // Google Drive sharing from "Add editor": the sign-in token, or the separate on-demand Drive token.
     if (options?.headers?.Authorization === 'Bearer drive-token' || url.includes('/permissions')) {
       const parsed = new URL(url);
-      if (parsed.hostname === 'openidconnect.googleapis.com') return { ok: true, json: async () => ({ sub: driveAccount }) };
-      driveCalls.push({ token: options.headers.Authorization, method: options.method || 'GET', path: parsed.pathname, query: Object.fromEntries(parsed.searchParams), body: options.body && JSON.parse(options.body) });
-      if (driveFailure) return { ok: false, status: driveFailure.status, json: async () => ({ error: driveFailure.error }) };
+      if (parsed.hostname === 'openidconnect.googleapis.com')
+        return { ok: true, json: async () => ({ sub: driveAccount }) };
+      driveCalls.push({
+        token: options.headers.Authorization,
+        method: options.method || 'GET',
+        path: parsed.pathname,
+        query: Object.fromEntries(parsed.searchParams),
+        body: options.body && JSON.parse(options.body),
+      });
+      if (driveFailure)
+        return { ok: false, status: driveFailure.status, json: async () => ({ error: driveFailure.error }) };
       if (options.method === 'POST') return { ok: true, status: 200, json: async () => ({ id: 'p2', role: 'writer' }) };
-      return { ok: true, status: 200, json: async () => ({ permissions: [
-        { type: 'user', role: 'writer', emailAddress: 'wife@example.com' },
-        { type: 'user', role: 'owner', emailAddress: 'alice@example.com', displayName: 'Alice <b>' },
-      ] }) };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          permissions: [
+            { type: 'user', role: 'writer', emailAddress: 'wife@example.com' },
+            { type: 'user', role: 'owner', emailAddress: 'alice@example.com', displayName: 'Alice <b>' },
+          ],
+        }),
+      };
     }
     if (url.startsWith('https://santas-workshop-product-api.')) {
       // The app sends the cleaned link (tracking such as ref= removed).
@@ -104,14 +187,21 @@ const context = vm.createContext({
     let data;
     const workbook = parsed.pathname.split('/')[3];
     if (parsed.hostname === 'openidconnect.googleapis.com') data = { sub: account };
-    else if (goneWorkbooks.has(workbook)) return { ok: false, status: 404, json: async () => ({ error: { message: 'Requested entity was not found.' } }) };
+    else if (goneWorkbooks.has(workbook))
+      return { ok: false, status: 404, json: async () => ({ error: { message: 'Requested entity was not found.' } }) };
     else if (parsed.pathname === '/drive/v3/files') {
       driveSearches.push({ account, ...Object.fromEntries(parsed.searchParams) });
       if (searchFailure) return { ok: false, status: 403, json: async () => ({ error: searchFailure }) };
       data = { files: driveFiles[account] || [] };
     } else if (parsed.pathname.includes('/values/') && workbook in workbookColumns) {
-      if (workbookColumns[workbook] === 'error') return { ok: false, status: 400, json: async () => ({ error: { message: 'Unable to parse range' } }) };
-      if (workbookColumns[workbook] === 'down') return { ok: false, status: 503, json: async () => ({ error: { message: 'The service is currently unavailable.' } }) };
+      if (workbookColumns[workbook] === 'error')
+        return { ok: false, status: 400, json: async () => ({ error: { message: 'Unable to parse range' } }) };
+      if (workbookColumns[workbook] === 'down')
+        return {
+          ok: false,
+          status: 503,
+          json: async () => ({ error: { message: 'The service is currently unavailable.' } }),
+        };
       data = { values: workbookColumns[workbook] };
     } else if (parsed.pathname === '/v4/spreadsheets') {
       created++;
@@ -128,48 +218,82 @@ const context = vm.createContext({
     return { ok: true, json: async () => data };
   },
 });
-context.window.google = context.google = { accounts: { oauth2: {
-  initTokenClient(config) {
-    // The Drive scope is a separate, on-demand consent; answer it straight away.
-    if (config.scope === 'https://www.googleapis.com/auth/drive.file') return { requestAccessToken(options) {
-      driveConsents.push(options);
-      config.callback(driveGranted ? { access_token: 'drive-token', expires_in: 3600, scope: config.scope } : { error: 'access_denied' });
-    } };
-    callback = config.callback; return { requestAccessToken() {} };
+context.window.google = context.google = {
+  accounts: {
+    oauth2: {
+      initTokenClient(config) {
+        // The Drive scope is a separate, on-demand consent; answer it straight away.
+        if (config.scope === 'https://www.googleapis.com/auth/drive.file')
+          return {
+            requestAccessToken(options) {
+              driveConsents.push(options);
+              config.callback(
+                driveGranted
+                  ? { access_token: 'drive-token', expires_in: 3600, scope: config.scope }
+                  : { error: 'access_denied' }
+              );
+            },
+          };
+        callback = config.callback;
+        return { requestAccessToken() {} };
+      },
+      hasGrantedAllScopes: (result, scope) => (result.scope || '').split(' ').includes(scope),
+    },
   },
-  hasGrantedAllScopes: (result, scope) => (result.scope || '').split(' ').includes(scope),
-}}};
+};
 // Load the app's scripts the way the page does: the js/ files in index.html's order, sharing one global scope.
-const scripts = [...fs.readFileSync(__dirname + '/index.html', 'utf8').matchAll(/<script src="(js\/[^"]+)" defer><\/script>/g)].map(m => m[1]);
+const scripts = [
+  ...fs.readFileSync(__dirname + '/index.html', 'utf8').matchAll(/<script src="(js\/[^"]+)" defer><\/script>/g),
+].map(m => m[1]);
 assert.ok(scripts.length > 5, 'index.html lists the js/ scripts');
-for (const file of scripts) vm.runInContext(fs.readFileSync(__dirname + '/' + file, 'utf8'), context, { filename: file });
-vm.runInContext('\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null}};', context);
+for (const file of scripts)
+  vm.runInContext(fs.readFileSync(__dirname + '/' + file, 'utf8'), context, { filename: file });
+vm.runInContext(
+  '\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null}};',
+  context
+);
 
 // A synthetic order-details page: grey page, white bordered card, an 80×80 photo at (40,60) whose top 20px is a pale
 // wall and the rest colourful, title lines starting 4px to its right (sharing a tile with the photo edge), and a divider below. No real screenshot is used.
 function orderPagePixels(titleWidth = 240) {
-  const W = 400, H = 220, data = new Uint8ClampedArray(W * H * 4);
-  const paint = (x0, y0, w, h, colour) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) data.set(colour(x, y), (y * W + x) * 4); };
+  const W = 400,
+    H = 220,
+    data = new Uint8ClampedArray(W * H * 4);
+  const paint = (x0, y0, w, h, colour) => {
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) data.set(colour(x, y), (y * W + x) * 4);
+  };
   paint(0, 0, W, H, () => [236, 238, 236, 255]);
   paint(20, 30, 360, 170, () => [255, 255, 255, 255]);
-  for (const [x, y, w, h] of [[20, 30, 360, 1], [20, 199, 360, 1], [20, 30, 1, 170], [379, 30, 1, 170]]) paint(x, y, w, h, () => [200, 200, 200, 255]);
-  paint(40, 60, 80, 20, (x, y) => { const v = 236 + ((x * 7 + y * 3) % 9); return [v, v, v - 4, 255]; });
+  for (const [x, y, w, h] of [
+    [20, 30, 360, 1],
+    [20, 199, 360, 1],
+    [20, 30, 1, 170],
+    [379, 30, 1, 170],
+  ])
+    paint(x, y, w, h, () => [200, 200, 200, 255]);
+  paint(40, 60, 80, 20, (x, y) => {
+    const v = 236 + ((x * 7 + y * 3) % 9);
+    return [v, v, v - 4, 255];
+  });
   paint(40, 80, 80, 60, (x, y) => [(x * 37) % 256, (y * 53) % 256, ((x + y) * 29) % 256, 255]);
   for (let y = 62; y < 140; y += 12) paint(124, y, titleWidth, 5, () => [30, 30, 30, 255]);
   paint(30, 160, 340, 1, () => [210, 210, 210, 255]);
   return { data, width: W, height: H };
 }
-const SIGN_IN_SCOPES ='openid https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file';
+const SIGN_IN_SCOPES = 'openid https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file';
 function startSignIn(id, sheet = '', scope = SIGN_IN_SCOPES) {
   account = id;
   element('sheet-id').value = sheet;
   element('settings-form').onsubmit({ preventDefault() {} });
   return callback({ access_token: 'account-token', expires_in: 3600, scope });
 }
-async function signIn(id, sheet = '') { await startSignIn(id, sheet); }
+async function signIn(id, sheet = '') {
+  await startSignIn(id, sheet);
+}
 // Waits for the sign-in dialog to offer a workbook choice.
 async function choicesShown() {
-  for (let i = 0; i < 50 && element('workbook-choices').hidden !== false; i++) await new Promise(resolve => setImmediate(resolve));
+  for (let i = 0; i < 50 && element('workbook-choices').hidden !== false; i++)
+    await new Promise(resolve => setImmediate(resolve));
   assert.equal(element('workbook-choices').hidden, false);
 }
 
@@ -178,14 +302,25 @@ async function choicesShown() {
 
   // Every icon the page links to exists (header logo, favicons, Apple touch icon).
   const html = fs.readFileSync(__dirname + '/index.html', 'utf8');
-  const icons = [...html.matchAll(/<link rel="(?:icon|apple-touch-icon)" href="([^"]+)"/g), ...html.matchAll(/<img class="brand-icon" src="([^"]+)"/g)].map(m => m[1]);
+  const icons = [
+    ...html.matchAll(/<link rel="(?:icon|apple-touch-icon)" href="([^"]+)"/g),
+    ...html.matchAll(/<img class="brand-icon" src="([^"]+)"/g),
+  ].map(m => m[1]);
   assert.equal(icons.length, 4);
   for (const icon of icons) assert.ok(fs.existsSync(__dirname + '/' + icon), `missing ${icon}`);
   const { validate, emptyList, totals, validURL, esc, saveToSheet } = context.test;
   const list = emptyList();
   list.gifts.push({
-    id: 'gift', name: 'A private test gift', recipientId: null, status: 'Purchased',
-    store: '', paid: null, target: null, url: '', notes: '', icon: '🎁',
+    id: 'gift',
+    name: 'A private test gift',
+    recipientId: null,
+    status: 'Purchased',
+    store: '',
+    paid: null,
+    target: null,
+    url: '',
+    notes: '',
+    icon: '🎁',
   });
   assert.equal(totals(validate(list).gifts).unknown, 1);
   list.gifts[0].paid = 0;
@@ -196,31 +331,117 @@ async function choicesShown() {
 
   // Product links lose tracking, affiliate and cashback parameters but keep what identifies the product.
   const clean = context.test.cleanProductURL;
-  assert.equal(clean('https://www.samsclub.com/ip/ninja-slushi-professional-frozen-drink-maker-5-preset-programs/17774305385?pid=aff_rak&siteID=AysPbYF8vuM-nsAvPRg6ruPrRsLEbty2IA&ranMID=38733&ranEAID=AysPbYF8vuM&ranSiteID=AysPbYF8vuM-nsAvPRg6ruPrRsLEbty2IA&pubNAME=Rakuten+Rewards'),
-    'https://www.samsclub.com/ip/ninja-slushi-professional-frozen-drink-maker-5-preset-programs/17774305385');
-  assert.equal(clean('https://www.amazon.com/Beats-Solo-4/dp/b0dqbrq7h8/ref=sr_1_3?crid=X&keywords=beats&tag=someone-20&th=1'), 'https://www.amazon.com/dp/B0DQBRQ7H8');
-  assert.equal(clean('https://www.amazon.com/gp/product/B0D1XD1ZV3?psc=1&linkCode=ll1&tag=x-20'), 'https://www.amazon.com/dp/B0D1XD1ZV3');
-  assert.equal(clean('https://www.target.com/p/toy/-/A-93342491?preselect=93342490&clkid=abc&lnk=snippet#lnk=sametab'), 'https://www.target.com/p/toy/-/A-93342491?preselect=93342490#lnk=sametab');
-  assert.equal(clean('https://www.walmart.com/ip/slushi/9421461204?athbdg=L1600&wmlspartner=x'), 'https://www.walmart.com/ip/slushi/9421461204');
-  assert.equal(clean('https://www.ulta.com/p/primer-pimprod2030073?sku=2591795&utm_source=email&utm_medium=x&gclid=1&fbclid=2'), 'https://www.ulta.com/p/primer-pimprod2030073?sku=2591795');
-  assert.equal(clean('https://shop.tiktok.com/us/pdp/zila-top/1732500518270439586?source=product_detail&enter_method=url_semantic_301'), 'https://shop.tiktok.com/us/pdp/zila-top/1732500518270439586');
-  assert.equal(clean('https://www.tiktok.com/view/product/1732500518270439586?u_code=abc&share_app_id=1233'), 'https://www.tiktok.com/view/product/1732500518270439586');
-  assert.equal(clean('https://shop.example.com/item?pid=12345&color=red'), 'https://shop.example.com/item?pid=12345&color=red');
+  assert.equal(
+    clean(
+      'https://www.samsclub.com/ip/ninja-slushi-professional-frozen-drink-maker-5-preset-programs/17774305385?pid=aff_rak&siteID=AysPbYF8vuM-nsAvPRg6ruPrRsLEbty2IA&ranMID=38733&ranEAID=AysPbYF8vuM&ranSiteID=AysPbYF8vuM-nsAvPRg6ruPrRsLEbty2IA&pubNAME=Rakuten+Rewards'
+    ),
+    'https://www.samsclub.com/ip/ninja-slushi-professional-frozen-drink-maker-5-preset-programs/17774305385'
+  );
+  assert.equal(
+    clean('https://www.amazon.com/Beats-Solo-4/dp/b0dqbrq7h8/ref=sr_1_3?crid=X&keywords=beats&tag=someone-20&th=1'),
+    'https://www.amazon.com/dp/B0DQBRQ7H8'
+  );
+  assert.equal(
+    clean('https://www.amazon.com/gp/product/B0D1XD1ZV3?psc=1&linkCode=ll1&tag=x-20'),
+    'https://www.amazon.com/dp/B0D1XD1ZV3'
+  );
+  assert.equal(
+    clean('https://www.target.com/p/toy/-/A-93342491?preselect=93342490&clkid=abc&lnk=snippet#lnk=sametab'),
+    'https://www.target.com/p/toy/-/A-93342491?preselect=93342490#lnk=sametab'
+  );
+  assert.equal(
+    clean('https://www.walmart.com/ip/slushi/9421461204?athbdg=L1600&wmlspartner=x'),
+    'https://www.walmart.com/ip/slushi/9421461204'
+  );
+  assert.equal(
+    clean('https://www.ulta.com/p/primer-pimprod2030073?sku=2591795&utm_source=email&utm_medium=x&gclid=1&fbclid=2'),
+    'https://www.ulta.com/p/primer-pimprod2030073?sku=2591795'
+  );
+  assert.equal(
+    clean(
+      'https://shop.tiktok.com/us/pdp/zila-top/1732500518270439586?source=product_detail&enter_method=url_semantic_301'
+    ),
+    'https://shop.tiktok.com/us/pdp/zila-top/1732500518270439586'
+  );
+  assert.equal(
+    clean('https://www.tiktok.com/view/product/1732500518270439586?u_code=abc&share_app_id=1233'),
+    'https://www.tiktok.com/view/product/1732500518270439586'
+  );
+  assert.equal(
+    clean('https://shop.example.com/item?pid=12345&color=red'),
+    'https://shop.example.com/item?pid=12345&color=red'
+  );
   assert.equal(clean('https://shop.example.com/item?pid=12345&ranMID=1&siteID=x'), 'https://shop.example.com/item');
-  assert.equal(clean('https://click.linksynergy.com/deeplink?id=abc&mid=38733&murl=' + encodeURIComponent('https://www.samsclub.com/ip/x/17774305385?pid=aff_rak')), 'https://www.samsclub.com/ip/x/17774305385');
-  assert.equal(clean('https://goto.target.com/c/1/2/3?u=' + encodeURIComponent('https://www.target.com/p/x/-/A-1?afid=y') + '&subId1=z'), 'https://www.target.com/p/x/-/A-1');
-  assert.equal(clean('https://click.linksynergy.com/deeplink?murl=javascript%3Aalert(1)'), 'https://click.linksynergy.com/deeplink?murl=javascript%3Aalert(1)');
+  assert.equal(
+    clean(
+      'https://click.linksynergy.com/deeplink?id=abc&mid=38733&murl=' +
+        encodeURIComponent('https://www.samsclub.com/ip/x/17774305385?pid=aff_rak')
+    ),
+    'https://www.samsclub.com/ip/x/17774305385'
+  );
+  assert.equal(
+    clean(
+      'https://goto.target.com/c/1/2/3?u=' + encodeURIComponent('https://www.target.com/p/x/-/A-1?afid=y') + '&subId1=z'
+    ),
+    'https://www.target.com/p/x/-/A-1'
+  );
+  assert.equal(
+    clean('https://click.linksynergy.com/deeplink?murl=javascript%3Aalert(1)'),
+    'https://click.linksynergy.com/deeplink?murl=javascript%3Aalert(1)'
+  );
   assert.equal(clean('javascript:alert(1)'), '');
   assert.equal(clean('not a url'), '');
 
   // Old rows with a single recipientId load as a recipientIds list; unknown or duplicate recipients are handled.
   const legacy = emptyList();
   legacy.recipients.push({ id: 'mom', name: 'Mom', budget: 100 }, { id: 'dad', name: 'Dad', budget: null });
-  legacy.gifts.push({ id: 'g1', name: 'Scarf', recipientId: 'mom', status: 'Searching', store: '', paid: null, target: null, url: '', notes: '', icon: '🎁' },
-    { id: 'g2', name: 'Idea', recipientId: null, status: 'Searching', store: '', paid: null, target: null, url: '', notes: '', icon: '🎁' },
-    { id: 'g3', name: 'Puzzle', recipientIds: ['mom', 'dad', 'mom'], status: 'Searching', store: '', paid: null, target: null, url: '', notes: '', icon: '🎁' });
+  legacy.gifts.push(
+    {
+      id: 'g1',
+      name: 'Scarf',
+      recipientId: 'mom',
+      status: 'Searching',
+      store: '',
+      paid: null,
+      target: null,
+      url: '',
+      notes: '',
+      icon: '🎁',
+    },
+    {
+      id: 'g2',
+      name: 'Idea',
+      recipientId: null,
+      status: 'Searching',
+      store: '',
+      paid: null,
+      target: null,
+      url: '',
+      notes: '',
+      icon: '🎁',
+    },
+    {
+      id: 'g3',
+      name: 'Puzzle',
+      recipientIds: ['mom', 'dad', 'mom'],
+      status: 'Searching',
+      store: '',
+      paid: null,
+      target: null,
+      url: '',
+      notes: '',
+      icon: '🎁',
+    }
+  );
   const migrated = validate(legacy);
-  assert.equal(JSON.stringify(migrated.gifts.map(g => [g.recipientIds, 'recipientId' in g])), JSON.stringify([[['mom'], false], [[], false], [['mom', 'dad'], false]]));
+  assert.equal(
+    JSON.stringify(migrated.gifts.map(g => [g.recipientIds, 'recipientId' in g])),
+    JSON.stringify([
+      [['mom'], false],
+      [[], false],
+      [['mom', 'dad'], false],
+    ])
+  );
   legacy.gifts[2].recipientIds = ['mom', 'grandpa'];
   assert.throws(() => validate(legacy), /unknown recipient/);
 
@@ -236,10 +457,30 @@ async function choicesShown() {
   // A shared gift shows under each person, splits its price across their budgets, and counts once overall.
   const shared = JSON.parse(JSON.stringify(list));
   shared.recipients.push({ id: 'mom', name: 'Mom', budget: 100 }, { id: 'dad', name: 'Dad', budget: 80 });
-  shared.gifts.push({ id: 'tv', name: 'Shared TV', recipientIds: ['mom', 'dad'], status: 'Purchased', store: '',
-    paid: 120, target: null, url: '', notes: '', icon: '🎁' });
-  shared.gifts.push({ id: 'lego', name: 'Shared Lego', recipientIds: ['mom', 'dad'], status: 'Searching', store: '',
-    paid: null, target: 90, url: '', notes: '', icon: '🎁' });
+  shared.gifts.push({
+    id: 'tv',
+    name: 'Shared TV',
+    recipientIds: ['mom', 'dad'],
+    status: 'Purchased',
+    store: '',
+    paid: 120,
+    target: null,
+    url: '',
+    notes: '',
+    icon: '🎁',
+  });
+  shared.gifts.push({
+    id: 'lego',
+    name: 'Shared Lego',
+    recipientIds: ['mom', 'dad'],
+    status: 'Searching',
+    store: '',
+    paid: null,
+    target: 90,
+    url: '',
+    notes: '',
+    icon: '🎁',
+  });
   assert.equal(await saveToSheet(shared, 'Saved'), true);
   const cards = element('cards').innerHTML;
   const section = name => cards.split('<section').find(part => part.includes(`<h3>${name}</h3>`));
@@ -250,7 +491,8 @@ async function choicesShown() {
   assert.match(section('Dad'), /Shared with Mom · split 2 ways/);
   assert.match(section('Dad'), /\$20\.00 remaining/);
   // Each person's card leads with their share of a shared gift, with the full price beneath.
-  for (const name of ['Mom', 'Dad']) assert.match(section(name), /\$60\.00 share<small class="price-full">of \$120\.00 paid<\/small>/);
+  for (const name of ['Mom', 'Dad'])
+    assert.match(section(name), /\$60\.00 share<small class="price-full">of \$120\.00 paid<\/small>/);
   assert.match(section('Mom'), /\$45\.00 share<small class="price-full">of \$90\.00 target<\/small>/);
   assert.doesNotMatch(section('Up for grabs'), /price-full/);
   // Spending: three totals, then a card per person (their share of shared gifts), most of their budget used first.
@@ -260,7 +502,10 @@ async function choicesShown() {
   assert.match(chart.innerHTML, /<b>\$120\.00<\/b><small>spent so far<\/small>/);
   assert.match(chart.innerHTML, /<b>\$60\.00<\/b><small>left in 2 budgets<\/small>/);
   assert.match(chart.innerHTML, /<b>0 over<\/b><small>0 not started<\/small>/);
-  assert.match(cardOf('Mom'), /conic-gradient\(var\(--green\) 216\.0deg[^]*<span>60%<\/span>[^]*\$60\.00 of \$100<\/p><p>\$40\.00 left/);
+  assert.match(
+    cardOf('Mom'),
+    /conic-gradient\(var\(--green\) 216\.0deg[^]*<span>60%<\/span>[^]*\$60\.00 of \$100<\/p><p>\$40\.00 left/
+  );
   assert.match(cardOf('Dad'), /<span>75%<\/span>[^]*\$20\.00 left/);
   assert.ok(chart.innerHTML.indexOf('<h4>Dad</h4>') < chart.innerHTML.indexOf('<h4>Mom</h4>'));
   const overspent = JSON.parse(JSON.stringify(shared));
@@ -268,7 +513,10 @@ async function choicesShown() {
   overspent.recipients.push({ id: 'kid', name: 'Kid <b>', budget: null });
   assert.equal(await saveToSheet(overspent, 'Saved'), true);
   // Over budget: a full red ring, a red edge, and the amount over in words.
-  assert.match(cardOf('Dad'), /^ class="spend-card over"[^]*conic-gradient\(var\(--red\) 360\.0deg[^]*<span>120%<\/span>[^]*<p class="spend-over">⚠ \$10\.00 over<\/p>/);
+  assert.match(
+    cardOf('Dad'),
+    /^ class="spend-card over"[^]*conic-gradient\(var\(--red\) 360\.0deg[^]*<span>120%<\/span>[^]*<p class="spend-over">⚠ \$10\.00 over<\/p>/
+  );
   assert.match(chart.innerHTML, /<b>1 over<\/b><small>1 not started<\/small>/);
   assert.match(chart.innerHTML, /<b>\$40\.00<\/b><small>left in 2 budgets<\/small>/);
   // Someone without a budget still shows their spend, last.
@@ -276,7 +524,9 @@ async function choicesShown() {
   assert.ok(chart.innerHTML.indexOf('Kid &lt;b&gt;') > chart.innerHTML.indexOf('<h4>Mom</h4>'));
   // With no budgets at all, the totals and cards still show.
   const noBudgets = JSON.parse(JSON.stringify(shared));
-  noBudgets.recipients.forEach(r => { r.budget = null; });
+  noBudgets.recipients.forEach(r => {
+    r.budget = null;
+  });
   assert.equal(await saveToSheet(noBudgets, 'Saved'), true);
   assert.equal(chart.hidden, false);
   assert.match(chart.innerHTML, /<b>No budgets<\/b>/);
@@ -300,7 +550,9 @@ async function choicesShown() {
   assert.match(element('stats').innerHTML, /\$120\.00/);
 
   // The editor offers a checkbox per person, with the gift's recipients checked.
-  element('editor').showModal = function () { this.open = true; };
+  element('editor').showModal = function () {
+    this.open = true;
+  };
   context.test.openEditor('gifts', 'tv');
   assert.match(element('fields').innerHTML, /name="recipientIds" value="mom" checked/);
   assert.match(element('fields').innerHTML, /name="recipientIds" value="dad" checked/);
@@ -309,7 +561,9 @@ async function choicesShown() {
   assert.match(element('fields').innerHTML, /value="dad" checked>Dad/);
   // One "＋ Add gift" entry point: a person's card button opens the same link/screenshot/manual panel, with them ticked.
   assert.equal(element('add-link').textContent, '＋ Add gift');
-  element('cards').onclick({ target: { closest: () => ({ hasAttribute: name => name === 'data-add-for', dataset: { addFor: 'mom' } }) } });
+  element('cards').onclick({
+    target: { closest: () => ({ hasAttribute: name => name === 'data-add-for', dataset: { addFor: 'mom' } }) },
+  });
   assert.equal(element('edit-form').classList.contains('link-only'), true);
   assert.match(element('fields').innerHTML, /id="manual-entry"/);
   assert.match(element('fields').innerHTML, /value="mom" checked>Mom/);
@@ -319,8 +573,18 @@ async function choicesShown() {
   // Store logo comes from the product link's site and is skipped without a link.
   assert.doesNotMatch(element('cards').innerHTML, /store-logo/);
   const withLink = JSON.parse(JSON.stringify(list));
-  withLink.gifts.push({ id: 'linked', name: 'Linked gift', recipientId: null, status: 'Searching', store: 'Target',
-    paid: null, target: null, url: 'https://www.target.com/p/toy/-/A-1?x=1', notes: '', icon: '🎁' });
+  withLink.gifts.push({
+    id: 'linked',
+    name: 'Linked gift',
+    recipientId: null,
+    status: 'Searching',
+    store: 'Target',
+    paid: null,
+    target: null,
+    url: 'https://www.target.com/p/toy/-/A-1?x=1',
+    notes: '',
+    icon: '🎁',
+  });
   assert.equal(await saveToSheet(withLink, 'Saved'), true);
   const logos = element('cards').innerHTML.match(/class="store-logo" src="[^"]+"/g);
   assert.deepEqual(logos, ['class="store-logo" src="https://www.target.com/favicon.ico"']);
@@ -334,7 +598,10 @@ async function choicesShown() {
   // A blank field with nothing remembered searches Drive; finding nothing asks before creating a workbook.
   const bobSignIn = startSignIn('bob');
   await choicesShown();
-  assert.match(element('sign-in-status').textContent, /No Santa’s Workshop workbook was found in your Google Drive\. Create a new one/);
+  assert.match(
+    element('sign-in-status').textContent,
+    /No Santa’s Workshop workbook was found in your Google Drive\. Create a new one/
+  );
   assert.equal(element('workbook-list').hidden, true);
   assert.equal(created, 0);
   element('create-workbook').onclick();
@@ -348,17 +615,45 @@ async function choicesShown() {
   assert.match(driveSearches[0].q, /mimeType='application\/vnd\.google-apps\.spreadsheet'/);
 
   // Several workbooks: only real SantaWorkshop tabs are offered, with owner, date and size, and the pick is remembered.
-  const carolGift = { id: 'cg', name: 'Carol’s found gift', recipientIds: ['kid'], status: 'Searching', store: '', paid: null, target: null, url: '', notes: '', icon: '🎁' };
-  workbookColumns['carol-workbook-full-1'] = [['SantaWorkshop-v1', 'r1'], ['recordType', 'json'],
-    ['recipients', JSON.stringify({ id: 'kid', name: 'Kid', budget: null })], ['gifts', JSON.stringify(carolGift)],
-    ['gifts', JSON.stringify({ ...carolGift, id: 'cg2' })], ['watchlist', JSON.stringify({ ...carolGift, id: 'cw', recipientIds: undefined })]];
+  const carolGift = {
+    id: 'cg',
+    name: 'Carol’s found gift',
+    recipientIds: ['kid'],
+    status: 'Searching',
+    store: '',
+    paid: null,
+    target: null,
+    url: '',
+    notes: '',
+    icon: '🎁',
+  };
+  workbookColumns['carol-workbook-full-1'] = [
+    ['SantaWorkshop-v1', 'r1'],
+    ['recordType', 'json'],
+    ['recipients', JSON.stringify({ id: 'kid', name: 'Kid', budget: null })],
+    ['gifts', JSON.stringify(carolGift)],
+    ['gifts', JSON.stringify({ ...carolGift, id: 'cg2' })],
+    ['watchlist', JSON.stringify({ ...carolGift, id: 'cw', recipientIds: undefined })],
+  ];
   workbookColumns['carol-workbook-empty-1'] = [];
   workbookColumns['carol-other-format-1'] = [['Something else']];
   workbookColumns['carol-no-tab-sheet-1'] = 'error';
   driveFiles.carol = [
-    { id: 'carol-workbook-full-1', name: 'Santa’s Workshop', modifiedTime: '2026-11-20T12:00:00Z', owners: [{ me: true }] },
-    { id: 'carol-workbook-empty-1', name: 'Santa’s Workshop <i>', modifiedTime: '2026-11-27T12:00:00Z', owners: [{ displayName: 'Dan', emailAddress: 'dan@example.com' }] },
-    { id: 'carol-other-format-1', name: 'Santa’s Workshop' }, { id: 'carol-no-tab-sheet-1', name: 'Santa’s Workshop' }, { id: 'short', name: 'Santa’s Workshop' },
+    {
+      id: 'carol-workbook-full-1',
+      name: 'Santa’s Workshop',
+      modifiedTime: '2026-11-20T12:00:00Z',
+      owners: [{ me: true }],
+    },
+    {
+      id: 'carol-workbook-empty-1',
+      name: 'Santa’s Workshop <i>',
+      modifiedTime: '2026-11-27T12:00:00Z',
+      owners: [{ displayName: 'Dan', emailAddress: 'dan@example.com' }],
+    },
+    { id: 'carol-other-format-1', name: 'Santa’s Workshop' },
+    { id: 'carol-no-tab-sheet-1', name: 'Santa’s Workshop' },
+    { id: 'short', name: 'Santa’s Workshop' },
   ];
   element('disconnect').onclick();
   const carolSignIn = startSignIn('carol');
@@ -366,7 +661,10 @@ async function choicesShown() {
   assert.match(element('sign-in-status').textContent, /You have 2 Santa’s Workshop workbooks/);
   const offered = element('workbook-list').innerHTML;
   assert.equal(element('workbook-list').hidden, false);
-  assert.deepEqual([...offered.matchAll(/data-workbook="([^"]+)"/g)].map(m => m[1]), ['carol-workbook-full-1', 'carol-workbook-empty-1']);
+  assert.deepEqual(
+    [...offered.matchAll(/data-workbook="([^"]+)"/g)].map(m => m[1]),
+    ['carol-workbook-full-1', 'carol-workbook-empty-1']
+  );
   assert.match(offered, /Owner: You · Changed [^<]+ · 1 person, 3 items/);
   assert.match(offered, /Santa’s Workshop &lt;i&gt;<\/strong><small>Owner: Dan · Changed [^<]+ · Empty/);
   assert.ok(warnings.some(w => /carol-no-tab-sheet-1/.test(w[0])));
@@ -390,12 +688,21 @@ async function choicesShown() {
   // A workbook that couldn't be checked (outage, rate limit) means the result is unknown: never open the other one unasked.
   workbookColumns['gina-workbook-ok-01'] = [];
   workbookColumns['gina-workbook-down-1'] = 'down';
-  driveFiles.gina = [{ id: 'gina-workbook-ok-01', name: 'Santa’s Workshop' }, { id: 'gina-workbook-down-1', name: 'Santa’s Workshop' }];
+  driveFiles.gina = [
+    { id: 'gina-workbook-ok-01', name: 'Santa’s Workshop' },
+    { id: 'gina-workbook-down-1', name: 'Santa’s Workshop' },
+  ];
   element('disconnect').onclick();
   const ginaSignIn = startSignIn('gina');
   await choicesShown();
-  assert.match(element('sign-in-status').textContent, /couldn’t check every Santa’s Workshop workbook.*choose one below/);
-  assert.deepEqual([...element('workbook-list').innerHTML.matchAll(/data-workbook="([^"]+)"/g)].map(m => m[1]), ['gina-workbook-ok-01']);
+  assert.match(
+    element('sign-in-status').textContent,
+    /couldn’t check every Santa’s Workshop workbook.*choose one below/
+  );
+  assert.deepEqual(
+    [...element('workbook-list').innerHTML.matchAll(/data-workbook="([^"]+)"/g)].map(m => m[1]),
+    ['gina-workbook-ok-01']
+  );
   element('workbook-list').onclick({ target: { closest: () => ({ dataset: { workbook: 'gina-workbook-ok-01' } }) } });
   await ginaSignIn;
   assert.equal(storage.get('santas-workshop-workbook-v2:gina'), 'gina-workbook-ok-01');
@@ -482,7 +789,10 @@ async function choicesShown() {
   assert.equal(post.path, '/drive/v3/files/old-workbook-for-alice/permissions');
   assert.equal(JSON.stringify(post.body), '{"type":"user","role":"writer","emailAddress":"wife@example.com"}');
   assert.equal(post.query.sendNotificationEmail, 'true');
-  assert.match(post.query.emailMessage, /https:\/\/jc214809\.github\.io\/santas-workshop\/\?sheet=old-workbook-for-alice/);
+  assert.match(
+    post.query.emailMessage,
+    /https:\/\/jc214809\.github\.io\/santas-workshop\/\?sheet=old-workbook-for-alice/
+  );
   assert.equal(listing.method, 'GET');
   assert.equal(element('share-status').textContent, 'wife@example.com is now an editor. Google emailed them the link.');
   assert.match(element('share-people').innerHTML, /Alice &lt;b&gt; \(alice@example\.com\)<\/span><small>Owner/);
@@ -491,14 +801,26 @@ async function choicesShown() {
 
   // The Drive token is reused, and Google's errors become plain next steps.
   element('share-email').value = 'friend@example.com';
-  driveFailure = { status: 403, error: { message: 'Google Drive API has not been used in project 1 before or it is disabled.', errors: [{ reason: 'accessNotConfigured' }] } };
+  driveFailure = {
+    status: 403,
+    error: {
+      message: 'Google Drive API has not been used in project 1 before or it is disabled.',
+      errors: [{ reason: 'accessNotConfigured' }],
+    },
+  };
   await context.test.addEditor();
   assert.equal(driveConsents.length, 0);
   assert.match(element('share-status').textContent, /Drive API isn’t turned on for this app yet/);
   driveFailure = { status: 404, error: { message: 'File not found: x.', errors: [{ reason: 'notFound' }] } };
   await context.test.addEditor();
   assert.match(element('share-status').textContent, /can only share workbooks it created/);
-  driveFailure = { status: 403, error: { message: 'The user has not granted the app access to the file.', errors: [{ reason: 'appNotAuthorizedToFile' }] } };
+  driveFailure = {
+    status: 403,
+    error: {
+      message: 'The user has not granted the app access to the file.',
+      errors: [{ reason: 'appNotAuthorizedToFile' }],
+    },
+  };
   await context.test.addEditor();
   assert.match(element('share-status').textContent, /can only share workbooks it created/);
   driveFailure = null;
@@ -511,7 +833,8 @@ async function choicesShown() {
   assert.equal(driveConsents.length, 1);
   assert.equal(driveConsents[0].login_hint, 'alice');
   assert.match(element('share-status').textContent, /Drive access wasn’t granted/);
-  driveGranted = true; driveAccount = 'mallory';
+  driveGranted = true;
+  driveAccount = 'mallory';
   await context.test.addEditor();
   assert.match(element('share-status').textContent, /same Google account/);
   assert.equal(driveCalls.length, sessionBefore);
@@ -535,10 +858,21 @@ async function choicesShown() {
   // Fetch works while editing an existing gift and fills the store's product link.
   const field = value => ({ value, focus() {} });
   const form = element('edit-form');
-  const resetForm = () => form.elements = { url: field('https://www.target.com/p/toy/-/A-123?ref=share'), name: field('A private test gift'),
-    store: field(''), imageUrl: field(''), target: field(''), notes: field(''), paid: field(''), status: field('Searching') };
+  const resetForm = () =>
+    (form.elements = {
+      url: field('https://www.target.com/p/toy/-/A-123?ref=share'),
+      name: field('A private test gift'),
+      store: field(''),
+      imageUrl: field(''),
+      target: field(''),
+      notes: field(''),
+      paid: field(''),
+      status: field('Searching'),
+    });
   resetForm();
-  element('editor').showModal = function () { this.open = true; };
+  element('editor').showModal = function () {
+    this.open = true;
+  };
   element('lookup-title').focus = () => {};
   // Opening a saved gift with a photo shows it large at the top of the form; a bad link shows nothing.
   form.elements.imageUrl.value = 'https://example.com/photo.jpg';
@@ -558,13 +892,28 @@ async function choicesShown() {
   assert.equal(form.elements.target.value, 19.99);
   // The panel keeps what was found at the top: values, not just "Found".
   assert.equal(element('lookup-found-title').hidden, false);
-  assert.match(element('lookup-fields').innerHTML, /Product name<\/span><span class="lookup-value" title="Fetched toy">Fetched toy<\/span><span class="lookup-badge" data-status="Found">/);
-  assert.match(element('lookup-fields').innerHTML, /Listed price<\/span><span class="lookup-value" title="\$19\.99">\$19\.99/);
-  assert.match(element('lookup-fields').innerHTML, /<img class="lookup-thumb" src="https:\/\/target\.scene7\.com\/toy\.jpg"/);
-  assert.match(element('lookup-fields').innerHTML, /Product link<\/span><span class="lookup-value" title="target\.com">/);
+  assert.match(
+    element('lookup-fields').innerHTML,
+    /Product name<\/span><span class="lookup-value" title="Fetched toy">Fetched toy<\/span><span class="lookup-badge" data-status="Found">/
+  );
+  assert.match(
+    element('lookup-fields').innerHTML,
+    /Listed price<\/span><span class="lookup-value" title="\$19\.99">\$19\.99/
+  );
+  assert.match(
+    element('lookup-fields').innerHTML,
+    /<img class="lookup-thumb" src="https:\/\/target\.scene7\.com\/toy\.jpg"/
+  );
+  assert.match(
+    element('lookup-fields').innerHTML,
+    /Product link<\/span><span class="lookup-value" title="target\.com">/
+  );
   // …and the large photo at the top of the form follows the image field.
   assert.equal(element('edit-photo').hidden, false);
-  assert.match(element('edit-photo').innerHTML, /<img src="https:\/\/target\.scene7\.com\/toy\.jpg" alt="Product photo"/);
+  assert.match(
+    element('edit-photo').innerHTML,
+    /<img src="https:\/\/target\.scene7\.com\/toy\.jpg" alt="Product photo"/
+  );
 
   // Editing an existing Searching item: the finish step starts on "not bought yet".
   assert.equal(element('lookup-finish').hidden, false);
@@ -590,7 +939,10 @@ async function choicesShown() {
 
   // The link-first dialog offers two ways side by side; the screenshot panel starts hidden.
   assert.match(element('fields').innerHTML, /data-way="link" aria-pressed="true"/);
-  assert.match(element('fields').innerHTML, /<div id="way-shot" class="add-panel" hidden><button type="button" id="screenshot-entry" class="drop-zone">/);
+  assert.match(
+    element('fields').innerHTML,
+    /<div id="way-shot" class="add-panel" hidden><button type="button" id="screenshot-entry" class="drop-zone">/
+  );
   context.test.showWay('shot');
   assert.equal(element('way-shot').hidden, false);
   assert.equal(element('way-link').hidden, true);
@@ -611,7 +963,10 @@ async function choicesShown() {
   element('paid-found').checked = true;
   element('lookup-for-list').querySelectorAll = () => [{ value: 'mom' }, { value: 'dad' }];
   await element('quick-save').onclick();
-  const savedGift = rows.slice(2).map(r => JSON.parse(r[1])).find(g => g.name === 'Fetched toy');
+  const savedGift = rows
+    .slice(2)
+    .map(r => JSON.parse(r[1]))
+    .find(g => g.name === 'Fetched toy');
   assert.ok(savedGift, 'quick save wrote the gift');
   assert.equal(savedGift.paid, 19.99);
   assert.equal(savedGift.status, 'Purchased');
@@ -623,7 +978,8 @@ async function choicesShown() {
   // Another amount: rejects bad input, rounds a valid one, keeps a non-Searching status; "not bought" leaves paid alone.
   await addFromLink();
   form.elements.status.value = 'Wrapped';
-  element('paid-other-choice').checked = true; element('paid-found').checked = false;
+  element('paid-other-choice').checked = true;
+  element('paid-found').checked = false;
   element('paid-other').value = '-5';
   await element('quick-save').onclick();
   assert.match(element('finish-error').textContent, /\$0 or more/);
@@ -631,7 +987,8 @@ async function choicesShown() {
   const { overrides } = context.test.finishChoices();
   assert.equal(overrides.paid, 17.5);
   assert.equal('status' in overrides, false);
-  element('paid-other-choice').checked = false; element('paid-none').checked = true;
+  element('paid-other-choice').checked = false;
+  element('paid-none').checked = true;
   assert.equal(JSON.stringify(context.test.finishChoices().overrides), '{"recipientIds":[]}');
   element('paid-none').checked = false;
 
@@ -647,13 +1004,20 @@ async function choicesShown() {
   element('paid-found').checked = false;
 
   // No price found: asks what was paid without offering an amount.
-  productResponse = { name: 'Fetched toy', store: 'Target', price: null, currency: 'USD', url: 'https://www.target.com/p/toy/-/A-123' };
+  productResponse = {
+    name: 'Fetched toy',
+    store: 'Target',
+    price: null,
+    currency: 'USD',
+    url: 'https://www.target.com/p/toy/-/A-123',
+  };
   await addFromLink();
   assert.equal(element('paid-question').textContent, 'What did you pay?');
   assert.equal(element('paid-found-row').hidden, true);
 
   // A failed fetch offers manual entry, which reveals the full form.
-  productOk = false; productResponse = { error: 'The store returned HTTP 403.' };
+  productOk = false;
+  productResponse = { error: 'The store returned HTTP 403.' };
   await addFromLink();
   assert.equal(element('lookup-progress').textContent, 'The store returned HTTP 403.');
   assert.equal(element('lookup-manual').hidden, false);
@@ -668,19 +1032,39 @@ async function choicesShown() {
   productOk = true;
 
   // Screenshot parsing: first $ price, longest real line as the name.
-  const tiktokText = '9:41 .ul 5G\n< Q Search\n$12.99 $24.99 -48%\n4.8 ★★★★★ (2.3K)\n12.5K sold\nStanley Quencher H2.0 FlowState Tumbler 40 oz, Rose Quartz\nFree shipping\nVisit shop\nAdd to cart\nBuy now';
-  assert.equal(JSON.stringify(context.test.parseScreenshotText(tiktokText)), JSON.stringify({ name: 'Stanley Quencher H2.0 FlowState Tumbler 40 oz, Rose Quartz', price: 12.99, total: null }));
+  const tiktokText =
+    '9:41 .ul 5G\n< Q Search\n$12.99 $24.99 -48%\n4.8 ★★★★★ (2.3K)\n12.5K sold\nStanley Quencher H2.0 FlowState Tumbler 40 oz, Rose Quartz\nFree shipping\nVisit shop\nAdd to cart\nBuy now';
+  assert.equal(
+    JSON.stringify(context.test.parseScreenshotText(tiktokText)),
+    JSON.stringify({ name: 'Stanley Quencher H2.0 FlowState Tumbler 40 oz, Rose Quartz', price: 12.99, total: null })
+  );
   // Real Tesseract output from a mock TikTok page: the title wraps onto a second line.
-  assert.equal(context.test.parseScreenshotText('9:41 5G\n$12.99 $2400 -48%\nStanley Quencher H2.0 FlowState Tumbler 40 oz,\nRose Quartz\n4.8 (2.3K) | 12.5K sold\nFree shipping\n\nAdd to cart Buy now\n').name, 'Stanley Quencher H2.0 FlowState Tumbler 40 oz Rose Quartz');
-  assert.equal(JSON.stringify(context.test.parseScreenshotText('Gift set\n$1,299 today')), JSON.stringify({ name: 'Gift set', price: 1299, total: null }));
-  assert.equal(JSON.stringify(context.test.parseScreenshotText('~~ |@# 12:00\n')), JSON.stringify({ name: '', price: null, total: null }));
-  assert.equal(JSON.stringify(context.test.parseScreenshotText(undefined)), JSON.stringify({ name: '', price: null, total: null }));
+  assert.equal(
+    context.test.parseScreenshotText(
+      '9:41 5G\n$12.99 $2400 -48%\nStanley Quencher H2.0 FlowState Tumbler 40 oz,\nRose Quartz\n4.8 (2.3K) | 12.5K sold\nFree shipping\n\nAdd to cart Buy now\n'
+    ).name,
+    'Stanley Quencher H2.0 FlowState Tumbler 40 oz Rose Quartz'
+  );
+  assert.equal(
+    JSON.stringify(context.test.parseScreenshotText('Gift set\n$1,299 today')),
+    JSON.stringify({ name: 'Gift set', price: 1299, total: null })
+  );
+  assert.equal(
+    JSON.stringify(context.test.parseScreenshotText('~~ |@# 12:00\n')),
+    JSON.stringify({ name: '', price: null, total: null })
+  );
+  assert.equal(
+    JSON.stringify(context.test.parseScreenshotText(undefined)),
+    JSON.stringify({ name: '', price: null, total: null })
+  );
 
   // Add from a screenshot fills the form, labels it TikTok Shop, and saves through the finish step.
   const png = { type: 'image/png' };
   context.test.openEditor('gifts', null, null, true);
   assert.match(element('fields').innerHTML, /id="screenshot-entry"/);
-  resetForm(); form.elements.url.value = ''; form.elements.name.value = '';
+  resetForm();
+  form.elements.url.value = '';
+  form.elements.name.value = '';
   ocrText = tiktokText;
   await context.test.readScreenshot(png);
   assert.equal(form.elements.name.value, 'Stanley Quencher H2.0 FlowState Tumbler 40 oz, Rose Quartz');
@@ -691,7 +1075,10 @@ async function choicesShown() {
   element('paid-none').checked = true;
   await element('quick-save').onclick();
   element('paid-none').checked = false;
-  const shotGift = rows.slice(2).map(r => JSON.parse(r[1])).find(g => g.store === 'TikTok Shop');
+  const shotGift = rows
+    .slice(2)
+    .map(r => JSON.parse(r[1]))
+    .find(g => g.store === 'TikTok Shop');
   assert.ok(shotGift, 'screenshot gift saved');
   assert.equal(shotGift.target, 12.99);
   assert.equal(shotGift.paid, null);
@@ -724,16 +1111,29 @@ async function choicesShown() {
   assert.equal(warnings.filter(w => !/^(Skipping|Workbook search|Remembered workbook)/.test(w[0])).length, 1);
   context.test.openEditor('gifts', null, null, true);
   resetForm();
-  context.test.forgetOcr(); ocrLoadFails = true; ocrText = tiktokText;
+  context.test.forgetOcr();
+  ocrLoadFails = true;
+  ocrText = tiktokText;
   await context.test.readScreenshot(png);
   assert.match(element('lookup-progress').textContent, /Couldn’t load the text reader/);
   await context.test.readScreenshot(png);
   assert.equal(form.elements.target.value, 12.99);
 
   // Pasting an image runs the same read; text pastes and the recipient editor are left alone.
-  const paste = files => { const event = { clipboardData: { files }, prevented: false, preventDefault() { this.prevented = true; } }; docListeners.paste(event); return event; };
+  const paste = files => {
+    const event = {
+      clipboardData: { files },
+      prevented: false,
+      preventDefault() {
+        this.prevented = true;
+      },
+    };
+    docListeners.paste(event);
+    return event;
+  };
   context.test.openEditor('gifts', null, null, true);
-  resetForm(); form.elements.name.value = '';
+  resetForm();
+  form.elements.name.value = '';
   assert.equal(paste([]).prevented, false);
   assert.equal(form.elements.name.value, '');
   assert.equal(paste([{ type: 'image/png' }]).prevented, true);
@@ -743,7 +1143,8 @@ async function choicesShown() {
   context.test.openEditor('recipient');
   assert.equal(paste([{ type: 'image/png' }]).prevented, false);
   // After a failed fetch, a paste replaces the failure panel.
-  productOk = false; productResponse = { error: 'TikTok Shop blocked the automatic lookup.' };
+  productOk = false;
+  productResponse = { error: 'TikTok Shop blocked the automatic lookup.' };
   await addFromLink();
   productOk = true;
   assert.equal(paste([{ type: 'image/png' }]).prevented, true);
@@ -752,13 +1153,23 @@ async function choicesShown() {
   assert.equal(element('lookup-screenshot').hidden, true);
 
   // An order page: the item price is the target, and "Did you pay" offers the order total (not the subtotal).
-  const orderText = 'Delivered on Nov 17, 2026 11:22AM\nYour order arrived at its final destination.\nSHOPNAME\n» Plush Reindeer Slippers Size 9 Warm Indoor House Shoes With Memory Foam\na 9, Brown\n$6.00 x1\nGet help\nShop Subtotal $6.00\nSell Sales tax $113\nAbout Shipping $7.99\nLegal Total $15.12';
+  const orderText =
+    'Delivered on Nov 17, 2026 11:22AM\nYour order arrived at its final destination.\nSHOPNAME\n» Plush Reindeer Slippers Size 9 Warm Indoor House Shoes With Memory Foam\na 9, Brown\n$6.00 x1\nGet help\nShop Subtotal $6.00\nSell Sales tax $113\nAbout Shipping $7.99\nLegal Total $15.12';
   // Chrome's 2× read still dropped the point: "Total $1512" next to amounts with cents is $15.12; "$1,299" and a lone "$1500" stay whole.
   assert.equal(context.test.parseScreenshotText(orderText.replace('$15.12', '$1512')).total, 15.12);
   assert.equal(context.test.parseScreenshotText('Big TV set\n$1500').price, 1500);
-  assert.equal(JSON.stringify(context.test.parseScreenshotText(orderText)), JSON.stringify({ name: 'Plush Reindeer Slippers Size 9 Warm Indoor House Shoes With Memory Foam', price: 6, total: 15.12 }));
+  assert.equal(
+    JSON.stringify(context.test.parseScreenshotText(orderText)),
+    JSON.stringify({
+      name: 'Plush Reindeer Slippers Size 9 Warm Indoor House Shoes With Memory Foam',
+      price: 6,
+      total: 15.12,
+    })
+  );
   context.test.openEditor('gifts', null, null, true);
-  resetForm(); form.elements.url.value = ''; form.elements.target.value = '';
+  resetForm();
+  form.elements.url.value = '';
+  form.elements.target.value = '';
   ocrText = orderText;
   await context.test.readScreenshot(png);
   assert.equal(form.elements.target.value, 6);
@@ -767,15 +1178,26 @@ async function choicesShown() {
   ocrText = tiktokText;
 
   // Photo finder: a colourful block among text, a flat button and a small icon.
-  const W = 400, H = 300, pixels = new Uint8ClampedArray(W * H * 4).fill(255);
-  const paint = (x0, y0, w, h, colour) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) pixels.set(colour(x, y), (y * W + x) * 4); };
+  const W = 400,
+    H = 300,
+    pixels = new Uint8ClampedArray(W * H * 4).fill(255);
+  const paint = (x0, y0, w, h, colour) => {
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) pixels.set(colour(x, y), (y * W + x) * 4);
+  };
   paint(40, 50, 80, 80, (x, y) => [(x * 37) % 256, (y * 53) % 256, ((x + y) * 29) % 256, 255]);
   for (let y = 60; y < 200; y += 14) paint(150, y, 220, 6, () => [0, 0, 0, 255]);
   paint(150, 240, 120, 30, () => [254, 44, 85, 255]);
   paint(10, 10, 20, 20, (x, y) => [(x * 90) % 256, (y * 70) % 256, 120, 255]);
-  assert.equal(JSON.stringify(context.test.findPhotoBox({ data: pixels, width: W, height: H })), JSON.stringify({ x: 40, y: 50, w: 80, h: 80 }));
+  assert.equal(
+    JSON.stringify(context.test.findPhotoBox({ data: pixels, width: W, height: H })),
+    JSON.stringify({ x: 40, y: 50, w: 80, h: 80 })
+  );
   paint(40, 50, 80, 80, () => [255, 255, 255, 255]);
-  assert.equal(context.test.findPhotoBox({ data: pixels, width: W, height: H }), null, 'text, a flat button and an icon are not photos');
+  assert.equal(
+    context.test.findPhotoBox({ data: pixels, width: W, height: H }),
+    null,
+    'text, a flat button and an icon are not photos'
+  );
 
   // Order-page layout (TikTok order details): the photo sits in a bordered card with its title 4px away and a divider
   // below, and its top is a pale wall. Growing through every textured tile merged it all into one too-wide region.
@@ -783,7 +1205,10 @@ async function choicesShown() {
   const box = context.test.findPhotoBox(orderPage);
   assert.ok(box, 'the product photo on an order page is found');
   assert.ok(box.x >= 38 && box.x + box.w <= 122, `stays out of the title text: ${JSON.stringify(box)}`);
-  assert.ok(box.y >= 58 && box.y + box.h <= 142 && box.h >= 56 && box.w >= 76, `covers the colourful photo: ${JSON.stringify(box)}`);
+  assert.ok(
+    box.y >= 58 && box.y + box.h <= 142 && box.h >= 56 && box.w >= 76,
+    `covers the colourful photo: ${JSON.stringify(box)}`
+  );
   // A short title beside the photo merges into a box that's still photo-shaped (124×80). The tight photo-only box inside
   // it must survive (it used to be dropped as a duplicate) and come first.
   const shortTitle = orderPagePixels(40);
@@ -794,37 +1219,83 @@ async function choicesShown() {
   const jpeg = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
   assert.equal(context.test.validImage(jpeg), jpeg);
   assert.equal(context.test.validImage('https://example.com/a.jpg'), 'https://example.com/a.jpg');
-  for (const bad of ['data:text/html;base64,PHNjcmlwdD4=', 'data:image/svg+xml;base64,PHN2Zz4=', 'javascript:alert(1)', 'data:image/jpeg;base64,' + 'A'.repeat(40000), 'data:image/jpeg;base64,AA"onerror=x'])
+  for (const bad of [
+    'data:text/html;base64,PHNjcmlwdD4=',
+    'data:image/svg+xml;base64,PHN2Zz4=',
+    'javascript:alert(1)',
+    'data:image/jpeg;base64,' + 'A'.repeat(40000),
+    'data:image/jpeg;base64,AA"onerror=x',
+  ])
     assert.equal(context.test.validImage(bad), '', bad.slice(0, 30));
   const withPhoto = JSON.parse(JSON.stringify(list));
-  withPhoto.gifts.push({ id: 'photo-gift', name: 'Photo gift', recipientIds: [], status: 'Searching', store: 'TikTok Shop', paid: null, target: 6, url: '', imageUrl: jpeg, notes: '', icon: '🎁' });
+  withPhoto.gifts.push({
+    id: 'photo-gift',
+    name: 'Photo gift',
+    recipientIds: [],
+    status: 'Searching',
+    store: 'TikTok Shop',
+    paid: null,
+    target: 6,
+    url: '',
+    imageUrl: jpeg,
+    notes: '',
+    icon: '🎁',
+  });
   assert.equal(context.test.validate(withPhoto).gifts.at(-1).imageUrl, jpeg);
   withPhoto.gifts.at(-1).imageUrl = 'data:text/html;base64,PHNjcmlwdD4=';
   assert.throws(() => context.test.validate(withPhoto), /Image links/);
 
   // In a browser: small text is read again at 2×, and the photo is cropped into the image field.
   const drawn = [];
-  const fakeCanvas = () => ({ width: 0, height: 0, getContext() { const canvas = this; return { set fillStyle(v) {}, set imageSmoothingQuality(v) {}, fillRect() {},
-    drawImage(...args) { drawn.push({ canvas: canvas.width + 'x' + canvas.height, args: args.length }); }, getImageData: () => ({ data: pixels, width: W, height: H }) }; },
-    toDataURL: (type, quality) => { assert.equal(type, 'image/jpeg'); return jpeg; } });
+  const fakeCanvas = () => ({
+    width: 0,
+    height: 0,
+    getContext() {
+      const canvas = this;
+      return {
+        set fillStyle(v) {},
+        set imageSmoothingQuality(v) {},
+        fillRect() {},
+        drawImage(...args) {
+          drawn.push({ canvas: canvas.width + 'x' + canvas.height, args: args.length });
+        },
+        getImageData: () => ({ data: pixels, width: W, height: H }),
+      };
+    },
+    toDataURL: (type, quality) => {
+      assert.equal(type, 'image/jpeg');
+      return jpeg;
+    },
+  });
   paint(40, 50, 80, 80, (x, y) => [(x * 37) % 256, (y * 53) % 256, ((x + y) * 29) % 256, 255]);
   context.Blob = class Blob {};
   context.createImageBitmap = async () => ({ width: W, height: H, close() {} });
-  context.document.createElement = tag => { assert.equal(tag, 'canvas'); return fakeCanvas(); };
+  context.document.createElement = tag => {
+    assert.equal(tag, 'canvas');
+    return fakeCanvas();
+  };
   const shotFile = Object.assign(new context.Blob(), { type: 'image/png', size: 1234 });
   context.test.openEditor('gifts', null, null, true);
-  resetForm(); form.elements.url.value = '';
-  ocrCalls.length = 0; ocrLineHeight = 13;
+  resetForm();
+  form.elements.url.value = '';
+  ocrCalls.length = 0;
+  ocrLineHeight = 13;
   await context.test.readScreenshot(shotFile);
   assert.equal(ocrCalls.length, 2, 'small text is read twice');
   assert.equal(ocrCalls[1].width, W * 2);
   assert.equal(form.elements.imageUrl.value, jpeg);
-  assert.ok(drawn.some(d => d.canvas === '80x80' && d.args === 9), 'crops the found box');
+  assert.ok(
+    drawn.some(d => d.canvas === '80x80' && d.args === 9),
+    'crops the found box'
+  );
   assert.equal(infos.at(-1)[1].scaled, true);
   assert.equal(infos.at(-1)[1].photoChars, jpeg.length);
   assert.match(element('pick-photo-list').innerHTML, /<img class="pick-photo" src="data:image\/jpeg;base64,/);
   assert.match(element('pick-photo-list').innerHTML, /value="1" >No photo/);
-  assert.match(element('lookup-fields').innerHTML, /Product image<\/span><img class="lookup-thumb" src="data:image\/jpeg;base64,/);
+  assert.match(
+    element('lookup-fields').innerHTML,
+    /Product image<\/span><img class="lookup-thumb" src="data:image\/jpeg;base64,/
+  );
   assert.match(element('edit-photo').innerHTML, /src="data:image\/jpeg;base64,/);
   element('pick-photo-list').querySelector = () => ({ value: '1' });
   element('review-details').onclick();
@@ -833,8 +1304,10 @@ async function choicesShown() {
   element('pick-photo-list').querySelector = () => ({});
   // Large text is read once; an existing image link is kept.
   context.test.openEditor('gifts', null, null, true);
-  resetForm(); form.elements.imageUrl.value = 'https://example.com/kept.jpg';
-  ocrCalls.length = 0; ocrLineHeight = 40;
+  resetForm();
+  form.elements.imageUrl.value = 'https://example.com/kept.jpg';
+  ocrCalls.length = 0;
+  ocrLineHeight = 40;
   await context.test.readScreenshot(shotFile);
   assert.equal(ocrCalls.length, 1);
   assert.equal(form.elements.imageUrl.value, 'https://example.com/kept.jpg');
@@ -846,22 +1319,31 @@ async function choicesShown() {
   assert.ok(opts.names.length > 1 && opts.names.length <= 3);
   assert.equal(JSON.stringify(opts.prices.map(p => p.value)), '[6,15.12,1.13,7.99]');
   context.test.openEditor('gifts', null, null, true);
-  resetForm(); form.elements.url.value = ''; ocrText = orderText;
+  resetForm();
+  form.elements.url.value = '';
+  ocrText = orderText;
   await context.test.readScreenshot(png);
   assert.equal(element('shot-choices').hidden, false);
-  assert.match(element('pick-name-list').innerHTML, /value="0" checked><span title="Plush Reindeer[^"]*">Plush Reindeer/);
+  assert.match(
+    element('pick-name-list').innerHTML,
+    /value="0" checked><span title="Plush Reindeer[^"]*">Plush Reindeer/
+  );
   assert.match(element('pick-price-list').innerHTML, /value="1" >\$15\.12/);
 
   // Picking another option fills it in, and the ranker learns from it (weights only, in this browser).
-  const choose = (id, value) => { element(id).querySelector = () => ({ value: String(value) }); };
+  const choose = (id, value) => {
+    element(id).querySelector = () => ({ value: String(value) });
+  };
   const runnerUp = opts.names[1].text;
   let rounds = 0;
   while (context.test.screenshotOptions(orderText).names[0].text !== runnerUp && rounds < 8) {
     context.test.openEditor('gifts', null, null, true);
-    resetForm(); form.elements.url.value = '';
+    resetForm();
+    form.elements.url.value = '';
     await context.test.readScreenshot(png);
     const now = context.test.screenshotOptions(orderText).names.findIndex(n => n.text === runnerUp);
-    choose('pick-name-list', now); choose('pick-price-list', 0);
+    choose('pick-name-list', now);
+    choose('pick-price-list', 0);
     element('paid-none').checked = true;
     element('review-details').onclick();
     element('paid-none').checked = false;
@@ -875,9 +1357,14 @@ async function choicesShown() {
   assert.ok(infos.some(([msg, info]) => msg === 'Screenshot choice learned' && info.kind === 'name'));
   // Picking the item price option sets the target.
   context.test.openEditor('gifts', null, null, true);
-  resetForm(); form.elements.url.value = '';
+  resetForm();
+  form.elements.url.value = '';
   await context.test.readScreenshot(png);
-  choose('pick-name-list', 0); choose('pick-price-list', context.test.screenshotOptions(orderText).prices.findIndex(p => p.value === 7.99));
+  choose('pick-name-list', 0);
+  choose(
+    'pick-price-list',
+    context.test.screenshotOptions(orderText).prices.findIndex(p => p.value === 7.99)
+  );
   element('review-details').onclick();
   assert.equal(form.elements.target.value, 7.99);
   element('pick-name-list').querySelector = element('pick-price-list').querySelector = () => ({});
@@ -888,12 +1375,22 @@ async function choicesShown() {
   // Cancelling while the image is read drops the late result.
   context.test.openEditor('gifts', null, null, true);
   resetForm();
-  let release; ocrGate = new Promise(resolve => { release = resolve; });
+  let release;
+  ocrGate = new Promise(resolve => {
+    release = resolve;
+  });
   const reading = context.test.readScreenshot(png);
   await new Promise(resolve => setImmediate(resolve));
   element('lookup-dismiss').onclick();
-  release(); await reading; ocrGate = null;
+  release();
+  await reading;
+  ocrGate = null;
   assert.equal(form.elements.name.value, 'A private test gift');
   assert.equal(element('lookup-tracker').hidden, true);
-  console.log('Passed sign-in gating, workbook search at sign-in, Sheets saves, sign-out, account isolation, fetch while editing, link-first add with quick save, link cleanup, invites, add editor, shared gifts and Up for grabs, add from screenshot (file and paste).');
-})().catch(error => { console.error(error); process.exitCode = 1; });
+  console.log(
+    'Passed sign-in gating, workbook search at sign-in, Sheets saves, sign-out, account isolation, fetch while editing, link-first add with quick save, link cleanup, invites, add editor, shared gifts and Up for grabs, add from screenshot (file and paste).'
+  );
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
