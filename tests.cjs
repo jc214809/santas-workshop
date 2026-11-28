@@ -139,8 +139,11 @@ context.window.google = context.google = { accounts: { oauth2: {
   },
   hasGrantedAllScopes: (result, scope) => (result.scope || '').split(' ').includes(scope),
 }}};
-vm.runInContext(fs.readFileSync(__dirname + '/app.js', 'utf8') +
-  '\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null}};', context);
+// Load the app's scripts the way the page does: the js/ files in index.html's order, sharing one global scope.
+const scripts = [...fs.readFileSync(__dirname + '/index.html', 'utf8').matchAll(/<script src="(js\/[^"]+)" defer><\/script>/g)].map(m => m[1]);
+assert.ok(scripts.length > 5, 'index.html lists the js/ scripts');
+for (const file of scripts) vm.runInContext(fs.readFileSync(__dirname + '/' + file, 'utf8'), context, { filename: file });
+vm.runInContext('\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null}};', context);
 
 // A synthetic order-details page: grey page, white bordered card, an 80×80 photo at (40,60) whose top 20px is a pale
 // wall and the rest colourful, title lines starting 4px to its right (sharing a tile with the photo edge), and a divider below. No real screenshot is used.
