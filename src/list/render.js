@@ -159,7 +159,7 @@ function recipientHead(person, gifts, folded) {
   const key = person.id ?? 'up-for-grabs';
   const avatar = isPerson ? esc(person.name.charAt(0).toUpperCase()) : '✧';
   const editButton = isPerson
-    ? `<button class="icon-btn" data-person="${esc(person.id)}" aria-label="Edit ${esc(person.name)} recipient">✎</button>`
+    ? `<button class="icon-btn" data-person="${esc(person.id)}" aria-label="Edit ${esc(person.name)} recipient">${icon('pencil')}</button>`
     : '';
   const toggle = `<button class="icon-btn" data-collapse="${esc(key)}" aria-expanded="${!folded}" aria-label="${folded ? 'Show' : 'Hide'} ${esc(person.name)}’s gifts">${folded ? '▸' : '▾'}</button>`;
   const counts = `${plural(gifts.length, 'gift')} · ${gifts.filter(bought).length} bought`;
@@ -178,7 +178,7 @@ function recipientSection(person, matches, filtering) {
   const list =
     shown.map(gift => giftHTML(gift, false, person.id)).join('') ||
     '<p class="empty">A little magic starts with an idea. Add their first gift.</p>';
-  const foot = `<div class="recipient-foot"><span>${recipientSpend(person, gifts)}</span><button data-add-for="${esc(person.id ?? '')}">＋ Add gift</button></div>`;
+  const foot = `<div class="recipient-foot"><span>${recipientSpend(person, gifts)}</span><button data-add-for="${esc(person.id ?? '')}">${icon('plus')} Add gift</button></div>`;
   const body = folded ? '' : `<div class="gift-list">${list}</div>${foot}`;
   return `<section class="recipient${folded ? ' folded' : ''}">${recipientHead(person, gifts, folded)}${body}</section>`;
 }
@@ -242,7 +242,7 @@ function renderFilters(personal) {
   $('status-chips').innerHTML = chip('all', 'All') + statuses.map(status => chip(status, status)).join('');
   const person = personFilter && !personal ? state.recipients.find(entry => entry.id === personFilter) : null;
   $('person-filter').hidden = !person;
-  if (person) $('person-filter').textContent = `${person.name} ✕`;
+  if (person) $('person-filter').innerHTML = `${esc(person.name)} ${icon('close')}`;
 }
 
 function renderSyncBar() {

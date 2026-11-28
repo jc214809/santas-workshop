@@ -67,16 +67,16 @@ function productLinkField(url, linkMode) {
 }
 
 const ADD_WAYS = [
-  ['link', '🔗', 'Link'],
-  ['shot', '📷', 'Screenshot'],
-  ['type', '✎', 'Type it'],
+  ['link', 'link', 'Link'],
+  ['shot', 'camera', 'Screenshot'],
+  ['type', 'pencil', 'Type it'],
 ];
 
 // The three equal ways to add in link mode; "Type it" opens the whole form, the others fill it for you.
 function addWays(linkField) {
   const tabs = ADD_WAYS.map(
-    ([way, icon, label], index) =>
-      `<button type="button" class="add-way" data-way="${way}" aria-pressed="${index === 0}"><span aria-hidden="true">${icon}</span> ${label}</button>`
+    ([way, iconName, label], index) =>
+      `<button type="button" class="add-way" data-way="${way}" aria-pressed="${index === 0}">${icon(iconName)} ${label}</button>`
   ).join('');
   return (
     `<div class="add-ways" role="group" aria-label="How do you want to add it?">${tabs}</div>` +

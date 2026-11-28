@@ -98,7 +98,7 @@ function previewCard(products) {
   return (
     (photo
       ? `<img class="lookup-thumb" src="${esc(photo)}" alt="Product photo" referrerpolicy="no-referrer">`
-      : '<span class="lookup-thumb lookup-thumb-empty" aria-hidden="true">🎁</span>') +
+      : `<span class="lookup-thumb lookup-thumb-empty" aria-hidden="true">${icon('gift')}</span>`) +
     `<div class="lookup-info"><strong>${esc(products.name || 'No name found')}</strong>` +
     `<span>${[store, price].filter(Boolean).map(esc).join(' · ')}</span>` +
     (missing.length ? `<span class="lookup-missing">Missing: ${missing.join(', ')}</span>` : '') +

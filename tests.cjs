@@ -592,7 +592,7 @@ async function choicesShown() {
   assert.match(element('cards').innerHTML, /<h3>Mom<\/h3>/);
   assert.doesNotMatch(element('cards').innerHTML, /<h3>Dad<\/h3>|<h3>Up for grabs<\/h3>/);
   assert.equal(element('person-filter').hidden, false);
-  assert.match(element('person-filter').textContent, /Mom/);
+  assert.match(element('person-filter').innerHTML, /^Mom <svg/);
   element('person-filter').onclick();
   assert.match(element('cards').innerHTML, /<h3>Dad<\/h3>/);
   assert.match(element('status-chips').innerHTML, /data-status="all" aria-pressed="true">All <span>\d+<\/span>/);
