@@ -49,6 +49,7 @@ let ocrWorkers = 0;
 let ocrLoadFails = false;
 const warnings = [];
 const infos = [];
+const docListeners = {};
 const context = vm.createContext({
   console: { ...console, warn: (...args) => warnings.push(args), info: (...args) => infos.push(args) },
   Tesseract: { async createWorker(lang) {
@@ -62,7 +63,7 @@ const context = vm.createContext({
   FormData: class { constructor(form) { this.entries = Object.entries(form.elements).map(([k, v]) => [k, String(v.value)]); }
     [Symbol.iterator]() { return this.entries[Symbol.iterator](); } getAll(key) { return this.entries.filter(([k]) => k === key).map(([, v]) => v); } },
   crypto: require('node:crypto').webcrypto,
-  document: { getElementById: element, querySelectorAll() { return []; } },
+  document: { getElementById: element, querySelectorAll() { return []; }, addEventListener(type, fn) { docListeners[type] = fn; } },
   localStorage: {
     getItem(key) { readKeys.push(key); return storage.get(key); },
     setItem(key, value) { storage.set(key, value); },
@@ -478,6 +479,27 @@ async function signIn(id, sheet = '') {
   await context.test.readScreenshot(png);
   assert.equal(form.elements.target.value, 12.99);
 
+  // Pasting an image runs the same read; text pastes and the recipient editor are left alone.
+  const paste = files => { const event = { clipboardData: { files }, prevented: false, preventDefault() { this.prevented = true; } }; docListeners.paste(event); return event; };
+  context.test.openEditor('gifts', null, null, true);
+  resetForm(); form.elements.name.value = '';
+  assert.equal(paste([]).prevented, false);
+  assert.equal(form.elements.name.value, '');
+  assert.equal(paste([{ type: 'image/png' }]).prevented, true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(form.elements.name.value, 'Stanley Quencher H2.0 FlowState Tumbler 40 oz, Rose Quartz');
+  assert.equal(paste([{ type: 'image/png' }]).prevented, false, 'no restart over the finish step');
+  context.test.openEditor('recipient');
+  assert.equal(paste([{ type: 'image/png' }]).prevented, false);
+  // After a failed fetch, a paste replaces the failure panel.
+  productOk = false; productResponse = { error: 'TikTok Shop blocked the automatic lookup.' };
+  await addFromLink();
+  productOk = true;
+  assert.equal(paste([{ type: 'image/png' }]).prevented, true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(form.elements.name.value, 'Stanley Quencher H2.0 FlowState Tumbler 40 oz, Rose Quartz');
+  assert.equal(element('lookup-screenshot').hidden, true);
+
   // Cancelling while the image is read drops the late result.
   context.test.openEditor('gifts', null, null, true);
   resetForm();
@@ -488,5 +510,5 @@ async function signIn(id, sheet = '') {
   release(); await reading; ocrGate = null;
   assert.equal(form.elements.name.value, 'A private test gift');
   assert.equal(element('lookup-tracker').hidden, true);
-  console.log('Passed sign-in gating, Sheets saves, sign-out, account isolation, fetch while editing, link-first add with quick save, link cleanup, invites, add editor, shared gifts and Up for grabs, add from screenshot.');
+  console.log('Passed sign-in gating, Sheets saves, sign-out, account isolation, fetch while editing, link-first add with quick save, link cleanup, invites, add editor, shared gifts and Up for grabs, add from screenshot (file and paste).');
 })().catch(error => { console.error(error); process.exitCode = 1; });
