@@ -97,10 +97,48 @@ function resetLookup(){
  if(lookup)lookup.abort();
  lookup=null;
  $('lookup-tracker').hidden=true;
+ $('lookup-paid').hidden=true;
+ $('lookup-dismiss').hidden=false;
  $('edit-form').inert=false;
 }
 $('lookup-dismiss').onclick=()=>{
  resetLookup();
+ $('fetch-product')?.focus();
+};
+
+// After a lookup, ask what was paid, offering the found USD price as a one-tap answer.
+let lookupNote='';
+function askPaid(price){
+ const found=typeof price==='number'&&Number.isFinite(price);
+ $('paid-question').textContent=found?`Did you pay ${money(price)}?`:'What did you pay?';
+ $('paid-found').hidden=!found;
+ $('paid-found').textContent=found?`I paid ${money(price)}`:'';
+ $('paid-found').dataset.price=found?String(price):'';
+ $('paid-other').value=$('edit-form').elements.paid.value;
+ $('paid-error').textContent='';
+ $('lookup-paid').hidden=false;
+ $('lookup-dismiss').hidden=true;
+ (found?$('paid-found'):$('paid-other')).focus();
+}
+function setPaid(amount){
+ const form=$('edit-form');
+ form.elements.paid.value=amount;
+ // A paid price only counts once the item is bought.
+ if(form.elements.status.value==='Searching')form.elements.status.value='Purchased';
+ resetLookup();
+ $('edit-status').textContent=`${lookupNote?lookupNote+' ':''}Paid price set to ${money(amount)}. Review the details, then save.`;
+ form.elements.paid.focus();
+}
+$('paid-found').onclick=()=>setPaid(Number($('paid-found').dataset.price));
+$('paid-other-save').onclick=()=>{
+ const raw=$('paid-other').value.trim(),amount=Number(raw);
+ if(raw===''||!Number.isFinite(amount)||amount<0||amount>1e9){$('paid-error').textContent='Enter an amount of $0 or more.';return}
+ setPaid(Math.round(amount*100)/100);
+};
+$('paid-other').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();$('paid-other-save').click()}});
+$('paid-skip').onclick=()=>{
+ resetLookup();
+ $('edit-status').textContent=`${lookupNote?lookupNote+' ':''}Review the details before saving.`;
  $('fetch-product')?.focus();
 };
 
@@ -146,7 +184,8 @@ async function fetchProductDetails(){
   const message=(product.note?product.note+' ':'')+(product.price==null?'The store didn’t return a price. You can enter it manually.':'Review the details before saving.');
   $('lookup-progress').textContent=message;
   status.textContent=message;
-  $('lookup-dismiss').textContent='Review details';
+  lookupNote=product.note||'';
+  askPaid(typeof product.price==='number'&&product.currency==='USD'?product.price:null);
  }catch(error){
   if(!isCurrent())return;
   const message=error.name==='AbortError'?'The store took too long to respond.':error.message;

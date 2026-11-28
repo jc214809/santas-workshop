@@ -29,6 +29,13 @@
     <h2 id="lookup-title" tabindex="-1">Product lookup</h2>
     <p id="lookup-progress" role="status"></p>
     <ul id="lookup-fields" class="lookup-fields"></ul>
+    <div id="lookup-paid" class="lookup-paid" hidden>
+      <p id="paid-question" class="paid-question"></p>
+      <button type="button" id="paid-found" class="primary"></button>
+      <div class="paid-other"><label>Another amount ($)<input id="paid-other" type="number" min="0" max="1000000000" step="0.01" inputmode="decimal"></label><button type="button" id="paid-other-save">Use this amount</button></div>
+      <p id="paid-error" class="help" role="alert"></p>
+      <button type="button" id="paid-skip">I haven’t bought it yet</button>
+    </div>
     <button type="button" id="lookup-dismiss">Cancel lookup</button>
   </div>
 </section>
