@@ -8,6 +8,8 @@ function element(id) {
     elements.set(id, {
       value: id === 'filter' ? 'all' : '',
       innerHTML: '',
+      dataset: {},
+      focus() {},
       classList: { toggle() {} },
       addEventListener() {},
       setAttribute() {},
@@ -26,6 +28,10 @@ let callback;
 let account;
 let rows = [];
 let created = 0;
+let productResponse = {
+  name: 'Fetched toy', store: 'Target', price: 19.99, currency: 'USD',
+  imageUrl: 'https://target.scene7.com/toy.jpg', url: 'https://www.target.com/p/toy/-/A-123',
+};
 const context = vm.createContext({
   URL, Intl, Date, AbortController, setTimeout() {}, clearTimeout() {},
   crypto: require('node:crypto').webcrypto,
@@ -38,10 +44,7 @@ const context = vm.createContext({
   fetch: async (url, options) => {
     if (url.startsWith('https://santas-workshop-product-api.')) {
       assert.equal(new URL(url).searchParams.get('url'), 'https://www.target.com/p/toy/-/A-123?ref=share');
-      return { ok: true, json: async () => ({
-        name: 'Fetched toy', store: 'Target', price: 19.99, currency: 'USD',
-        imageUrl: 'https://target.scene7.com/toy.jpg', url: 'https://www.target.com/p/toy/-/A-123',
-      }) };
+      return { ok: true, json: async () => productResponse };
     }
     assert.equal(options.headers.Authorization, 'Bearer account-token');
     const parsed = new URL(url);
@@ -119,10 +122,11 @@ async function signIn(id, sheet = '') {
   assert.equal(readKeys.includes('santas-workshop-v1'), false);
 
   // Fetch works while editing an existing gift and fills the store's product link.
-  const field = value => ({ value });
+  const field = value => ({ value, focus() {} });
   const form = element('edit-form');
-  form.elements = { url: field('https://www.target.com/p/toy/-/A-123?ref=share'), name: field('A private test gift'),
-    store: field(''), imageUrl: field(''), target: field(''), notes: field('') };
+  const resetForm = () => form.elements = { url: field('https://www.target.com/p/toy/-/A-123?ref=share'), name: field('A private test gift'),
+    store: field(''), imageUrl: field(''), target: field(''), notes: field(''), paid: field(''), status: field('Searching') };
+  resetForm();
   element('editor').showModal = function () { this.open = true; };
   element('lookup-title').focus = () => {};
   context.test.openEditor('gifts', 'gift');
@@ -132,5 +136,46 @@ async function signIn(id, sheet = '') {
   assert.equal(form.elements.url.value, 'https://www.target.com/p/toy/-/A-123');
   assert.equal(form.elements.name.value, 'Fetched toy');
   assert.equal(form.elements.target.value, 19.99);
-  console.log('Passed sign-in gating, Sheets saves, sign-out, account isolation and fetch while editing.');
+
+  // After the fetch it asks what was paid, offering the found price.
+  assert.equal(element('lookup-paid').hidden, false);
+  assert.equal(element('lookup-dismiss').hidden, true);
+  assert.equal(element('paid-question').textContent, 'Did you pay $19.99?');
+  assert.equal(element('paid-found').hidden, false);
+  assert.equal(element('paid-found').textContent, 'I paid $19.99');
+  element('paid-found').onclick();
+  assert.equal(form.elements.paid.value, 19.99);
+  assert.equal(form.elements.status.value, 'Purchased');
+  assert.equal(element('lookup-tracker').hidden, true);
+  assert.equal(element('lookup-paid').hidden, true);
+  assert.match(element('edit-status').textContent, /Paid price set to \$19\.99/);
+
+  // A different amount: rejects bad input, accepts a valid one, keeps a non-Searching status.
+  resetForm();
+  form.elements.status.value = 'Wrapped';
+  await context.test.fetchProductDetails();
+  element('paid-other').value = '-5';
+  element('paid-other-save').onclick();
+  assert.match(element('paid-error').textContent, /\$0 or more/);
+  assert.equal(form.elements.paid.value, '');
+  element('paid-other').value = '17.499';
+  element('paid-other-save').onclick();
+  assert.equal(form.elements.paid.value, 17.5);
+  assert.equal(form.elements.status.value, 'Wrapped');
+
+  // Skipping leaves paid and status alone.
+  resetForm();
+  await context.test.fetchProductDetails();
+  element('paid-skip').onclick();
+  assert.equal(form.elements.paid.value, '');
+  assert.equal(form.elements.status.value, 'Searching');
+  assert.equal(element('lookup-tracker').hidden, true);
+
+  // No price found: asks what was paid without offering an amount.
+  productResponse = { name: 'Fetched toy', store: 'Target', price: null, currency: 'USD', url: 'https://www.target.com/p/toy/-/A-123' };
+  resetForm();
+  await context.test.fetchProductDetails();
+  assert.equal(element('paid-question').textContent, 'What did you pay?');
+  assert.equal(element('paid-found').hidden, true);
+  console.log('Passed sign-in gating, Sheets saves, sign-out, account isolation, fetch while editing and the paid-price question.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
