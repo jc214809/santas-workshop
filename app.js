@@ -70,16 +70,20 @@ function render(){
 function input(label,name,value='',type='text',extra=''){return `<label>${label}<input name="${name}" type="${type}" value="${esc(value??'')}" ${extra}></label>`}
 function openEditor(kind,id=null,recipientId=null,linkMode=false){
  if(!isConnected()||busy)return;
+ resetLookup();
  $('edit-status').textContent='';
  const personal=kind==='watchlist',list=kind==='recipient'?state.recipients:personal?state.watchlist:state.gifts,obj=list.find(x=>x.id===id);editing={kind,id};
  $('dialog-title').textContent=`${id?'Edit':'Add'} ${kind==='recipient'?'recipient':personal?'watchlist item':'gift'}`;$('delete-item').hidden=!id;
  if(kind==='recipient')$('fields').innerHTML=input('Name','name',obj?.name??'','text','required maxlength="200"')+input('Christmas budget ($, blank = unknown)','budget',obj?.budget,'number','min="0" max="1000000000" step="0.01"');
  else{const g=obj||{name:'',recipientIds:recipientId?[recipientId]:[],status:'Searching',store:'',paid:null,target:null,url:'',imageUrl:'',notes:'',icon:'🎁'};
  const urlField=(linkMode?input('Product link','url',g.url,'url','required maxlength="2000" placeholder="Paste a store link"'):input('Product link (optional)','url',g.url,'url','maxlength="2000"'))+`<button type="button" id="fetch-product" class="fetch-product">Fetch details</button>`;
- $('fields').innerHTML=(linkMode?urlField:'')+input('Gift name','name',g.name,'text','required maxlength="200"')+(!personal?`<fieldset class="recipient-picks"><legend>For</legend>${state.recipients.map(r=>`<label class="pick"><input type="checkbox" name="recipientIds" value="${esc(r.id)}" ${g.recipientIds.includes(r.id)?'checked':''}>${esc(r.name)}</label>`).join('')}<p class="help">Pick more than one to share a gift; its price is split evenly. Leave all unchecked for Up for grabs.</p></fieldset>`:'')+`<div class="field-row"><label>Status<select name="status">${statuses.map(s=>`<option ${s===g.status?'selected':''}>${s}</option>`).join('')}</select></label>${input('Store','store',g.store,'text','maxlength="200"')}</div><div class="field-row">${input('Paid price ($, blank = unknown)','paid',g.paid,'number','min="0" max="1000000000" step="0.01"')}${input('Target price ($)','target',g.target,'number','min="0" max="1000000000" step="0.01"')}</div>`+(linkMode?'':urlField)+input('Product image link (optional)','imageUrl',g.imageUrl,'url','maxlength="2000"')+input('Icon / emoji','icon',g.icon,'text','maxlength="20"')+`<label>Notes<textarea name="notes" rows="3" maxlength="4000">${esc(g.notes)}</textarea></label>`;}
+ $('fields').innerHTML=(linkMode?urlField+`<button type="button" id="manual-entry" class="manual-entry">Enter details manually</button><div id="more-fields" hidden>`:'')+input('Gift name','name',g.name,'text','required maxlength="200"')+(!personal?`<fieldset class="recipient-picks"><legend>For</legend>${state.recipients.map(r=>`<label class="pick"><input type="checkbox" name="recipientIds" value="${esc(r.id)}" ${g.recipientIds.includes(r.id)?'checked':''}>${esc(r.name)}</label>`).join('')}<p class="help">Pick more than one to share a gift; its price is split evenly. Leave all unchecked for Up for grabs.</p></fieldset>`:'')+`<div class="field-row"><label>Status<select name="status">${statuses.map(s=>`<option ${s===g.status?'selected':''}>${s}</option>`).join('')}</select></label>${input('Store','store',g.store,'text','maxlength="200"')}</div><div class="field-row">${input('Paid price ($, blank = unknown)','paid',g.paid,'number','min="0" max="1000000000" step="0.01"')}${input('Target price ($)','target',g.target,'number','min="0" max="1000000000" step="0.01"')}</div>`+(linkMode?'':urlField)+input('Product image link (optional)','imageUrl',g.imageUrl,'url','maxlength="2000"')+input('Icon / emoji','icon',g.icon,'text','maxlength="20"')+`<label>Notes<textarea name="notes" rows="3" maxlength="4000">${esc(g.notes)}</textarea></label>`+(linkMode?'</div>':'');}
+ $('edit-form').classList.toggle('link-only',kind!=='recipient'&&linkMode);
  $('editor').showModal();
  const fetchButton=$('fetch-product');
  if(fetchButton)fetchButton.onclick=fetchProductDetails;
+ const manual=$('manual-entry');
+ if(manual)manual.onclick=()=>showAllFields();
 }
 
 const lookupFields=[
@@ -98,7 +102,8 @@ function resetLookup(){
  if(lookup)lookup.abort();
  lookup=null;
  $('lookup-tracker').hidden=true;
- $('lookup-paid').hidden=true;
+ $('lookup-finish').hidden=true;
+ $('lookup-manual').hidden=true;
  $('lookup-dismiss').hidden=false;
  $('edit-form').inert=false;
 }
@@ -106,42 +111,86 @@ $('lookup-dismiss').onclick=()=>{
  resetLookup();
  $('fetch-product')?.focus();
 };
-
-// After a lookup, ask what was paid, offering the found USD price as a one-tap answer.
-let lookupNote='';
-function askPaid(price){
- const found=typeof price==='number'&&Number.isFinite(price);
- $('paid-question').textContent=found?`Did you pay ${money(price)}?`:'What did you pay?';
- $('paid-found').hidden=!found;
- $('paid-found').textContent=found?`I paid ${money(price)}`:'';
- $('paid-found').dataset.price=found?String(price):'';
- $('paid-other').value=$('edit-form').elements.paid.value;
- $('paid-error').textContent='';
- $('lookup-paid').hidden=false;
- $('lookup-dismiss').hidden=true;
- (found?$('paid-found'):$('paid-other')).focus();
-}
-function setPaid(amount){
+// Show every field (manual entry, a failed fetch, or "Review all details").
+function showAllFields(message=''){
  const form=$('edit-form');
- form.elements.paid.value=amount;
- // A paid price only counts once the item is bought.
- if(form.elements.status.value==='Searching')form.elements.status.value='Purchased';
  resetLookup();
- $('edit-status').textContent=`${lookupNote?lookupNote+' ':''}Paid price set to ${money(amount)}. Review the details, then save.`;
- form.elements.paid.focus();
+ form.classList.remove('link-only');
+ const more=$('more-fields');
+ if(more)more.hidden=false;
+ if(form.elements.url)form.elements.url.required=false;
+ if(message)$('edit-status').textContent=message;
+ form.elements.name.focus();
 }
-$('paid-found').onclick=()=>setPaid(Number($('paid-found').dataset.price));
-$('paid-other-save').onclick=()=>{
- const raw=$('paid-other').value.trim(),amount=Number(raw);
- if(raw===''||!Number.isFinite(amount)||amount<0||amount>1e9){$('paid-error').textContent='Enter an amount of $0 or more.';return}
- setPaid(Math.round(amount*100)/100);
+$('lookup-manual').onclick=()=>showAllFields();
+
+// After a fetch: ask what was paid and who it's for, then save straight from the panel.
+let lookupNote='',foundPrice=null;
+const paidChoices={'paid-found':'found','paid-other-choice':'other','paid-none':'none'};
+function askFinish(price){
+ const form=$('edit-form'),found=typeof price==='number'&&Number.isFinite(price);
+ foundPrice=found?price:null;
+ $('paid-question').textContent=found?`Did you pay ${money(price)}?`:'What did you pay?';
+ $('paid-found-row').hidden=!found;
+ $('paid-found-label').textContent=found?`Yes, I paid ${money(price)}`:'';
+ // New items start with nothing chosen; an existing item starts from what it already has.
+ const paid=form.elements.paid.value,status=form.elements.status.value;
+ const choice=!editing?.id?'':status==='Searching'?'none':found&&paid!==''&&Number(paid)===price?'found':paid!==''?'other':'';
+ for(const [id,value] of Object.entries(paidChoices))$(id).checked=value===choice;
+ $('paid-other').value=paid;
+ $('paid-other').hidden=choice!=='other';
+ const gift=editing?.kind==='gifts';
+ $('lookup-for').hidden=!gift;
+ if(gift){
+  const chosen=new Set([...form.querySelectorAll('input[name="recipientIds"]:checked')].map(box=>box.value));
+  $('lookup-for-list').innerHTML=state.recipients.map(r=>`<label class="pick"><input type="checkbox" name="lookupFor" value="${esc(r.id)}" ${chosen.has(r.id)?'checked':''}>${esc(r.name)}</label>`).join('')||'<p class="help">No people on your list yet.</p>';
+ }
+ $('quick-save').textContent=editing?.id?'Save changes':gift?'Save gift':'Save item';
+ $('finish-error').textContent='';
+ $('lookup-finish').hidden=false;
+ $('lookup-dismiss').hidden=true;
+ $('paid-question').closest?.('fieldset')?.querySelector('input:not([hidden])')?.focus();
+}
+for(const id of Object.keys(paidChoices))$(id).onchange=()=>{
+ $('paid-other').hidden=!$('paid-other-choice').checked;
+ if($('paid-other-choice').checked)$('paid-other').focus();
 };
-$('paid-other').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();$('paid-other-save').click()}});
-$('paid-skip').onclick=()=>{
+// Read the panel's answers; returns form overrides, or an error message.
+function finishChoices(){
+ const choice=paidChoices[Object.keys(paidChoices).find(id=>$(id).checked)];
+ if(!choice)return {error:'Choose what you paid, or “I haven’t bought it yet.”'};
+ const overrides={};
+ if(choice!=='none'){
+  const raw=choice==='found'?String(foundPrice):$('paid-other').value.trim(),amount=Number(raw);
+  if(raw===''||!Number.isFinite(amount)||amount<0||amount>1e9)return {error:'Enter an amount of $0 or more.'};
+  overrides.paid=Math.round(amount*100)/100;
+  // A paid price only counts once the item is bought.
+  if($('edit-form').elements.status.value==='Searching')overrides.status='Purchased';
+ }
+ if(editing?.kind==='gifts')overrides.recipientIds=[...$('lookup-for-list').querySelectorAll('input[name="lookupFor"]:checked')].map(box=>box.value);
+ return {overrides};
+}
+// Copy the panel's answers into the form so "Review all details" shows them.
+function applyToForm(overrides){
+ const form=$('edit-form');
+ if('paid' in overrides)form.elements.paid.value=overrides.paid;
+ if(overrides.status)form.elements.status.value=overrides.status;
+ if(overrides.recipientIds)form.querySelectorAll('input[name="recipientIds"]').forEach(box=>{box.checked=overrides.recipientIds.includes(box.value)});
+}
+$('quick-save').onclick=async()=>{
+ const {error,overrides}=finishChoices();
+ if(error){$('finish-error').textContent=error;return}
+ applyToForm(overrides);
+ if(!$('edit-form').elements.name.value.trim()){showAllFields('Add a name, then save.');return}
  resetLookup();
- $('edit-status').textContent=`${lookupNote?lookupNote+' ':''}Review the details before saving.`;
- $('fetch-product')?.focus();
+ if(!await saveEditor(overrides))showAllFields();
 };
+$('review-details').onclick=()=>{
+ const {overrides}=finishChoices();
+ if(overrides)applyToForm(overrides);
+ showAllFields(`${lookupNote?lookupNote+' ':''}Review the details, then save.`);
+};
+$('paid-other').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();$('quick-save').click()}});
 
 async function fetchProductDetails(){
  const form=$('edit-form');
@@ -186,26 +235,26 @@ async function fetchProductDetails(){
   $('lookup-progress').textContent=message;
   status.textContent=message;
   lookupNote=product.note||'';
-  askPaid(typeof product.price==='number'&&product.currency==='USD'?product.price:null);
+  askFinish(typeof product.price==='number'&&product.currency==='USD'?product.price:null);
  }catch(error){
   if(!isCurrent())return;
   const message=error.name==='AbortError'?'The store took too long to respond.':error.message;
   showLookupFields();
   $('lookup-progress').textContent=message;
   status.textContent=message;
-  $('lookup-dismiss').textContent='Back to form';
+  $('lookup-dismiss').textContent=form.classList.contains('link-only')?'Try another link':'Back to form';
+  $('lookup-manual').hidden=false;
  }finally{
   clearTimeout(slow);
   clearTimeout(timeout);
  }
 }
 
-$('edit-form').addEventListener('submit',async event=>{
- event.preventDefault();
- if(!isConnected()||busy||!editing)return;
- const data=new FormData(event.target),item=Object.fromEntries(data);
- item.name=item.name.trim();
- if(!item.name)return;
+async function saveEditor(overrides={}){
+ if(!isConnected()||busy||!editing)return false;
+ const data=new FormData($('edit-form')),item=Object.fromEntries(data);
+ item.name=(item.name||'').trim();
+ if(!item.name)return false;
  const {kind,id}=editing;
  item.id=id||crypto.randomUUID();
  const number=key=>item[key]===''?null:Number(item[key]);
@@ -215,13 +264,20 @@ $('edit-form').addEventListener('submit',async event=>{
   item.target=number('target');
   item.icon=item.icon||'🎁';
   if(kind==='gifts')item.recipientIds=data.getAll('recipientIds');
+  Object.assign(item,overrides);
  }
  const next=clone(state);
  const list=kind==='recipient'?next.recipients:next[kind];
  const index=list.findIndex(record=>record.id===id);
  if(index<0)list.push(item);
  else list[index]=item;
- if(await saveToSheet(next,'Saved to Google Sheets.'))$('editor').close();
+ const saved=await saveToSheet(next,'Saved to Google Sheets.');
+ if(saved)$('editor').close();
+ return saved;
+}
+$('edit-form').addEventListener('submit',event=>{
+ event.preventDefault();
+ saveEditor();
 });
 $('delete-item').onclick=async()=>{
  if(!isConnected()||busy||!editing)return;
