@@ -1,9 +1,105 @@
-const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const elements=new Map();function el(id){if(!elements.has(id))elements.set(id,{value:id==='filter'?'all':'',textContent:'',innerHTML:'',hidden:false,classList:{toggle(){}},addEventListener(){},setAttribute(){}});return elements.get(id)}
-const context=vm.createContext({console,URL,Intl,Date,JSON,Number,String,Set,Map,Error,document:{getElementById:el,querySelectorAll(){return[]}},localStorage:{getItem(){return null},setItem(){}},window:{addEventListener(){}},setTimeout(){},crypto:require('node:crypto').webcrypto});
-vm.runInContext(fs.readFileSync(__dirname+'/app.js','utf8')+'\n globalThis.test={validate,seed,totals,validURL,esc};',context);const {validate,seed,totals,validURL,esc}=context.test;
-assert.equal(validate(seed).gifts.length,5);assert.equal(seed.watchlist.length,2);assert.equal(totals(seed.gifts).unknown,2);assert.equal(totals(seed.gifts).spent,0);
-let copy=JSON.parse(JSON.stringify(seed));copy.gifts[0].paid=0;copy.gifts[1].paid=99.95;assert.equal(totals(validate(copy).gifts).unknown,0);assert.equal(totals(copy.gifts).spent,99.95);
-copy.gifts[0].paid=-1;assert.throws(()=>validate(copy));copy=JSON.parse(JSON.stringify(seed));copy.gifts[0].recipientId='missing';assert.throws(()=>validate(copy));copy=JSON.parse(JSON.stringify(seed));copy.gifts[0].id='mom';assert.throws(()=>validate(copy));copy=JSON.parse(JSON.stringify(seed));copy.gifts[0].url='javascript:alert(1)';assert.throws(()=>validate(copy));
-assert.equal(validURL('javascript:alert(1)'), '');assert.equal(validURL('https://example.com'), 'https://example.com/');assert.equal(esc('<script>'), '&lt;script&gt;');assert.throws(()=>validate({version:2}));assert.ok(el('cards').innerHTML.includes('Mom'));assert.ok(el('cards').innerHTML.includes('Foster'));assert.ok(el('cards').innerHTML.includes('Paid price unknown'));assert.ok(!el('cards').innerHTML.includes('Ray-Ban'));
-console.log('Passed: seed integrity, unknown/zero prices, totals, backup validation, safe links, escaped text and initial rendering.');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+
+const elements = new Map();
+function element(id) {
+  if (!elements.has(id)) {
+    elements.set(id, {
+      value: id === 'filter' ? 'all' : '',
+      innerHTML: '',
+      classList: { toggle() {} },
+      addEventListener() {},
+      setAttribute() {},
+      removeAttribute() {},
+      replaceChildren() { this.innerHTML = ''; },
+      querySelector() { return {}; },
+      querySelectorAll() { return []; },
+      close() {},
+    });
+  }
+  return elements.get(id);
+}
+const storage = new Map([['santas-workshop-v1', '{"gifts":["old private data"]}']]);
+const readKeys = [];
+let callback;
+let account;
+let rows = [];
+let created = 0;
+const context = vm.createContext({
+  URL, Intl, Date, setTimeout() {}, clearTimeout() {},
+  crypto: require('node:crypto').webcrypto,
+  document: { getElementById: element, querySelectorAll() { return []; } },
+  localStorage: {
+    getItem(key) { readKeys.push(key); return storage.get(key); },
+    setItem(key, value) { storage.set(key, value); },
+  },
+  window: { addEventListener() {} },
+  fetch: async (url, options) => {
+    assert.equal(options.headers.Authorization, 'Bearer account-token');
+    const parsed = new URL(url);
+    let data;
+    if (parsed.hostname === 'openidconnect.googleapis.com') data = { sub: account };
+    else if (parsed.pathname === '/v4/spreadsheets') {
+      created++;
+      data = { spreadsheetId: 'new-workbook-for-account-' + account };
+    } else if (parsed.pathname.includes('/values/')) {
+      data = { values: parsed.pathname.includes('old-workbook-for-alice') ? rows : [] };
+    } else if (parsed.pathname.endsWith(':batchUpdate')) {
+      const { updateCells } = JSON.parse(options.body).requests.at(-1);
+      rows = updateCells.rows.map(row => row.values.map(cell => cell.userEnteredValue.stringValue));
+      data = {};
+    } else {
+      data = { sheets: [{ properties: { title: 'SantaWorkshop', sheetId: 1, gridProperties: { rowCount: 1000 } } }] };
+    }
+    return { ok: true, json: async () => data };
+  },
+});
+context.window.google = context.google = { accounts: { oauth2: {
+  initTokenClient(config) { callback = config.callback; return { requestAccessToken() {} }; },
+}}};
+vm.runInContext(fs.readFileSync(__dirname + '/app.js', 'utf8') +
+  '\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet};', context);
+
+async function signIn(id, sheet = '') {
+  account = id;
+  element('sheet-id').value = sheet;
+  element('settings-form').onsubmit({ preventDefault() {} });
+  await callback({ access_token: 'account-token', expires_in: 3600 });
+}
+
+(async () => {
+  assert.equal(element('workspace').hidden, true);
+  const { validate, emptyList, totals, validURL, esc, saveToSheet } = context.test;
+  const list = emptyList();
+  list.gifts.push({
+    id: 'gift', name: 'A private test gift', recipientId: null, status: 'Purchased',
+    store: '', paid: null, target: null, url: '', notes: '', icon: '🎁',
+  });
+  assert.equal(totals(validate(list).gifts).unknown, 1);
+  list.gifts[0].paid = 0;
+  assert.equal(totals(validate(list).gifts).unknown, 0);
+  assert.equal(validURL('javascript:alert(1)'), '');
+  assert.equal(esc('<script>'), '&lt;script&gt;');
+  assert.throws(() => validate({ version: 2 }));
+
+  await signIn('alice', 'old-workbook-for-alice');
+  assert.equal(element('workspace').hidden, false);
+  assert.equal(await saveToSheet(list, 'Saved'), true);
+  assert.match(element('cards').innerHTML, /A private test gift/);
+  assert.match(rows[2][1], /A private test gift/);
+
+  element('disconnect').onclick();
+  assert.equal(element('workspace').hidden, true);
+  assert.equal(element('cards').innerHTML, '');
+  await signIn('bob');
+  assert.equal(created, 1);
+  assert.equal(element('workspace').hidden, false);
+  assert.doesNotMatch(element('cards').innerHTML, /A private test gift/);
+  element('disconnect').onclick();
+  await signIn('alice');
+  assert.equal(created, 1);
+  assert.match(element('cards').innerHTML, /A private test gift/);
+  assert.equal(readKeys.includes('santas-workshop-v1'), false);
+  console.log('Passed sign-in gating, Sheets saves, sign-out and account isolation.');
+})().catch(error => { console.error(error); process.exitCode = 1; });

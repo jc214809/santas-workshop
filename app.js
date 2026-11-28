@@ -1,16 +1,9 @@
 'use strict';
-const KEY='santas-workshop-v1', SETTINGS='santas-workshop-google-v1';
+const WORKBOOK_KEY='santas-workshop-workbook-v2:';
 const DEFAULT_CLIENT='1441743723-j1711lu8dbh4uc3a1o4th255shes9geh.apps.googleusercontent.com';
 const PRODUCT_API_URL='https://santas-workshop-product-api.<YOUR-CLOUDFLARE-SUBDOMAIN>.workers.dev';
 const statuses=['Searching','Purchased','Wrapped','Delivered'];
-const seed={version:1,recipients:[{id:'mom',name:'Mom',budget:null},{id:'foster',name:'Foster',budget:null}],gifts:[
-{id:'beats',name:'Beats Solo 4',recipientId:'mom',status:'Purchased',store:'Target',paid:null,target:null,url:'',notes:'Paid price awaiting confirmation.',icon:'🎧'},
-{id:'lego',name:'LEGO Toy Story',recipientId:'foster',status:'Purchased',store:'Target',paid:null,target:null,url:'',notes:'Exact set and paid price awaiting confirmation.',icon:'🧱'},
-{id:'thomas',name:'Thomas & Friends',recipientId:null,status:'Searching',store:'',paid:null,target:9.97,url:'',notes:'Historical offer from the conversation; not a verified current price.',icon:'🚂'},
-{id:'hotwheels',name:'Hot Wheels',recipientId:null,status:'Searching',store:'',paid:null,target:5.99,url:'',notes:'Historical offer from the conversation; not a verified current price.',icon:'🏎️'},
-{id:'cars',name:'Disney Cars',recipientId:null,status:'Searching',store:'',paid:null,target:15.99,url:'',notes:'Historical offer from the conversation; not a verified current price.',icon:'🚗'}],watchlist:[
-{id:'rayban',name:'Ray-Ban Meta Gen 2 — prescription',status:'Searching',store:'Ray-Ban / LensCrafters',paid:null,target:334.22,url:'https://www.ray-ban.com/',notes:'Historical conversation: lowest personal checkout $334.22; later quote $393.20 ($183.20 frames + $210 lenses). $284 non-prescription offer is not comparable. Recheck pricing and insurance.',icon:'🕶️'},
-{id:'ninja',name:'Ninja SLUSHi Smart 88 oz',status:'Searching',store:'Ninja / other retailers',paid:null,target:199.99,url:'https://www.sharkninja.com/',notes:'Historical conversation: advertised $229; Ninja $229.99 with tote. Target price $199.99. Offers and availability are not live.',icon:'🍧'}]};
+const emptyList=()=>({version:1,recipients:[],gifts:[],watchlist:[]});
 const $=id=>document.getElementById(id),clone=x=>JSON.parse(JSON.stringify(x));
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=x=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(x);
@@ -27,54 +20,297 @@ function validate(data){
  function item(g,personal){if(!statuses.includes(g.status))throw Error('Invalid gift status.');if(!g.name?.trim())throw Error('A gift needs a name.');if(!personal&&g.recipientId!==null&&!people.has(g.recipientId))throw Error('Gift points to an unknown recipient.');const url=text(g.url,2000),imageUrl=text(g.imageUrl||'',2000);if(url&&!validURL(url))throw Error('Product links must start with http or https.');if(imageUrl&&!validURL(imageUrl))throw Error('Image links must start with http or https.');return {id:id(g.id),name:text(g.name,200),...(!personal?{recipientId:g.recipientId}:{}),status:g.status,store:text(g.store,200),paid:price(g.paid),target:price(g.target),url,imageUrl,notes:text(g.notes),icon:text(g.icon||'🎁',20)}}
  return {version:1,recipients,gifts:data.gifts.map(g=>item(g,false)),watchlist:data.watchlist.map(g=>item(g,true))};
 }
-let state=clone(seed),view='christmas',editing=null,dirty=false,token='',expiresAt=0,baseRemote=null,connectedSheet='',busy=false,settings={clientId:DEFAULT_CLIENT,sheetId:''};
+let state=null,view='christmas',editing=null,session=null,busy=false,signingIn=false;
 function notice(message){$('notice').textContent=message;$('notice').classList.toggle('visible',!!message)}
-try{const saved=localStorage.getItem(KEY);if(saved)state=validate(JSON.parse(saved));const config=localStorage.getItem(SETTINGS);if(config)settings={...settings,...JSON.parse(config)}}catch{notice('Saved data could not be loaded. Starter data is shown; export it before making changes if you need to recover an older backup.');}
-function persist(changed=true){if(changed)dirty=true;try{localStorage.setItem(KEY,JSON.stringify(state))}catch{notice('This browser cannot save locally. Export a JSON backup before closing.')}render()}
+function isConnected(){return Boolean(state&&session&&Date.now()<session.expiresAt)}
+function lock(){
+ if(session)clearTimeout(session.timer);
+ session=null;
+ state=null;
+ editing=null;
+ $('editor').close();
+ $('fields').replaceChildren();
+ $('edit-status').textContent='';
+ $('search').value='';
+ $('filter').value='all';
+ view='christmas';
+ document.querySelectorAll('[data-view]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.view===view)));
+ render();
+}
 function totals(gifts){return {spent:gifts.filter(bought).reduce((n,g)=>n+(g.paid??0),0),unknown:gifts.filter(g=>bought(g)&&g.paid===null).length}}
 function giftHTML(g,personal=false){return `<article class="gift">${g.imageUrl?`<img class="gift-photo" src="${esc(validURL(g.imageUrl))}" alt="${esc(g.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true">`:`<div class="gift-art" aria-hidden="true">${esc(g.icon)}</div>`}<div class="gift-content"><p class="gift-title">${esc(g.name)}</p><p class="gift-meta">${esc(g.store||'Retailer not set')}</p>${g.notes?`<p class="gift-notes">${esc(g.notes)}</p>`:''}${g.url?`<a class="product-link" href="${esc(validURL(g.url))}" target="_blank" rel="noopener noreferrer">Product website</a>`:''}<div class="gift-bottom"><span class="badge ${g.status==='Searching'?'searching':''}">${esc(g.status)}</span><button class="gift-edit" data-edit="${esc(g.id)}" data-personal="${personal}" aria-label="Edit ${esc(g.name)}">Edit</button><span class="price ${bought(g)&&g.paid===null?'unknown':''}">${bought(g)?g.paid===null?'Paid price unknown':`${money(g.paid)} paid`:g.target===null?'Target not set':`${money(g.target)} target`}</span></div></div></article>`}
 function render(){
+ const connected=isConnected();
+ for(const id of ['item-actions','stats','workspace'])$(id).hidden=!connected;
+ $('sign-in-message').hidden=connected;
+ $('connect').hidden=connected;
+ if(!connected){
+  $('stats').replaceChildren();
+  $('cards').replaceChildren();
+  $('open-sheet').removeAttribute('href');
+  return;
+ }
  const t=totals(state.gifts),budget=state.recipients.reduce((n,r)=>n+(r.budget??0),0),purchased=state.gifts.filter(bought).length;
  $('stats').innerHTML=[['♡',state.recipients.length,'People on your list'],['🎁',purchased,'Gifts purchased'],['✧',state.gifts.length-purchased,'Ideas still to find'],['＄',money(t.spent),`${t.unknown} paid price${t.unknown===1?'':'s'} unknown`]].map(([icon,value,label])=>`<div class="stat"><span class="stat-icon" aria-hidden="true">${icon}</span><div><strong>${value}</strong><small>${label}</small></div></div>`).join('');
  const query=$('search').value.trim().toLowerCase(),filter=$('filter').value;
  const matches=(g,name='')=>(filter==='all'||g.status===filter)&&`${g.name} ${g.store} ${g.notes} ${name}`.toLowerCase().includes(query);
  $('section-eyebrow').textContent=view==='personal'?'A LITTLE SOMETHING FOR YOU':'THE NICE LIST';$('section-title').textContent=view==='personal'?'Your personal wishful thinking.':'A little something for everyone.';
- $('add-gift').textContent='＋ Add an item';$('add-person').hidden=view==='personal';
+ $('add-person').hidden=view==='personal';
  if(view==='personal'){$('cards').innerHTML=`<section class="recipient wide"><div class="recipient-head"><span class="avatar">☆</span><div><h3>Personal watchlist</h3><small>Separate from Christmas budgets · historical quotes only</small></div></div><div class="gift-list">${state.watchlist.filter(g=>matches(g)).map(g=>giftHTML(g,true)).join('')||'<p class="empty">No matching items. Add something you’re watching.</p>'}</div></section>`}
  else{const groups=[...state.recipients,{id:null,name:'Unassigned ideas',budget:null}];$('cards').innerHTML=groups.map(r=>{const gifts=state.gifts.filter(g=>g.recipientId===r.id),shown=gifts.filter(g=>matches(g,r.name)),t=totals(gifts);if((query||filter!=='all')&&!shown.length)return '';return `<section class="recipient ${r.id===null?'wide':''}"><div class="recipient-head"><span class="avatar" aria-hidden="true">${r.id===null?'✧':esc(r.name.charAt(0).toUpperCase())}</span><div><h3>${esc(r.name)}</h3><small>${gifts.length} gift${gifts.length===1?'':'s'} · ${gifts.filter(bought).length} purchased</small></div>${r.id!==null?`<button data-person="${esc(r.id)}" aria-label="Edit ${esc(r.name)} recipient">Edit person</button>`:''}</div><div class="gift-list">${shown.map(g=>giftHTML(g)).join('')||'<p class="empty">A little magic starts with an idea. Add their first gift.</p>'}</div><div class="recipient-foot"><span>${money(t.spent)} known spend${t.unknown?` · ${t.unknown} price${t.unknown===1?'':'s'} unknown`:''}${r.id!==null?`<br>${r.budget===null?'Budget not set':`${money(r.budget)} budget · ${money(Math.max(0,r.budget-t.spent))} remaining${t.spent>r.budget?' · over budget':''}`}`:''}</span><button data-add-for="${esc(r.id??'')}">＋ Add gift</button></div></section>`}).join('')||'<p class="empty wide">No matches. Try another search or status.</p>'}
- const connected=!!token&&Date.now()<expiresAt;
- $('storage-state').textContent=connected?`${dirty?'Local changes not yet shared':'Shared snapshot loaded'} · ${money(budget)} total set budgets`:'Saved on this device only · Google Sheets disconnected';
- for(const id of ['load-shared','save-shared','disconnect'])$(id).hidden=!connected;const open=$('open-sheet');open.hidden=!(connected&&connectedSheet);if(!open.hidden)open.href=`https://docs.google.com/spreadsheets/d/${encodeURIComponent(connectedSheet)}/edit`;
- $('connect').textContent=connected?'Google Sheets settings':'Connect Google Sheets';$('footer-note').textContent=connected?'Manual sharing · Load before editing · Save when finished':'Private edits on this device · Back up with JSON';
+ $('storage-state').textContent=busy?'Working with Google Sheets…':`Google Sheets · ${money(budget)} total set budgets`;
+ for(const id of ['load-shared','disconnect','open-sheet'])$(id).hidden=false;
+ $('load-shared').disabled=busy;
+ $('disconnect').disabled=busy;
+ $('open-sheet').href=`https://docs.google.com/spreadsheets/d/${encodeURIComponent(session.sheetId)}/edit`;
 }
 function input(label,name,value='',type='text',extra=''){return `<label>${label}<input name="${name}" type="${type}" value="${esc(value??'')}" ${extra}></label>`}
 function openEditor(kind,id=null,recipientId=null,linkMode=false){
+ if(!isConnected()||busy)return;
+ $('edit-status').textContent='';
  const personal=kind==='watchlist',list=kind==='recipient'?state.recipients:personal?state.watchlist:state.gifts,obj=list.find(x=>x.id===id);editing={kind,id};
  $('dialog-title').textContent=`${id?'Edit':'Add'} ${kind==='recipient'?'recipient':personal?'watchlist item':'gift'}`;$('delete-item').hidden=!id;
  if(kind==='recipient')$('fields').innerHTML=input('Name','name',obj?.name??'','text','required maxlength="200"')+input('Christmas budget ($, blank = unknown)','budget',obj?.budget,'number','min="0" max="1000000000" step="0.01"');
  else{const g=obj||{name:'',recipientId,status:'Searching',store:'',paid:null,target:null,url:'',imageUrl:'',notes:'',icon:'🎁'};
- $('fields').innerHTML=(linkMode?input('Product link','url',g.url,'url','required maxlength="2000" placeholder="Paste a store link"')+`<button type="button" id="fetch-product" class="fetch-product">Fetch details</button><p class="help">The Python helper must be running on this computer.</p>`:'')+input('Gift name','name',g.name,'text','required maxlength="200"')+(!personal?`<label>Recipient<select name="recipientId"><option value="">Unassigned idea</option>${state.recipients.map(r=>`<option value="${esc(r.id)}" ${r.id===g.recipientId?'selected':''}>${esc(r.name)}</option>`).join('')}</select></label>`:'')+`<div class="field-row"><label>Status<select name="status">${statuses.map(s=>`<option ${s===g.status?'selected':''}>${s}</option>`).join('')}</select></label>${input('Store','store',g.store,'text','maxlength="200"')}</div><div class="field-row">${input('Paid price ($, blank = unknown)','paid',g.paid,'number','min="0" max="1000000000" step="0.01"')}${input('Target price ($)','target',g.target,'number','min="0" max="1000000000" step="0.01"')}</div>`+(linkMode?'':input('Product link (optional)','url',g.url,'url','maxlength="2000"'))+input('Product image link (optional)','imageUrl',g.imageUrl,'url','maxlength="2000"')+input('Icon / emoji','icon',g.icon,'text','maxlength="20"')+`<label>Notes<textarea name="notes" rows="3" maxlength="4000">${esc(g.notes)}</textarea></label>`;}
+ $('fields').innerHTML=(linkMode?input('Product link','url',g.url,'url','required maxlength="2000" placeholder="Paste a store link"')+`<button type="button" id="fetch-product" class="fetch-product">Fetch details</button>`:'')+input('Gift name','name',g.name,'text','required maxlength="200"')+(!personal?`<label>Recipient<select name="recipientId"><option value="">Unassigned idea</option>${state.recipients.map(r=>`<option value="${esc(r.id)}" ${r.id===g.recipientId?'selected':''}>${esc(r.name)}</option>`).join('')}</select></label>`:'')+`<div class="field-row"><label>Status<select name="status">${statuses.map(s=>`<option ${s===g.status?'selected':''}>${s}</option>`).join('')}</select></label>${input('Store','store',g.store,'text','maxlength="200"')}</div><div class="field-row">${input('Paid price ($, blank = unknown)','paid',g.paid,'number','min="0" max="1000000000" step="0.01"')}${input('Target price ($)','target',g.target,'number','min="0" max="1000000000" step="0.01"')}</div>`+(linkMode?'':input('Product link (optional)','url',g.url,'url','maxlength="2000"'))+input('Product image link (optional)','imageUrl',g.imageUrl,'url','maxlength="2000"')+input('Icon / emoji','icon',g.icon,'text','maxlength="20"')+`<label>Notes<textarea name="notes" rows="3" maxlength="4000">${esc(g.notes)}</textarea></label>`;}
  $('editor').showModal();
- const fetchButton=$('fetch-product');if(fetchButton)fetchButton.onclick=async()=>{const form=$('edit-form'),url=form.elements.url.value.trim();if(!url){notice('Paste a product link first.');return}fetchButton.disabled=true;fetchButton.textContent='Fetching…';try{if(PRODUCT_API_URL.includes('<YOUR-'))throw Error('Product API is not deployed yet.');const response=await fetch(`${PRODUCT_API_URL}/fetch?url=${encodeURIComponent(url)}`);const data=await response.json();if(!response.ok)throw Error(data.error||'Could not fetch product details.');if(data.name)form.elements.name.value=data.name;if(data.store)form.elements.store.value=data.store;if(data.imageUrl)form.elements.imageUrl.value=data.imageUrl;if(data.price!==null&&data.price!==undefined&&data.currency==='USD')form.elements.target.value=data.price;if(data.currency&&data.currency!=='USD'){form.elements.notes.value=`Listed price detected in ${data.currency}; convert to USD before entering a target price.\n`+form.elements.notes.value}notice(`Fetched available details from ${data.store||'the store'}. Review them, then save the item.`)}catch(err){notice(`${err.message}. The hosted API must be deployed, and the store page must allow access.`)}finally{fetchButton.disabled=false;fetchButton.textContent='Fetch details from link'}};
+ const fetchButton=$('fetch-product');if(fetchButton)fetchButton.onclick=async()=>{const form=$('edit-form'),url=form.elements.url.value.trim();if(!url){$('edit-status').textContent='Paste a product link first.';return}const currentEdit=editing;fetchButton.disabled=true;fetchButton.textContent='Fetching…';try{if(PRODUCT_API_URL.includes('<YOUR-'))throw Error('Product API is not deployed yet.');const response=await fetch(`${PRODUCT_API_URL}/fetch?url=${encodeURIComponent(url)}`);const data=await response.json();if(!isConnected()||editing!==currentEdit||!$('editor').open)return;if(!response.ok)throw Error(data.error||'Could not fetch product details.');if(data.name)form.elements.name.value=data.name;if(data.store)form.elements.store.value=data.store;if(data.imageUrl)form.elements.imageUrl.value=data.imageUrl;if(data.price!==null&&data.price!==undefined&&data.currency==='USD')form.elements.target.value=data.price;if(data.currency&&data.currency!=='USD'){form.elements.notes.value=`Listed price detected in ${data.currency}; convert to USD before entering a target price.\n`+form.elements.notes.value}$('edit-status').textContent=`Fetched available details from ${data.store||'the store'}. Review them, then save the item.`}catch(err){if(editing===currentEdit&&$('editor').open)$('edit-status').textContent=err.message}finally{fetchButton.disabled=false;fetchButton.textContent='Fetch details from link'}};
 }
-$('edit-form').addEventListener('submit',e=>{e.preventDefault();const f=new FormData(e.target),v=Object.fromEntries(f);v.name=v.name.trim();if(!v.name)return;const {kind,id}=editing,list=kind==='recipient'?state.recipients:state[kind];v.id=id||crypto.randomUUID();const num=k=>v[k]===''?null:Number(v[k]);if(kind==='recipient')v.budget=num('budget');else{v.paid=num('paid');v.target=num('target');v.icon=v.icon||'🎁';if(kind==='gifts')v.recipientId=v.recipientId||null;if(v.url&&!validURL(v.url)){notice('Use an http or https product link.');return}}
- const next=clone(state),target=kind==='recipient'?next.recipients:next[kind],index=target.findIndex(x=>x.id===id);if(index<0)target.push(v);else target[index]=v;try{state=validate(next);persist();$('editor').close()}catch(err){notice(err.message)}});
-$('delete-item').onclick=()=>{const {kind,id}=editing;if(!confirm(kind==='recipient'?'Delete this recipient? Their gifts will move to Unassigned ideas.':'Delete this item?'))return;if(kind==='recipient'){state.recipients=state.recipients.filter(r=>r.id!==id);state.gifts.forEach(g=>{if(g.recipientId===id)g.recipientId=null})}else state[kind]=state[kind].filter(g=>g.id!==id);persist();$('editor').close()};
-for(const id of ['close-dialog','cancel'])$(id).onclick=()=>$('editor').close();
+$('edit-form').addEventListener('submit',async event=>{
+ event.preventDefault();
+ if(!isConnected()||busy||!editing)return;
+ const item=Object.fromEntries(new FormData(event.target));
+ item.name=item.name.trim();
+ if(!item.name)return;
+ const {kind,id}=editing;
+ item.id=id||crypto.randomUUID();
+ const number=key=>item[key]===''?null:Number(item[key]);
+ if(kind==='recipient')item.budget=number('budget');
+ else{
+  item.paid=number('paid');
+  item.target=number('target');
+  item.icon=item.icon||'🎁';
+  if(kind==='gifts')item.recipientId=item.recipientId||null;
+ }
+ const next=clone(state);
+ const list=kind==='recipient'?next.recipients:next[kind];
+ const index=list.findIndex(record=>record.id===id);
+ if(index<0)list.push(item);
+ else list[index]=item;
+ if(await saveToSheet(next,'Saved to Google Sheets.'))$('editor').close();
+});
+$('delete-item').onclick=async()=>{
+ if(!isConnected()||busy||!editing)return;
+ const {kind,id}=editing;
+ if(!confirm(kind==='recipient'?'Delete this recipient? Their gifts will move to Unassigned ideas.':'Delete this item?'))return;
+ const next=clone(state);
+ const list=kind==='recipient'?'recipients':kind;
+ next[list]=next[list].filter(item=>item.id!==id);
+ if(kind==='recipient')next.gifts.forEach(gift=>{if(gift.recipientId===id)gift.recipientId=null});
+ if(await saveToSheet(next,'Deleted from Google Sheets.'))$('editor').close();
+};
+for(const id of ['close-dialog','cancel'])$(id).onclick=()=>{if(!busy)$('editor').close()};
+$('editor').addEventListener('cancel',event=>{if(busy)event.preventDefault()});
+$('editor').addEventListener('close',()=>{
+ if($('editor').open)return;
+ editing=null;
+ $('fields').replaceChildren();
+ $('edit-status').textContent='';
+});
 $('add-person').onclick=()=>openEditor('recipient');$('add-gift').onclick=()=>openEditor(view==='personal'?'watchlist':'gifts');$('add-link').onclick=()=>openEditor(view==='personal'?'watchlist':'gifts',null,null,true);
 $('cards').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-edit'))openEditor(b.dataset.personal==='true'?'watchlist':'gifts',b.dataset.edit);if(b.hasAttribute('data-person'))openEditor('recipient',b.dataset.person);if(b.hasAttribute('data-add-for'))openEditor('gifts',null,b.dataset.addFor||null)};
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;document.querySelectorAll('[data-view]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));$('filter').value='all';$('search').value='';render()});$('search').oninput=render;$('filter').onchange=render;
-$('export').onclick=()=>{const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`santas-workshop-${new Date().toISOString().slice(0,10)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
-$('import').onclick=()=>$('import-file').click();$('import-file').onchange=async e=>{const file=e.target.files[0];try{if(!file)return;if(file.size>5e6)throw Error('Backup must be smaller than 5 MB.');const next=validate(JSON.parse(await file.text()));if(!confirm('Replace this device’s list with the imported backup? Export your current list first if needed. Shared Sheets data will not change until you save.'))return;state=next;persist();notice('Backup imported and saved locally.')}catch(err){notice(`Import failed: ${err.message}`)}finally{e.target.value=''}};
-// Google access tokens stay in memory. Settings contain only public identifiers.
-$('connect').onclick=()=>{$('sheet-id').value=settings.sheetId;$('settings').showModal()};for(const id of ['close-settings','cancel-settings'])$(id).onclick=()=>$('settings').close();
-$('settings-form').onsubmit=e=>{e.preventDefault();if(!window.google?.accounts?.oauth2){notice('Google sign-in is unavailable. Check your connection or browser content blocker.');return}const clientId=settings.clientId,raw=$('sheet-id').value.trim(),sheetId=raw?(raw.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/)?.[1]||raw):'';if(sheetId&&!/^[a-zA-Z0-9_-]{15,}$/.test(sheetId)){notice('Enter a valid Google Sheets link, or leave it blank to create a new workbook.');return}const client=google.accounts.oauth2.initTokenClient({client_id:clientId,scope:'https://www.googleapis.com/auth/spreadsheets',error_callback:()=>notice('Google sign-in was cancelled or blocked. Local data is still available.'),callback:async result=>{if(result.error){notice(`Google sign-in failed: ${result.error}`);return}token=result.access_token;expiresAt=Date.now()+(Number(result.expires_in)||3600)*1000;connectedSheet=sheetId;baseRemote=null;try{if(!connectedSheet){const response=await fetch('https://sheets.googleapis.com/v4/spreadsheets',{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({properties:{title:'Santa’s Workshop'},sheets:[{properties:{title:'SantaWorkshop'}}]})});const created=await response.json();if(!response.ok)throw Error(created.error?.message||'Google could not create the workbook.');connectedSheet=created.spreadsheetId}settings={...settings,sheetId:connectedSheet};try{localStorage.setItem(SETTINGS,JSON.stringify(settings))}catch{}$('settings').close();render();notice('Connected to your Santa’s Workshop workbook. Use Save to Sheets to share your list; use Google Sheets’ Share button to invite collaborators.');setTimeout(()=>{if(Date.now()>=expiresAt){token='';render();notice('Google session expired. Reconnect to load or save. Local changes remain on this device.')}},(Number(result.expires_in)||3600)*1000)}catch(err){token='';connectedSheet='';render();notice(err.message)}}});client.requestAccessToken({prompt:'select_account'})};
-async function api(path,options={}){if(!token||Date.now()>=expiresAt){token='';render();throw Error('Reconnect to Google; your sign-in has expired.')}const response=await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${connectedSheet}${path}`,{...options,headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json',...options.headers}});const body=await response.json();if(!response.ok){if(response.status===401){token='';render()}throw Error(body.error?.message||'Google Sheets request failed.')}return body}
-async function readRemote(){const meta=await api('?fields=sheets.properties.title');if(!meta.sheets?.some(s=>s.properties.title==='SantaWorkshop'))return {exists:false,rows:[],signature:''};const data=await api('/values/'+encodeURIComponent("'SantaWorkshop'!A:B"));const rows=data.values||[];return {exists:true,rows,signature:JSON.stringify(rows)}}
-function decodeRows(rows){if(rows[0]?.[0]!=='SantaWorkshop-v1')throw Error('This tab is not a Santa’s Workshop data tab. Use a dedicated empty SantaWorkshop tab.');const result={version:1,recipients:[],gifts:[],watchlist:[]};for(const row of rows.slice(2)){if(!row[0])continue;if(!['recipients','gifts','watchlist'].includes(row[0]))throw Error('Unknown spreadsheet record type.');result[row[0]].push(JSON.parse(row[1]))}return validate(result)}
-async function syncTask(task){if(busy)return;busy=true;for(const id of ['load-shared','save-shared'])$(id).disabled=true;try{await task()}catch(err){notice(err.message)}finally{busy=false;for(const id of ['load-shared','save-shared'])$(id).disabled=false;render()}}
-$('load-shared').onclick=()=>syncTask(async()=>{if(dirty&&!confirm('Loading will replace your local edits. Export a backup first if needed. Continue?'))return;const remote=await readRemote();if(!remote.rows.length){notice('The shared tab is empty. Save to Sheets to initialize it with your local list.');baseRemote=remote.signature;return}const next=decodeRows(remote.rows);state=next;baseRemote=remote.signature;dirty=false;persist(false);notice('Shared data loaded. Changes will save locally until you choose Save to Sheets.')});
-$('save-shared').onclick=()=>syncTask(async()=>{const remote=await readRemote();if(remote.rows.length&&baseRemote===null)throw Error('Load shared data before your first save to this workbook. Export your local list first if needed.');if(baseRemote!==null&&remote.signature!==baseRemote)throw Error('Shared data changed since your last load. Export your local edits, then load the shared version and reapply your changes. Nothing was overwritten.');if(!confirm('Save your full local list, including the personal watchlist, to the shared workbook? All workbook editors can see it.'))return;if(!remote.exists)await api(':batchUpdate',{method:'POST',body:JSON.stringify({requests:[{addSheet:{properties:{title:'SantaWorkshop'}}}]})});const snapshot=clone(state),rows=[['SantaWorkshop-v1',crypto.randomUUID()],['recordType','json'],...['recipients','gifts','watchlist'].flatMap(k=>snapshot[k].map(v=>[k,JSON.stringify(v)]))];if(rows.some(r=>r.some(c=>String(c).length>45000)))throw Error('A record is too large for a spreadsheet cell.');const count=Math.max(rows.length,remote.rows.length),padded=[...rows,...Array.from({length:count-rows.length},()=>['',''])];await api('/values/'+encodeURIComponent(`'SantaWorkshop'!A1:B${count}`)+'?valueInputOption=RAW',{method:'PUT',body:JSON.stringify({values:padded})});baseRemote=JSON.stringify(rows);dirty=JSON.stringify(state)!==JSON.stringify(snapshot);notice('Saved to Google Sheets. Other devices can now load this snapshot. Avoid simultaneous saves; Sheets does not provide an atomic edit lock.')});
-$('disconnect').onclick=()=>{token='';expiresAt=0;baseRemote=null;connectedSheet='';render();notice('Disconnected from Google Sheets. Your local copy remains on this device. Export a backup before clearing browser data.')};
-window.addEventListener('storage',e=>{if(e.key===KEY)notice('Another tab changed this device’s saved list. Export your edits, then reload before continuing to avoid overwriting them.')});
+$('export').onclick=()=>{if(!isConnected()||busy)return;const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`santas-workshop-${new Date().toISOString().slice(0,10)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+$('import').onclick=()=>{if(isConnected()&&!busy)$('import-file').click()};
+$('import-file').onchange=async event=>{
+ const file=event.target.files[0], current=session;
+ try{
+  if(!file||!isConnected()||busy)return;
+  if(file.size>5e6)throw Error('Backup must be smaller than 5 MB.');
+  const next=validate(JSON.parse(await file.text()));
+  if(current!==session||!isConnected()||busy)return;
+  if(confirm('Replace the list in your connected Google Sheet with this backup?'))await saveToSheet(next,'Backup saved to Google Sheets.');
+ }catch(error){if(current===session)notice(`Import failed: ${error.message}`)}
+ finally{event.target.value=''}
+};
+
+$('connect').onclick=()=>{
+ $('sheet-id').value='';
+ signInStatus('');
+ $('settings').showModal();
+};
+for(const id of ['close-settings','cancel-settings'])$(id).onclick=()=>{if(!signingIn)$('settings').close()};
+$('settings').addEventListener('cancel',event=>{if(signingIn)event.preventDefault()});
+function signInStatus(message){
+ $('sign-in-status').textContent=message;
+ $('settings-form').querySelector('[type=submit]').disabled=signingIn;
+}
+$('settings-form').onsubmit=event=>{
+ event.preventDefault();
+ if(signingIn)return;
+ if(!window.google?.accounts?.oauth2){
+  signInStatus('Google sign-in is unavailable. Check your connection or browser content blocker.');
+  return;
+ }
+ const raw=$('sheet-id').value.trim();
+ const requested=raw.match(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/([\w-]+)(?:[/?#]|$)/)?.[1]||raw;
+ if(requested&&!/^[\w-]{15,}$/.test(requested)){
+  signInStatus('Enter a Google Sheets link, or leave the field blank.');
+  return;
+ }
+ signingIn=true;
+ signInStatus('Waiting for Google…');
+ const fail=message=>{signingIn=false;signInStatus(message)};
+ try{
+  const client=google.accounts.oauth2.initTokenClient({
+   client_id:DEFAULT_CLIENT,
+   scope:'openid https://www.googleapis.com/auth/spreadsheets',
+   include_granted_scopes:false,
+   error_callback:()=>fail('Google sign-in was cancelled or blocked.'),
+   callback:async result=>{
+    if(!signingIn)return;
+    if(result.error||!result.access_token){fail('Google sign-in did not finish. Please try again.');return}
+    const current={token:result.access_token,expiresAt:Date.now()+Number(result.expires_in||3600)*1000,sheetId:'',signature:null};
+    session=current;
+    try{
+     const profile=await googleRequest(current,'https://openidconnect.googleapis.com/v1/userinfo');
+     if(typeof profile.sub!=='string'||!profile.sub)throw Error('Google could not identify the signed-in account.');
+     const key=WORKBOOK_KEY+profile.sub;
+     let remembered='';
+     try{remembered=localStorage.getItem(key)||''}catch{}
+     current.sheetId=requested||(/^[\w-]{15,}$/.test(remembered)?remembered:'');
+     if(!current.sheetId){
+      const created=await sheets(current,'',{
+       method:'POST',
+       body:JSON.stringify({properties:{title:'Santa’s Workshop'},sheets:[{properties:{title:'SantaWorkshop'}}]})
+      });
+      current.sheetId=created.spreadsheetId;
+     }
+     const remote=await readRemote(current);
+     state=remote.rows.length?decodeRows(remote.rows):emptyList();
+     current.signature=remote.signature;
+     try{localStorage.setItem(key,current.sheetId)}catch{}
+     current.timer=setTimeout(()=>{
+      if(session===current){lock();notice('Your Google session expired. Sign in again to open your list.')}
+     },Math.max(0,current.expiresAt-Date.now()));
+     signingIn=false;
+     signInStatus('');
+     $('settings').close();
+     render();
+     notice('');
+    }catch(error){
+     if(session===current)lock();
+     fail(error.message);
+    }
+   }
+  });
+  client.requestAccessToken({prompt:'select_account'});
+ }catch(error){fail(error.message)}
+};
+
+async function googleRequest(current,url,options={}){
+ if(current!==session||Date.now()>=current.expiresAt)throw Error('Sign in again to open your list.');
+ const response=await fetch(url,{
+  ...options,
+  cache:'no-store',
+  headers:{Authorization:`Bearer ${current.token}`,...(options.body?{'Content-Type':'application/json'}:{})}
+ });
+ if(current!==session)throw Error('Your Google session ended.');
+ if(response.status===401||Date.now()>=current.expiresAt){
+  lock();
+  throw Error('Your Google session expired. Sign in again to open your list.');
+ }
+ const body=await response.json();
+ if(current!==session)throw Error('Your Google session ended.');
+ if(!response.ok)throw Error(body.error?.message||'Google could not access this workbook.');
+ return body;
+}
+function sheets(current,path,options){
+ const id=current.sheetId?'/'+encodeURIComponent(current.sheetId):'';
+ return googleRequest(current,'https://sheets.googleapis.com/v4/spreadsheets'+id+path,options);
+}
+async function readRemote(current){
+ const meta=await sheets(current,'?fields=sheets.properties(title,sheetId,gridProperties(rowCount))');
+ const tab=meta.sheets?.find(sheet=>sheet.properties.title==='SantaWorkshop')?.properties;
+ if(!tab)return {tab:null,rows:[],signature:''};
+ const data=await sheets(current,'/values/'+encodeURIComponent("'SantaWorkshop'!A:B"));
+ const rows=data.values||[];
+ return {tab,rows,signature:JSON.stringify(rows)};
+}
+function decodeRows(rows){
+ if(rows[0]?.[0]!=='SantaWorkshop-v1')throw Error('The SantaWorkshop tab contains another format. Choose a different workbook.');
+ const result=emptyList();
+ for(const row of rows.slice(2)){
+  if(!row[0])continue;
+  if(!['recipients','gifts','watchlist'].includes(row[0]))throw Error('Unknown spreadsheet record type.');
+  result[row[0]].push(JSON.parse(row[1]));
+ }
+ return validate(result);
+}
+async function syncTask(task){
+ if(!isConnected()||busy)return false;
+ const current=session;
+ const controls=[...$('edit-form').querySelectorAll('button,input,select,textarea')];
+ controls.forEach(control=>{control.disabled=true});
+ busy=true;
+ render();
+ try{
+  await task(current);
+  return current===session;
+ }catch(error){
+  if($('editor').open)$('edit-status').textContent=error.message;
+  else notice(error.message);
+  return false;
+ }finally{
+  controls.forEach(control=>{control.disabled=false});
+  busy=false;
+  render();
+ }
+}
+async function saveToSheet(next,message){
+ return syncTask(async current=>{
+  if($('editor').open)$('edit-status').textContent='Saving to Google Sheets…';
+  else notice('Saving to Google Sheets…');
+  const snapshot=validate(next);
+  const remote=await readRemote(current);
+  if(remote.signature!==current.signature)throw Error('The workbook changed elsewhere. Refresh from Sheets, then reapply your changes.');
+  const rows=[['SantaWorkshop-v1',crypto.randomUUID()],['recordType','json']];
+  for(const key of ['recipients','gifts','watchlist']){
+   for(const record of snapshot[key])rows.push([key,JSON.stringify(record)]);
+  }
+  const count=Math.max(rows.length,remote.rows.length);
+  const requests=[];
+  const sheetId=remote.tab?.sheetId??0;
+  if(!remote.tab){
+   // Give the new tab an ID distinct from the default first tab.
+   const added=await sheets(current,':batchUpdate',{method:'POST',body:JSON.stringify({requests:[{addSheet:{properties:{title:'SantaWorkshop',gridProperties:{rowCount:Math.max(1000,count),columnCount:2}}}}]})});
+   current.signature='[]';
+   const createdTab=added.replies[0].addSheet.properties;
+   requests.push(writeRows(createdTab.sheetId,rows,count));
+  }else{
+   if(count>remote.tab.gridProperties.rowCount)requests.push({appendDimension:{sheetId,dimension:'ROWS',length:count-remote.tab.gridProperties.rowCount}});
+   requests.push(writeRows(sheetId,rows,count));
+  }
+  await sheets(current,':batchUpdate',{method:'POST',body:JSON.stringify({requests})});
+  if(current!==session)return;
+  current.signature=JSON.stringify(rows);
+  state=snapshot;
+  notice(message);
+ });
+}
+function writeRows(sheetId,rows,count){
+ return {updateCells:{
+  range:{sheetId,startRowIndex:0,endRowIndex:count,startColumnIndex:0,endColumnIndex:2},
+  rows:rows.map(row=>({values:row.map(stringValue=>({userEnteredValue:{stringValue}}))})),
+  fields:'userEnteredValue'
+ }};
+}
+$('load-shared').onclick=()=>syncTask(async current=>{
+ const remote=await readRemote(current);
+ state=remote.rows.length?decodeRows(remote.rows):emptyList();
+ current.signature=remote.signature;
+ notice('Refreshed from Google Sheets.');
+});
+$('disconnect').onclick=()=>{if(!busy){lock();notice('')}};
+window.addEventListener('pagehide',()=>{signingIn=false;lock();$('settings').close();notice('')});
 render();

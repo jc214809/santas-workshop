@@ -9,17 +9,9 @@ A complete, buildless Christmas shopping app for GitHub Pages. Open on a phone o
 - Add, edit, delete and reassign gifts. Delete a recipient to move their gifts to Unassigned ideas.
 - Searching, Purchased, Wrapped and Delivered statuses; all but Searching count as bought.
 - Paid price and target price fields. Blank means unknown; **$0 is a real known zero price**. Spending excludes unknown amounts and shows their count; remaining budgets are provisional while paid prices are missing.
-- Automatic local browser saving; validated JSON import/export.
-- Optional Google authorization and shared Google Sheets snapshots.
+- Google sign-in is required to view the planner. Gifts, recipients, budgets, and the watchlist save directly to the connected Google Sheet.
+- JSON backups can be exported or imported after sign-in.
 - No build, packages, server, client secret or API key required.
-
-## Starter records
-
-Mom: Beats Solo 4; Foster: LEGO Toy Story. Both purchased at Target with unknown paid prices. The exact LEGO set is unspecified.
-
-Unassigned ideas: Thomas & Friends ($9.97), Hot Wheels ($5.99), Disney Cars ($15.99). These are historical offers from the referenced conversation, stored as editable target/reference amounts, **not current verified prices or paid amounts**.
-
-Personal watchlist: Ray-Ban Meta Gen 2 prescription glasses (target $334.22; later personal quote $393.20) and Ninja SLUSHi Smart 88 oz (target $199.99; historical offers around $229). Notes retain the context. Watchlist spending is excluded from Christmas totals. The separate section is organizational, not an access restriction: shared saves include both lists.
 
 ## GitHub Pages deployment
 
@@ -30,19 +22,19 @@ Personal watchlist: Ray-Ban Meta Gen 2 prescription glasses (target $334.22; lat
 
 Assets use relative paths, so project Pages URLs work without a build. There is no routing fallback to configure. Updates on `main` redeploy through GitHub’s branch-based Pages publishing.
 
-Local preview: run `python3 -m http.server 8748` in this folder, then open `http://localhost:8748`. Local editing works without Google. Serve through HTTP/HTTPS for stable storage and Google authorization; do not use a file URL for sign-in.
+Local preview: run `python3 -m http.server 8748` in this folder, then open `http://localhost:8748`. Serve through HTTP/HTTPS and add the preview origin to the Google OAuth client.
 
-## Local storage versus shared storage
+## Sign-in and storage
 
-**Local mode:** Changes save automatically to `localStorage` under `santas-workshop-v1`. Each browser profile and website origin has its own copy. Clearing browser data removes it. Browser privacy mode or storage limits may prevent saving; use Export JSON as a backup. The app reports failed saves. The page is public; local data is not uploaded to GitHub. Anyone using the same unlocked browser profile can read its local copy.
+The public site shows a sign-in screen until Google authorizes access and the workbook loads. The app remembers a workbook reference for each Google account on this browser. On a new browser, paste an existing workbook link to reopen it, or leave the field blank to create a new workbook.
 
-**Shared Sheets mode:** A Google access token authorizes direct browser-to-Google API calls. Tokens stay in memory and expire; reconnect when prompted. Sign-in is authorization for Sheets, not a password gate for the public web page. Anyone may view the public app and starter records; only accounts with spreadsheet access can read its shared data, and only editors can save. Sharing the website link does not grant workbook access. The selected spreadsheet ID is saved locally so the app can reconnect to the same workbook. The OAuth client ID is fixed app configuration. Neither is your password.
+Adding, editing, deleting, or importing records writes to the connected Google Sheet before the app shows the updated list. Sign-out and session expiry clear the displayed list. Google tokens and the open list are held in memory. A JSON export contains the connected workbook’s app data and should be kept private.
 
-**Load shared data** explicitly replaces the local snapshot. **Save to Sheets** explicitly publishes the full local snapshot to the workbook. No background polling, real-time merging, or automatic uploading occurs. Sign-in alone does not load or save data. Disconnect retains the local copy and does not revoke the Google account’s existing app consent. Revoke consent through Google Account settings if desired.
+Sending the website link gives the recipient their own sign-in and workbook. To keep gifts a surprise, leave your Google Sheet’s sharing set to Restricted and grant access only to people you want to see its contents. Google applies sharing permissions to the whole workbook, including the watchlist.
 
-The app compares the shared snapshot against the last loaded/saved snapshot before writing. When it detects changes it refuses the save: export local edits, load the shared list, then reapply your changes. This check is **best effort, not a transaction or atomic lock**. Simultaneous saves can still overwrite one another between the check and write. For family use, take turns editing: load before editing, save when done. Use a database/backend if simultaneous editing becomes essential.
+The app checks for changes made elsewhere before saving. If it detects one, it asks you to refresh and reapply your edit. Two simultaneous saves can still overlap.
 
-JSON import replaces the local list after validation and confirmation; it never automatically overwrites Sheets. Export is a complete data backup, excluding tokens and Google settings. Treat exported files as private gift information.
+To move data from an earlier version, sign in and open the workbook you previously used. Browser-only data from older versions is never loaded automatically because it has no associated Google account. If you already exported a JSON backup, you can import it into your own workbook. Import replaces that workbook’s app list after confirmation.
 
 ## Google Sheets setup — reusing Disney Planning
 
@@ -53,12 +45,8 @@ The app is configured with the same **public OAuth web client ID** used by Disne
 3. Ensure Authorized JavaScript origins includes `https://jc214809.github.io`. Origins contain scheme and host, **not** `/santas-workshop/`. Both GitHub Pages apps share this origin. For local testing also add `http://localhost:8748`.
 4. Configure the OAuth consent screen’s audience and data access. This app requests `https://www.googleapis.com/auth/spreadsheets` so it can create a workbook or edit the one you choose. Google’s consent screen explains the access. The browser app needs no client secret.
 5. If the OAuth app is in Testing mode, add each intended Google account as a test user. Google may require verification for wider public use. Reusing the Disney client also reuses its app name/branding on Google’s consent screen; create a separate client/project later if you want independent branding and consent.
-6. Create a **new private Google spreadsheet**, such as “Santa’s Workshop 2026”. Share it only with the intended collaborators as Editors. Leave link sharing Restricted. A separate workbook keeps Christmas access independent of Disney trip sharing.
-7. Click **Connect Google Sheets** and sign in. The app’s OAuth client ID is already configured; there is no client ID to copy or enter. Leave the spreadsheet field blank and it creates a workbook for you.
-8. Leave the optional spreadsheet field blank and the app creates a general-purpose workbook named “Santa’s Workshop” with a `SantaWorkshop` tab. Or paste an existing spreadsheet link to connect that workbook.
-9. Click **Save to Sheets** to publish your local list. Use the **Open workbook** link and Google Sheets’ Share button to give collaborators access. On another device, connect to the same workbook and choose **Load shared data**.
-
-You can use the Disney workbook instead by pasting its ID, but the Christmas tab will be visible to every person who can access that workbook. Spreadsheet permissions apply to the whole file, not separately to tabs. This app never edits Disney trip tabs.
+6. Open the app and choose **Sign in with Google**. Paste the link to your existing workbook or leave the field blank to reopen your remembered workbook or create a new one.
+7. Make edits in the app. Use **Open workbook** to inspect the saved data and **Refresh from Sheets** to load edits made elsewhere.
 
 The app stores rows in `SantaWorkshop!A:B`:
 
@@ -70,7 +58,7 @@ The app stores rows in `SantaWorkshop!A:B`:
 | gifts | one gift as JSON |
 | watchlist | one watchlist item as JSON |
 
-There is one row per record. Writes use RAW input, so entered strings are not evaluated as spreadsheet formulas. You can inspect these rows in Sheets; use the app to edit them. Invalid manually edited JSON is rejected on load. Saves clear leftover app rows when records are removed. Do not put unrelated data in columns A:B of the dedicated tab.
+There is one row per record. Writes use plain string values, so entered strings are not evaluated as spreadsheet formulas. You can inspect these rows in Sheets; use the app to edit them. Invalid manually edited JSON is rejected on load. Saves clear leftover app rows when records are removed. Do not put unrelated data in columns A:B of the dedicated tab.
 
 ### Google connection troubleshooting
 
@@ -83,15 +71,13 @@ There is one row per record. Writes use RAW input, so entered strings are not ev
 
 ## Privacy and public source
 
-The repository and website are public. **Starter gift records, names and historical watchlist quotes in `app.js` are visible to everyone.** For private production data, remove personal starter records before publishing and initialize from a private Sheet. Do not put credentials, tokens, service account files or client secrets in this repository. The public starter records are provided as requested; Google sign-in cannot hide public JavaScript source.
-
-Google Fonts and Google Identity Services are external resources. Fonts fall back to local system fonts if unavailable; local editing still works without sign-in services. The app does not fetch product pricing and has no analytics.
+The website and source are public. The current source ships without gift data. Older public commits may still contain details that were bundled in earlier versions. Keep your workbook private in Google Sheets to restrict access to your saved list.
 
 ## Files and validation
 
 - `index.html`: accessible structure and dialogs.
 - `styles.css`: responsive festive design.
-- `app.js`: data validation, UI, local persistence, JSON and Sheets authorization/snapshots.
+- `app.js`: data validation, UI, JSON backup tools, and Google Sheets sign-in and storage.
 - `fetch_product.py`: standard-library local helper for product URL fetching and optional JSON backup imports.
 - `tests.cjs`: dependency-free checks for seed data, validation, totals, safe links and rendering.
 
