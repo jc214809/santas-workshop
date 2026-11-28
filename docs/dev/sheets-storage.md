@@ -1,0 +1,38 @@
+# Google sign-in and Sheets storage
+
+## Sign-in
+
+- Google Identity Services token client (`google.accounts.oauth2.initTokenClient`) with scope `openid https://www.googleapis.com/auth/spreadsheets`. There's no client secret, and the client ID is `DEFAULT_CLIENT` in `app.js`.
+- After sign-in, `openidconnect.googleapis.com/v1/userinfo` gives `sub`. The workbook ID is remembered in `localStorage` under `santas-workshop-workbook-v2:<sub>`, so each Google account on a browser gets its own workbook.
+- Workbook choice:
+  1. A pasted Sheets link or ID.
+  2. Otherwise, the remembered ID.
+  3. Otherwise, a new spreadsheet with a `SantaWorkshop` tab.
+- The token and the list live only in memory (`session`, `state`). `lock()` clears both on sign-out, on a 401, or when the token expires (a timer set from `expires_in`).
+- The old browser-only key `santas-workshop-v1` must never be read. `tests.cjs` asserts this.
+
+## Workbook format (`SantaWorkshop!A:B`)
+
+| Row | A | B |
+| --- | --- | --- |
+| 1 | `SantaWorkshop-v1` | random revision UUID |
+| 2 | `recordType` | `json` |
+| 3+ | `recipients` / `gifts` / `watchlist` | one record as JSON |
+
+- `decodeRows()` rejects a tab whose A1 isn't `SantaWorkshop-v1`, and any unknown record type. Then `validate()` runs.
+- Writes use `updateCells` with `stringValue`, so user text is never evaluated as a formula.
+
+## Saving
+
+- Every change goes through `saveToSheet(next, message)` → `syncTask`:
+  - It sets `busy`, disables the editor's controls, and re-renders.
+  - It re-reads the tab and compares it with `current.signature` (the JSON of the last rows read or written). A mismatch aborts with "The workbook changed elsewhere…".
+  - It rewrites every row and clears any leftover rows from a longer previous list. It appends grid rows if needed.
+- `state` updates only after the write succeeds.
+- Two saves at the same moment can still overlap, because Sheets has no compare-and-set.
+
+## Validation (`validate`)
+
+- `version: 1`, at most 500 recipients, and at most 5,000 gifts + watchlist items. IDs must be unique.
+- Prices are `null` or a finite number from 0 to 1e9. `null` means unknown, and `0` is a real zero.
+- Gift `recipientId` must reference a recipient or be `null`. Statuses: `Searching`, `Purchased`, `Wrapped`, `Delivered`. Anything but `Searching` counts as bought.

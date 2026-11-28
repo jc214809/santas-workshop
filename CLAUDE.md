@@ -1,0 +1,70 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+**Keep this file short: it loads in every session.** Feature detail goes in `docs/dev/<topic>.md`, and this file gets one pointer line (see [Topic notes](#topic-notes)). `tests/claude_md.test.cjs` fails above 16,000 characters, on a pointer to a missing file, or when a topic note isn't listed here.
+
+Santa's Workshop is a buildless Christmas shopping planner served from GitHub Pages (`https://jc214809.github.io/santas-workshop/`). It has no bundler, no npm packages and no server of its own. Data lives in the signed-in user's Google Sheet. Product-link lookups go to a Cloudflare Worker in `api/`.
+
+## Commands
+
+```bash
+python3 -m http.server 8748          # local preview at http://localhost:8748 (origin must be on the OAuth client)
+node --check app.js                  # syntax check
+node tests.cjs                       # app tests (vm sandbox, fake DOM, mocked Google + product API)
+node tests/claude_md.test.cjs        # this file's size and pointers
+python3 -m py_compile fetch_product.py
+```
+
+Run all of these before saying a change is done. There is no CI test workflow; the only workflow deploys the Worker.
+
+Deploy:
+- **Site:** push to `main`. GitHub Pages publishes from the branch root. There's no build step.
+- **Worker:** Actions → *Deploy product details API* → Run workflow (manual `workflow_dispatch`). Changes in `api/` are **not live until someone runs it**. Its URL is hardcoded as `PRODUCT_API_URL` in `app.js`.
+
+## Hard rules
+
+- Keep it buildless: plain `index.html` + `styles.css` + `app.js` with relative asset paths. No frameworks, packages or build tooling without a clear reason.
+- Never put a client secret, API key or Cloudflare token in the repo. The Google OAuth client ID in `app.js` is public by design (shared with Disney Planning).
+- The repo and site are public. Never commit gift data, workbook IDs, exported JSON backups or screenshots showing someone's list.
+- Every user-supplied string rendered to HTML goes through `esc()`, and every link through `validURL()` (http/https only).
+- Product prices fill **target price**, never paid price. Only USD prices auto-fill.
+
+## Never commit
+
+- `santas-workshop-*.json` exports or any `--backup` output from `fetch_product.py`
+- `.wrangler/`, `.dev.vars`, or any Cloudflare credential
+- `.claude/settings.local.json`
+
+## Cross-cutting gotchas
+
+- `app.js` is dense, long-line code (many statements per line). Match that style in the file. Edit with exact-string replacements; line-based sed edits are fragile here.
+- `tests.cjs` runs `app.js` inside `vm.createContext` with a hand-made `document`/`fetch`/`localStorage`. A browser global the app starts using (e.g. `AbortController`) must be added to that context or tests throw `ReferenceError`. Functions a test calls must be added to the `globalThis.test={…}` export line.
+- The test `fetch` mock asserts a Google `Authorization` header unless the URL is the product API, so new non-Google fetches need their own branch in the mock.
+- `busy` (a Sheets save in flight) and `lookup` (a product fetch in flight) gate the editor. Async results check `isCurrent()`/`session` before touching the form, so a closed dialog or signed-out session never gets late writes.
+- The README's "Add manually or fetch from a link" section still describes the local Python helper (`fetch_product.py --serve`). The app actually calls the Worker. The helper is now only useful for command-line backup enrichment.
+
+## Topic notes
+
+Read the note before changing its area. Update it in the same PR.
+
+| Area | Note |
+| --- | --- |
+| Product link lookup: Worker, allowlist, extraction, Target rendered price, client tracker | `docs/dev/product-lookup.md` |
+| Google sign-in, workbook format, save/conflict flow | `docs/dev/sheets-storage.md` |
+
+## File map
+
+| Path | What it is |
+| --- | --- |
+| `index.html` | Markup: hero, stats, workspace, `#editor` dialog (with `#lookup-tracker`), `#settings` sign-in dialog |
+| `app.js` | Everything client-side: validation (`validate`), rendering (`render`, `giftHTML`), editor (`openEditor`), product lookup (`fetchProductDetails`), Google auth + Sheets I/O (`googleRequest`, `readRemote`, `saveToSheet`) |
+| `styles.css` | Festive responsive styling, CSS tree scene, lookup tracker |
+| `tests.cjs` | Dependency-free app tests |
+| `tests/claude_md.test.cjs` | Keeps CLAUDE.md short and its pointers real |
+| `api/worker.js` | Cloudflare Worker: `GET /fetch?url=` product metadata, `GET /health` |
+| `api/wrangler.toml` | Worker config, including the `BROWSER` (Browser Rendering) binding |
+| `.github/workflows/deploy-product-api.yml` | Manual Worker deploy + health check |
+| `.github/pull_request_template.md` | PR sections, including `## Docs` |
+| `fetch_product.py` | Stdlib Python helper: CLI product fetch into a JSON backup, plus a legacy `--serve` localhost mode |
+| `README.md` | User-facing setup: Pages, Google OAuth, Worker deploy |
