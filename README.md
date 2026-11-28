@@ -16,7 +16,7 @@ A complete, buildless Christmas shopping app for GitHub Pages. Open on a phone o
 
 ## GitHub Pages deployment
 
-1. Put `index.html`, `styles.css`, `app.js`, `.nojekyll` and this README in the repository root on `main`.
+1. Put `index.html`, `styles.css`, `app.js`, the icon files (`icon.svg`, `favicon-32.png`, `apple-touch-icon.png`), `.nojekyll` and this README in the repository root on `main`.
 2. In GitHub, open **Settings → Pages**.
 3. Select **Deploy from a branch**, choose **main**, choose **/ (root)** and Save.
 4. Wait for GitHub’s Pages deployment to finish. For this repository the site is `https://jc214809.github.io/santas-workshop/`.
@@ -78,6 +78,7 @@ The website and source are public. The current source ships without gift data. O
 
 - `index.html`: accessible structure and dialogs.
 - `styles.css`: responsive festive design.
+- `icon.svg`: the gift logo, used in the header and as the browser-tab icon. `favicon-32.png` and `apple-touch-icon.png` are PNG copies for older browsers and iPhone home screens.
 - `app.js`: data validation, UI, JSON backup tools, and Google Sheets sign-in and storage.
 - `fetch_product.py`: standard-library local helper for product URL fetching and optional JSON backup imports.
 - `tests.cjs`: dependency-free checks for seed data, validation, totals, safe links and rendering.
