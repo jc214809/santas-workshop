@@ -395,17 +395,17 @@ h3 {
   margin-top: var(--space-5);
 }
 
-.hero-actions>.primary {
+.hero .hero-actions>.primary {
   background: var(--gold-light);
   border-color: var(--gold-light);
   color: var(--primary);
 }
 
-.hero-actions>.primary:hover {
+.hero .hero-actions>.primary:hover {
   background: var(--warning);
 }
 
-.hero-actions>button:not(.primary) {
+.hero .hero-actions>button:not(.primary) {
   background: var(--on-primary-faint);
   border-color: var(--on-primary-border);
   color: var(--surface);
@@ -682,10 +682,6 @@ h3 {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: var(--space-3);
-  display: grid;
-  grid-template-columns: 52px 1fr;
-  gap: var(--space-3);
-  align-items: center;
   min-width: 0;
 }
 
@@ -1824,9 +1820,12 @@ input.paid-other {
   }
 
   .spend-card {
-    grid-template-columns: 44px 1fr;
-    gap: var(--space-2);
     padding: var(--space-2);
+  }
+
+  .spend-pick {
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: var(--space-2);
   }
 
   .spend-ring {
@@ -1993,9 +1992,10 @@ input.paid-other {
 }
 
 .spend-pick {
-  display: flex;
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   width: 100%;
   padding: 0;
   border: 0;
@@ -2549,4 +2549,27 @@ button.pill {
   cursor: pointer;
   color: var(--green);
   font-weight: 600;
+}
+
+/* Merge fixes */
+body:has(#season-strip:not([hidden])) .season {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  /* Phone gift rows: details and price stack instead of squeezing the title. */
+  .gift-row {
+    flex-wrap: wrap;
+  }
+
+  .gift-row .gift-side {
+    flex-basis: 100%;
+    max-width: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    text-align: right;
+  }
 }
