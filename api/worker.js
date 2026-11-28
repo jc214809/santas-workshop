@@ -99,7 +99,7 @@ async function fetchProduct(input) {
   }
   throw new Error('Could not reach the product page.');
 }
-const TARGET_PRICE_SELECTOR = '[data-test="product-price"]';
+const TARGET_PRICE_SELECTOR = '#above-the-fold-information [data-test="module-product-detail-price-v2"] [data-test="price-cdui"]';
 
 async function renderedTargetPrice(product, browser) {
   if (!browser || product.price !== null || product.store !== 'Target') return product;
@@ -118,13 +118,13 @@ async function renderedTargetPrice(product, browser) {
       url: url.href,
       elements: [{ selector: TARGET_PRICE_SELECTOR }],
       gotoOptions: { waitUntil: 'domcontentloaded', timeout: 10000 },
-      waitForSelector: { selector: TARGET_PRICE_SELECTOR, timeout: 6000 }
+      waitForSelector: { selector: TARGET_PRICE_SELECTOR + ' [data-test="text-quill-insert-0"]', timeout: 8000 }
     });
     if (!response.ok) return product;
     const { result } = await response.json();
     const prices = result?.[0]?.results ?? [];
     if (prices.length !== 1) return product;
-    const amount = prices[0].text?.trim().match(/^\$([\d,]+\.\d{2})(?:\s+reg\s+\$[\d,]+\.\d{2})?$/i);
+    const amount = prices[0].text?.trim().match(/^\$([\d,]+\.\d{2})(?:\s+reg\s*\$[\d,]+\.\d{2})?(?:\s*\$[\d,.]+\s+off)?$/i);
     if (!amount) return product;
     const price = Number(amount[1].replace(/,/g, ''));
     if (!Number.isFinite(price)) return product;
