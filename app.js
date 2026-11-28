@@ -143,7 +143,7 @@ async function fetchProductDetails(){
    form.elements.notes.value=`${note}\n${form.elements.notes.value}`.slice(0,4000);
   }
   showLookupFields(product);
-  const message=product.price==null?'The store didn’t return a price. You can enter it manually.':'Review the details before saving.';
+  const message=(product.note?product.note+' ':'')+(product.price==null?'The store didn’t return a price. You can enter it manually.':'Review the details before saving.');
   $('lookup-progress').textContent=message;
   status.textContent=message;
   $('lookup-dismiss').textContent='Review details';
