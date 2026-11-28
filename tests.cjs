@@ -50,13 +50,15 @@ let ocrLoadFails = false;
 const warnings = [];
 const infos = [];
 const docListeners = {};
+const ocrCalls = [];
+let ocrLineHeight = 40;
 const context = vm.createContext({
   console: { ...console, warn: (...args) => warnings.push(args), info: (...args) => infos.push(args) },
   Tesseract: { async createWorker(lang) {
     assert.equal(lang, 'eng');
     if (ocrLoadFails) { ocrLoadFails = false; throw Error('Couldn’t load the text reader. Check your connection and try again.'); }
     ocrWorkers++;
-    return { async recognize(file) { assert.equal(file.type, 'image/png'); if (ocrGate) await ocrGate; return { data: { text: ocrText } }; } };
+    return { async recognize(image) { ocrCalls.push(image); if (ocrGate) await ocrGate; return { data: { text: ocrText, blocks: [{ paragraphs: [{ lines: [{ bbox: { y0: 0, y1: ocrLineHeight } }] }] }] } }; } };
   } },
   URL, URLSearchParams, Intl, Date, AbortController, setTimeout() {}, clearTimeout() {},
   // Reads the fake form's fields the way the browser's FormData reads inputs.
@@ -121,7 +123,7 @@ context.window.google = context.google = { accounts: { oauth2: {
   hasGrantedAllScopes: (result, scope) => (result.scope || '').split(' ').includes(scope),
 }}};
 vm.runInContext(fs.readFileSync(__dirname + '/app.js', 'utf8') +
-  '\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,readScreenshot,cleanProductURL,readInvite,addEditor,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null}};', context);
+  '\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,readScreenshot,findPhotoBox,validImage,cleanProductURL,readInvite,addEditor,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null}};', context);
 
 async function signIn(id, sheet = '') {
   account = id;
@@ -418,12 +420,12 @@ async function signIn(id, sheet = '') {
 
   // Screenshot parsing: first $ price, longest real line as the name.
   const tiktokText = '9:41 .ul 5G\n< Q Search\n$12.99 $24.99 -48%\n4.8 ★★★★★ (2.3K)\n12.5K sold\nStanley Quencher H2.0 FlowState Tumbler 40 oz, Rose Quartz\nFree shipping\nVisit shop\nAdd to cart\nBuy now';
-  assert.equal(JSON.stringify(context.test.parseScreenshotText(tiktokText)), JSON.stringify({ name: 'Stanley Quencher H2.0 FlowState Tumbler 40 oz, Rose Quartz', price: 12.99 }));
+  assert.equal(JSON.stringify(context.test.parseScreenshotText(tiktokText)), JSON.stringify({ name: 'Stanley Quencher H2.0 FlowState Tumbler 40 oz, Rose Quartz', price: 12.99, total: null }));
   // Real Tesseract output from a mock TikTok page: the title wraps onto a second line.
   assert.equal(context.test.parseScreenshotText('9:41 5G\n$12.99 $2400 -48%\nStanley Quencher H2.0 FlowState Tumbler 40 oz,\nRose Quartz\n4.8 (2.3K) | 12.5K sold\nFree shipping\n\nAdd to cart Buy now\n').name, 'Stanley Quencher H2.0 FlowState Tumbler 40 oz Rose Quartz');
-  assert.equal(JSON.stringify(context.test.parseScreenshotText('Gift set\n$1,299 today')), JSON.stringify({ name: 'Gift set', price: 1299 }));
-  assert.equal(JSON.stringify(context.test.parseScreenshotText('~~ |@# 12:00\n')), JSON.stringify({ name: '', price: null }));
-  assert.equal(JSON.stringify(context.test.parseScreenshotText(undefined)), JSON.stringify({ name: '', price: null }));
+  assert.equal(JSON.stringify(context.test.parseScreenshotText('Gift set\n$1,299 today')), JSON.stringify({ name: 'Gift set', price: 1299, total: null }));
+  assert.equal(JSON.stringify(context.test.parseScreenshotText('~~ |@# 12:00\n')), JSON.stringify({ name: '', price: null, total: null }));
+  assert.equal(JSON.stringify(context.test.parseScreenshotText(undefined)), JSON.stringify({ name: '', price: null, total: null }));
 
   // Add from a screenshot fills the form, labels it TikTok Shop, and saves through the finish step.
   const png = { type: 'image/png' };
@@ -499,6 +501,73 @@ async function signIn(id, sheet = '') {
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(form.elements.name.value, 'Stanley Quencher H2.0 FlowState Tumbler 40 oz, Rose Quartz');
   assert.equal(element('lookup-screenshot').hidden, true);
+
+  // An order page: the item price is the target, and "Did you pay" offers the order total (not the subtotal).
+  const orderText = 'Delivered on Nov 17, 2026 11:22AM\nYour order arrived at its final destination.\nSHOPNAME\n» Plush Reindeer Slippers Size 9 Warm Indoor House Shoes With Memory Foam\na 9, Brown\n$6.00 x1\nGet help\nShop Subtotal $6.00\nSell Sales tax $113\nAbout Shipping $7.99\nLegal Total $15.12';
+  // Chrome's 2× read still dropped the point: "Total $1512" next to amounts with cents is $15.12; "$1,299" and a lone "$1500" stay whole.
+  assert.equal(context.test.parseScreenshotText(orderText.replace('$15.12', '$1512')).total, 15.12);
+  assert.equal(context.test.parseScreenshotText('Big TV set\n$1500').price, 1500);
+  assert.equal(JSON.stringify(context.test.parseScreenshotText(orderText)), JSON.stringify({ name: 'Plush Reindeer Slippers Size 9 Warm Indoor House Shoes With Memory Foam', price: 6, total: 15.12 }));
+  context.test.openEditor('gifts', null, null, true);
+  resetForm(); form.elements.url.value = ''; form.elements.target.value = '';
+  ocrText = orderText;
+  await context.test.readScreenshot(png);
+  assert.equal(form.elements.target.value, 6);
+  assert.equal(element('paid-question').textContent, 'Did you pay $15.12?');
+  assert.match(element('lookup-progress').textContent, /Order total \$15\.12 includes tax and shipping/);
+  ocrText = tiktokText;
+
+  // Photo finder: a colourful block among text, a flat button and a small icon.
+  const W = 400, H = 300, pixels = new Uint8ClampedArray(W * H * 4).fill(255);
+  const paint = (x0, y0, w, h, colour) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) pixels.set(colour(x, y), (y * W + x) * 4); };
+  paint(40, 50, 80, 80, (x, y) => [(x * 37) % 256, (y * 53) % 256, ((x + y) * 29) % 256, 255]);
+  for (let y = 60; y < 200; y += 14) paint(150, y, 220, 6, () => [0, 0, 0, 255]);
+  paint(150, 240, 120, 30, () => [254, 44, 85, 255]);
+  paint(10, 10, 20, 20, (x, y) => [(x * 90) % 256, (y * 70) % 256, 120, 255]);
+  assert.equal(JSON.stringify(context.test.findPhotoBox({ data: pixels, width: W, height: H })), JSON.stringify({ x: 40, y: 50, w: 80, h: 80 }));
+  paint(40, 50, 80, 80, () => [255, 255, 255, 255]);
+  assert.equal(context.test.findPhotoBox({ data: pixels, width: W, height: H }), null, 'text, a flat button and an icon are not photos');
+
+  // Photos: http(s) links, or an inline JPEG that fits a cell; nothing else.
+  const jpeg = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+  assert.equal(context.test.validImage(jpeg), jpeg);
+  assert.equal(context.test.validImage('https://example.com/a.jpg'), 'https://example.com/a.jpg');
+  for (const bad of ['data:text/html;base64,PHNjcmlwdD4=', 'data:image/svg+xml;base64,PHN2Zz4=', 'javascript:alert(1)', 'data:image/jpeg;base64,' + 'A'.repeat(40000), 'data:image/jpeg;base64,AA"onerror=x'])
+    assert.equal(context.test.validImage(bad), '', bad.slice(0, 30));
+  const withPhoto = JSON.parse(JSON.stringify(list));
+  withPhoto.gifts.push({ id: 'photo-gift', name: 'Photo gift', recipientIds: [], status: 'Searching', store: 'TikTok Shop', paid: null, target: 6, url: '', imageUrl: jpeg, notes: '', icon: '🎁' });
+  assert.equal(context.test.validate(withPhoto).gifts.at(-1).imageUrl, jpeg);
+  withPhoto.gifts.at(-1).imageUrl = 'data:text/html;base64,PHNjcmlwdD4=';
+  assert.throws(() => context.test.validate(withPhoto), /Image links/);
+
+  // In a browser: small text is read again at 2×, and the photo is cropped into the image field.
+  const drawn = [];
+  const fakeCanvas = () => ({ width: 0, height: 0, getContext() { const canvas = this; return { set fillStyle(v) {}, set imageSmoothingQuality(v) {}, fillRect() {},
+    drawImage(...args) { drawn.push({ canvas: canvas.width + 'x' + canvas.height, args: args.length }); }, getImageData: () => ({ data: pixels, width: W, height: H }) }; },
+    toDataURL: (type, quality) => { assert.equal(type, 'image/jpeg'); return jpeg; } });
+  paint(40, 50, 80, 80, (x, y) => [(x * 37) % 256, (y * 53) % 256, ((x + y) * 29) % 256, 255]);
+  context.Blob = class Blob {};
+  context.createImageBitmap = async () => ({ width: W, height: H, close() {} });
+  context.document.createElement = tag => { assert.equal(tag, 'canvas'); return fakeCanvas(); };
+  const shotFile = Object.assign(new context.Blob(), { type: 'image/png', size: 1234 });
+  context.test.openEditor('gifts', null, null, true);
+  resetForm(); form.elements.url.value = '';
+  ocrCalls.length = 0; ocrLineHeight = 13;
+  await context.test.readScreenshot(shotFile);
+  assert.equal(ocrCalls.length, 2, 'small text is read twice');
+  assert.equal(ocrCalls[1].width, W * 2);
+  assert.equal(form.elements.imageUrl.value, jpeg);
+  assert.ok(drawn.some(d => d.canvas === '80x80' && d.args === 9), 'crops the found box');
+  assert.equal(infos.at(-1)[1].scaled, true);
+  assert.equal(infos.at(-1)[1].photoChars, jpeg.length);
+  // Large text is read once; an existing image link is kept.
+  context.test.openEditor('gifts', null, null, true);
+  resetForm(); form.elements.imageUrl.value = 'https://example.com/kept.jpg';
+  ocrCalls.length = 0; ocrLineHeight = 40;
+  await context.test.readScreenshot(shotFile);
+  assert.equal(ocrCalls.length, 1);
+  assert.equal(form.elements.imageUrl.value, 'https://example.com/kept.jpg');
+  delete context.createImageBitmap;
 
   // Cancelling while the image is read drops the late result.
   context.test.openEditor('gifts', null, null, true);

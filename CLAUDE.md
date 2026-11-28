@@ -28,7 +28,7 @@ Deploy:
 - Keep it buildless: plain `index.html` + `styles.css` + `app.js` with relative asset paths. No frameworks, packages or build tooling without a clear reason.
 - Never put a client secret, API key or Cloudflare token in the repo. The Google OAuth client ID in `app.js` is public by design (shared with Disney Planning).
 - The repo and site are public. Never commit gift data, workbook IDs, exported JSON backups or screenshots showing someone's list.
-- Every user-supplied string rendered to HTML goes through `esc()`, and every link through `validURL()` (http/https only).
+- Every user-supplied string rendered to HTML goes through `esc()`, and every link through `validURL()` (http/https only). The one exception is gift photos: `validImage()` also allows an inline `data:image/jpeg;base64` thumbnail (≤ `PHOTO_MAX` chars) cropped from a screenshot.
 - Product prices fill **target price**, never paid price. Only USD prices auto-fill.
 
 ## Never commit
