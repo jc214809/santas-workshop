@@ -145,6 +145,8 @@ async function signIn(id, sheet = '') {
   assert.equal(clean('https://www.target.com/p/toy/-/A-93342491?preselect=93342490&clkid=abc&lnk=snippet#lnk=sametab'), 'https://www.target.com/p/toy/-/A-93342491?preselect=93342490#lnk=sametab');
   assert.equal(clean('https://www.walmart.com/ip/slushi/9421461204?athbdg=L1600&wmlspartner=x'), 'https://www.walmart.com/ip/slushi/9421461204');
   assert.equal(clean('https://www.ulta.com/p/primer-pimprod2030073?sku=2591795&utm_source=email&utm_medium=x&gclid=1&fbclid=2'), 'https://www.ulta.com/p/primer-pimprod2030073?sku=2591795');
+  assert.equal(clean('https://shop.tiktok.com/us/pdp/zila-top/1732500518270439586?source=product_detail&enter_method=url_semantic_301'), 'https://shop.tiktok.com/us/pdp/zila-top/1732500518270439586');
+  assert.equal(clean('https://www.tiktok.com/view/product/1732500518270439586?u_code=abc&share_app_id=1233'), 'https://www.tiktok.com/view/product/1732500518270439586');
   assert.equal(clean('https://shop.example.com/item?pid=12345&color=red'), 'https://shop.example.com/item?pid=12345&color=red');
   assert.equal(clean('https://shop.example.com/item?pid=12345&ranMID=1&siteID=x'), 'https://shop.example.com/item');
   assert.equal(clean('https://click.linksynergy.com/deeplink?id=abc&mid=38733&murl=' + encodeURIComponent('https://www.samsclub.com/ip/x/17774305385?pid=aff_rak')), 'https://www.samsclub.com/ip/x/17774305385');

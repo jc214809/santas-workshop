@@ -90,5 +90,29 @@ async function lookup(url, env = {}) {
   assert.equal(status, 400);
   assert.match(body.error, /^Amazon blocked the automatic lookup/);
 
-  console.log('Passed Worker checks: Amazon markup, price fallback, empty page, Sam’s Club and Walmart page data, bot-check pages.');
+  // TikTok Shop: a share link redirects to shop.tiktok.com; the product_info component wins over other products' prices.
+  const tiktokShare = 'https://www.tiktok.com/view/product/1732500518270439586?u_code=abc&share_app_id=1233&utm_source=copy';
+  const tiktokPage = 'https://shop.tiktok.com/us/pdp/zila-cropped-cable-knit-top/1732500518270439586?source=product_detail&enter_method=url_semantic_301';
+  pages = { [tiktokShare]: { status: 301, body: '', headers: { Location: tiktokPage } }, [tiktokPage]: { body: fixture('tiktok.html') } };
+  ({ status, body } = await lookup(tiktokShare));
+  assert.equal(status, 200);
+  assert.equal(body.store, 'TikTok Shop');
+  assert.equal(body.name, 'Zila Cropped Cable Knit Top');
+  assert.equal(body.price, 21);
+  assert.equal(body.currency, 'USD');
+  assert.match(body.imageUrl, /^https:\/\/p16-oec-general-useast5\.ttcdn-us\.com\//);
+  assert.equal(body.url, 'https://shop.tiktok.com/us/pdp/zila-cropped-cable-knit-top/1732500518270439586');
+
+  // TikTok product without a price leaves it empty; a video link (no product_info) is a clear error.
+  pages = { [tiktokPage]: { body: fixture('tiktok.html').replace(/"min_sku_price": "21.00"/, '"min_sku_price": ""') } };
+  ({ body } = await lookup(tiktokPage));
+  assert.equal(body.price, null);
+  assert.equal(body.name, 'Zila Cropped Cable Knit Top');
+  const tiktokVideo = 'https://www.tiktok.com/@someone/video/7400000000000000000';
+  pages = { [tiktokVideo]: { body: '<html><head><title>Cute sweater haul | TikTok</title><meta property="og:title" content="Cute sweater haul"></head><body></body></html>' } };
+  ({ status, body } = await lookup(tiktokVideo));
+  assert.equal(status, 400);
+  assert.match(body.error, /isn’t a TikTok Shop product/);
+
+  console.log('Passed Worker checks: Amazon markup, price fallback, empty page, Sam’s Club and Walmart page data, bot-check pages, TikTok Shop.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

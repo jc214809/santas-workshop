@@ -27,7 +27,7 @@ function cleanProductURL(raw){
  if(/(^|\.)amazon\.[a-z.]+$/.test(host)){
   const asin=u.pathname.match(/\/(?:dp|gp\/product|gp\/aw\/d)\/([A-Z0-9]{10})(?=[/?]|$)/i)?.[1];
   if(asin){u.pathname=`/dp/${asin.toUpperCase()}`;u.search=''}
- }else if(/(^|\.)(walmart|samsclub)\.com$/.test(host)&&u.pathname.startsWith('/ip/')){
+ }else if(/(^|\.)(walmart|samsclub)\.com$/.test(host)&&u.pathname.startsWith('/ip/')||/(^|\.)tiktok\.com$/.test(host)&&/\/pdp\/|\/view\/product\//.test(u.pathname)){
   u.search='';
  }else if(/(^|\.)target\.com$/.test(host)&&u.pathname.startsWith('/p/')){
   const variant=u.searchParams.get('preselect');

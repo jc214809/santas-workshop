@@ -2,7 +2,7 @@ const ALLOWED_ORIGIN = 'https://jc214809.github.io';
 const ALLOWED_HOSTS = [
   'target.com', 'amazon.com', 'walmart.com', 'bestbuy.com', 'lego.com',
   'sharkninja.com', 'ray-ban.com', 'kohls.com', 'costco.com', 'ebay.com',
-  'apple.com', 'beats.com', 'macy.com', 'bestbuy.ca', 'samsclub.com'
+  'apple.com', 'beats.com', 'macy.com', 'bestbuy.ca', 'samsclub.com', 'tiktok.com'
 ];
 const MAX_BYTES = 4_000_000;
 // A normal desktop browser user agent: some stores (e.g. Sephora) refuse unknown agents.
@@ -67,8 +67,9 @@ function extract(html, pageUrl) {
   if (typeof rawPrice === 'string') rawPrice = rawPrice.replace(/,/g, '');
   const priceNum = rawPrice === undefined || rawPrice === null || rawPrice === '' ? null : Number(rawPrice);
   const finalUrl = new URL(pageUrl);
-  const host = finalUrl.hostname.replace(/^www\./, '').split('.')[0];
-  const labels = { target: 'Target', amazon: 'Amazon', walmart: 'Walmart', bestbuy: 'Best Buy', lego: 'LEGO', sharkninja: 'Ninja', 'ray-ban': 'Ray-Ban', kohls: 'Kohl’s', costco: 'Costco', samsclub: 'Sam’s Club', ebay: 'eBay', apple: 'Apple', beats: 'Beats', macys: 'Macy’s' };
+  // TikTok Shop products live on shop.tiktok.com, so label by the domain rather than "shop".
+  const host = /(^|\.)tiktok\.com$/.test(finalUrl.hostname) ? 'tiktok' : finalUrl.hostname.replace(/^www\./, '').split('.')[0];
+  const labels = { tiktok: 'TikTok Shop', target: 'Target', amazon: 'Amazon', walmart: 'Walmart', bestbuy: 'Best Buy', lego: 'LEGO', sharkninja: 'Ninja', 'ray-ban': 'Ray-Ban', kohls: 'Kohl’s', costco: 'Costco', samsclub: 'Sam’s Club', ebay: 'eBay', apple: 'Apple', beats: 'Beats', macys: 'Macy’s' };
   return {
     url: finalUrl.href,
     name: decode(String(name).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 200),
@@ -122,6 +123,26 @@ function walmartDetails(html) {
   if (typeof image === 'string' && image.startsWith('https://')) details.imageUrl = image;
   return details;
 }
+// TikTok Shop renders the product into its router data, inside the product_info component.
+// Other components (alternatives, "you may like") carry their own prices, so read only that one.
+// Returns null when the page has no product (e.g. a video or profile link).
+function tiktokDetails(html) {
+  const raw = html.match(/<script\b[^>]*id=["']__MODERN_ROUTER_DATA__["'][^>]*>([\s\S]*?)<\/script>/i)?.[1];
+  const pages = raw ? Object.values(parseJSON(raw)?.loaderData || {}) : [];
+  const components = pages.flatMap(page => Array.isArray(page?.page_config?.components_map) ? page.page_config.components_map : []);
+  const product = components.find(c => c?.component_type === 'product_info')?.component_data?.product_info;
+  if (!product || typeof product !== 'object' || typeof product.title !== 'string' || !product.title.trim()) return null;
+  const details = { name: htmlText(product.title).slice(0, 200) };
+  // min_sku_price is the lowest variant price, the one TikTok shows as the product's price.
+  const price = Number(product.price?.min_sku_price);
+  if (product.price?.min_sku_price != null && product.price.min_sku_price !== '' && Number.isFinite(price) && price >= 0) {
+    details.price = Math.round(price * 100) / 100;
+    details.currency = typeof product.price.currency === 'string' ? product.price.currency.toUpperCase() : 'USD';
+  }
+  const image = product.images?.[0]?.url_list?.[0];
+  if (typeof image === 'string' && image.startsWith('https://')) details.imageUrl = image;
+  return details;
+}
 // Bot-check pages come back as HTTP 200 and would otherwise be saved as a product named
 // "Robot or human?". Recognise them by title or redirect path.
 const BLOCK_TITLES = /^(robot or human\??|access denied|just a moment\.*|access to this page has been denied\.?|robot check|attention required!?.*|let us know you(?:'|’)re not a robot)$/i;
@@ -136,6 +157,14 @@ function withStoreDetails(product, html) {
     const url = new URL(product.url);
     if (url.pathname.startsWith('/ip/')) url.search = '';
     return { ...product, ...walmartDetails(html), url: url.href };
+  }
+  if (product.store === 'TikTok Shop') {
+    const details = tiktokDetails(html);
+    if (!details) throw new Error('That TikTok link isn’t a TikTok Shop product. Open the product in TikTok Shop and use Share → Copy link.');
+    // The product ID is in the path; the query is share and tracking data.
+    const url = new URL(product.url);
+    if (/\/pdp\/|\/view\/product\//.test(url.pathname)) url.search = '';
+    return { ...product, price: null, ...details, url: url.href };
   }
   return product;
 }
