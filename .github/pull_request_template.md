@@ -3,7 +3,7 @@
 
 
 ## Test plan
-<!-- What you ran (node --check app.js, node tests.cjs, node tests/claude_md.test.cjs),
+<!-- What you ran (find src -name '*.js' -exec node --check {} +, node tests.cjs, node tests/claude_md.test.cjs),
      and what's left to check on the live site or Worker. -->
 
 

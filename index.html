@@ -1,70 +1,243 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#123c32"><meta name="referrer" content="strict-origin-when-cross-origin">
-<title>Santa’s Workshop · Christmas shopping</title>
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css">
-<script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js" defer></script>
-</head>
-<body>
-<header class="topbar"><a href="#" class="brand"><img class="brand-icon" src="icon.svg" alt="" width="34" height="34"> SANTA’S WORKSHOP</a><span class="season">CHRISTMAS 2026</span><button id="connect" class="ghost">Sign in with Google</button></header>
-<main>
-<section class="hero"><div class="hero-copy"><p class="eyebrow">A LITTLE PLANNING. A LOT OF MAGIC.</p><h1>Good gifts.<br><em>Great Christmas.</em></h1><p>Your people, their presents, and every little detail.<br>Let’s make the season feel a little lighter.</p><div id="item-actions" class="hero-actions" hidden><button class="primary" id="add-link">＋ Add from link</button><button id="add-gift">Add manually</button><button id="add-person">Add a recipient</button></div></div><div class="tree-scene" aria-hidden="true"><div class="star">✦</div><div class="tree t1"></div><div class="tree t2"></div><div class="tree t3"></div><i class="ornament o1"></i><i class="ornament o2"></i><i class="ornament o3"></i><i class="ornament o4"></i><div class="trunk"></div><div class="present p1"></div><div class="present p2"></div><div class="present p3"></div><span class="snow s1">✧</span><span class="snow s2">✦</span><span class="snow s3">✧</span><span class="scene-caption">MADE WITH LOVE, WRAPPED WITH JOY</span></div></section>
-<div id="notice" class="notice" role="status" aria-live="polite"></div>
-<p id="sign-in-message">Sign in with Google to open your Christmas list.</p>
-<section id="stats" hidden class="stats" aria-label="Christmas overview"></section>
-<section id="workspace" class="workspace" hidden><div class="workspace-head"><nav aria-label="Shopping sections"><button data-view="christmas" aria-pressed="true">🎁 Christmas list</button><button data-view="personal" aria-pressed="false">☆ Personal watchlist</button></nav><div class="tools"><button id="export">Export JSON</button><button id="import">Import JSON</button><input id="import-file" type="file" accept="application/json,.json" hidden></div></div>
-<div class="syncbar"><span id="storage-state">Saved to Google Sheets</span><div class="sync-actions"><a id="open-sheet" class="sheet-link" hidden target="_blank" rel="noopener noreferrer">Open workbook</a><button id="invite" hidden>Invite</button><button id="add-editor" hidden>Add editor</button><button id="load-shared" hidden>Refresh from Sheets</button><button id="disconnect" hidden>Sign out</button></div></div>
-<div class="section-heading"><div><p class="eyebrow" id="section-eyebrow">THE NICE LIST</p><h2 id="section-title">A little something for everyone.</h2></div><div class="filters"><label><span class="sr-only">Search gifts and recipients</span><input type="search" id="search" placeholder="Search your list…"></label><label><span class="sr-only">Filter by status</span><select id="filter"><option value="all">All statuses</option><option>Searching</option><option>Purchased</option><option>Wrapped</option><option>Delivered</option></select></label></div></div>
-<div id="cards" class="cards"></div>
-</section>
-<footer><span>✦ A little more organized. A little more merry.</span><span id="footer-note">Lists are stored in Google Sheets</span></footer>
-</main>
-<dialog id="editor"><form id="edit-form"><div class="dialog-head"><h2 id="dialog-title"></h2><button type="button" id="close-dialog" aria-label="Close dialog">✕</button></div><div id="fields"></div><p id="edit-status" class="help" role="status"></p><div class="dialog-actions"><button type="button" id="delete-item" class="danger">Delete</button><button type="button" id="cancel">Cancel</button><button type="submit" class="primary">Save changes</button></div></form>
-<input id="screenshot-file" type="file" accept="image/*" hidden aria-label="Product screenshot">
-<section id="lookup-tracker" class="lookup-tracker" aria-labelledby="lookup-title" hidden>
-  <div class="lookup-ticket">
-    <span class="lookup-pizza" aria-hidden="true">🍕</span>
-    <h2 id="lookup-title" tabindex="-1">Product lookup</h2>
-    <p id="lookup-progress" role="status"></p>
-    <ul id="lookup-fields" class="lookup-fields"></ul>
-    <div id="lookup-finish" class="lookup-finish" hidden>
-      <div id="shot-choices" class="shot-choices" hidden>
-        <h3 class="finish-step">Check what we read</h3>
-        <fieldset class="choice-group"><legend>Product name</legend><div id="pick-name-list" class="choice-cards"></div></fieldset>
-        <fieldset class="choice-group"><legend>Item price <span class="legend-note">saved as the target price</span></legend><div id="pick-price-list" class="choice-chips"></div></fieldset>
-        <fieldset class="choice-group"><legend>Photo</legend><div id="pick-photo-list" class="choice-photos"></div></fieldset>
-        <p class="help">Your picks teach this browser which options to put first next time.</p>
-        <h3 class="finish-step">A couple of questions</h3>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#123c32" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <title>Santa’s Workshop · Christmas shopping</title>
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script src="src/core/util.js" defer></script>
+    <script src="src/core/model.js" defer></script>
+    <script src="src/core/state.js" defer></script>
+    <script src="src/list/render.js" defer></script>
+    <script src="src/editor/editor.js" defer></script>
+    <script src="src/editor/lookup.js" defer></script>
+    <script src="src/screenshot/ranker.js" defer></script>
+    <script src="src/screenshot/text.js" defer></script>
+    <script src="src/screenshot/photo-finder.js" defer></script>
+    <script src="src/screenshot/reader.js" defer></script>
+    <script src="src/google/sheets.js" defer></script>
+    <script src="src/google/signin.js" defer></script>
+    <script src="src/google/invite.js" defer></script>
+    <script src="src/google/workbook-search.js" defer></script>
+    <script src="src/google/sharing.js" defer></script>
+    <script src="src/main.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a href="#" class="brand"
+        ><img class="brand-icon" src="icon.svg" alt="" width="34" height="34" /> SANTA’S WORKSHOP</a
+      ><span class="season">CHRISTMAS 2026</span><button id="connect" class="ghost">Sign in with Google</button>
+      <div id="account-actions" class="sync-actions account-actions" hidden>
+        <a id="open-sheet" class="sheet-link" hidden target="_blank" rel="noopener noreferrer">Open workbook</a
+        ><button id="invite" hidden>Invite</button><button id="add-editor" hidden>Add editor</button
+        ><button id="load-shared" hidden>Refresh from Sheets</button><button id="disconnect" hidden>Sign out</button>
       </div>
-      <fieldset class="choice-group"><legend id="paid-question">What did you pay?</legend>
-        <label class="pick" id="paid-found-row"><input type="radio" name="paidChoice" value="found" id="paid-found"><span id="paid-found-label"></span></label>
-        <label class="pick"><input type="radio" name="paidChoice" value="other" id="paid-other-choice">Another amount</label>
-        <input id="paid-other" class="paid-other" type="number" min="0" max="1000000000" step="0.01" inputmode="decimal" aria-label="Amount paid in dollars" hidden>
-        <label class="pick"><input type="radio" name="paidChoice" value="none" id="paid-none">I haven’t bought it yet</label>
-      </fieldset>
-      <fieldset id="lookup-for" class="choice-group"><legend>Who is it for?</legend><div id="lookup-for-list" class="pick-list"></div><p class="help">Leave everyone unchecked for Up for grabs.</p></fieldset>
-      <p id="finish-error" class="help" role="alert"></p>
-      <button type="button" id="quick-save" class="primary">Save gift</button>
-      <button type="button" id="review-details">Review all details</button>
-    </div>
-    <button type="button" id="lookup-screenshot" hidden>Use a screenshot instead</button>
-    <button type="button" id="lookup-manual" hidden>Enter details manually</button>
-    <button type="button" id="lookup-dismiss">Cancel lookup</button>
-  </div>
-</section>
-</dialog>
-<dialog id="share-dialog"><form id="share-form"><div class="dialog-head"><h2>Add an editor</h2><button type="button" id="close-share" aria-label="Close add editor">✕</button></div>
-<p class="help">Google emails them a link to this list. Editors see and change every gift in this workbook.</p>
-<label>Their Google email<input id="share-email" type="email" required maxlength="254" autocomplete="email" placeholder="name@gmail.com"></label>
-<p id="share-status" class="help" role="status"></p>
-<h3 class="share-heading" id="share-heading" hidden>Who has access</h3>
-<ul id="share-people" class="share-people"></ul>
-<div class="dialog-actions"><button type="button" id="cancel-share">Close</button><button type="submit" class="primary" id="share-submit">Add editor</button></div></form></dialog>
-<dialog id="settings"><form id="settings-form"><div class="dialog-head"><h2>Connect your workshop</h2><button type="button" id="close-settings" aria-label="Close settings">✕</button></div><p>Use your Google account to open your workshop. Changes save directly to the connected spreadsheet.</p><label>Existing spreadsheet (optional)<input id="sheet-id" placeholder="Paste a Google Sheets link, or leave blank"></label><p id="sign-in-status" class="help" role="status"></p><p class="help">Leave blank to reopen the workbook remembered for your Google account on this browser, or create a new one. Keep your workbook restricted to keep gifts a surprise.</p><div class="dialog-actions"><button type="button" id="cancel-settings">Cancel</button><button class="primary" type="submit">Sign in &amp; connect</button></div></form></dialog>
-</body></html>
+    </header>
+    <main>
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">A LITTLE PLANNING. A LOT OF MAGIC.</p>
+          <h1>Good gifts.<br /><em>Great Christmas.</em></h1>
+          <p>Your people, their presents, and every little detail.<br />Let’s make the season feel a little lighter.</p>
+          <div id="item-actions" class="hero-actions" hidden>
+            <button class="primary" id="add-link">＋ Add gift</button><button id="add-person">Add a recipient</button>
+          </div>
+        </div>
+        <div class="tree-scene" aria-hidden="true">
+          <div class="star">✦</div>
+          <div class="tree t1"></div>
+          <div class="tree t2"></div>
+          <div class="tree t3"></div>
+          <i class="ornament o1"></i><i class="ornament o2"></i><i class="ornament o3"></i><i class="ornament o4"></i>
+          <div class="trunk"></div>
+          <div class="present p1"></div>
+          <div class="present p2"></div>
+          <div class="present p3"></div>
+          <span class="snow s1">✧</span><span class="snow s2">✦</span><span class="snow s3">✧</span
+          ><span class="scene-caption">MADE WITH LOVE, WRAPPED WITH JOY</span>
+        </div>
+      </section>
+      <div id="notice" class="notice" role="status" aria-live="polite"></div>
+      <p id="sign-in-message">Sign in with Google to open your Christmas list.</p>
+      <section id="stats" hidden class="stats" aria-label="Christmas overview"></section>
+      <section id="workspace" class="workspace" hidden>
+        <section id="spending-summary" class="spending-summary" aria-labelledby="spending-title" hidden></section>
+        <div class="workspace-head">
+          <nav aria-label="Shopping sections">
+            <button data-view="christmas" aria-pressed="true">
+              🎁 <span class="label-long">Christmas list</span><span class="label-short">Gifts</span></button
+            ><button data-view="personal" aria-pressed="false">
+              ☆ <span class="label-long">Personal watchlist</span><span class="label-short">Watchlist</span></button
+            ><button data-view="spending" aria-pressed="false" class="nav-spending">📊 Spending</button>
+          </nav>
+          <div class="tools">
+            <button id="export">Export JSON</button><button id="import">Import JSON</button
+            ><input id="import-file" type="file" accept="application/json,.json" hidden />
+          </div>
+        </div>
+        <div class="syncbar"><span id="storage-state">Saved to Google Sheets</span></div>
+        <div id="section-heading" class="section-heading">
+          <div>
+            <p class="eyebrow" id="section-eyebrow">THE NICE LIST</p>
+            <h2 id="section-title">A little something for everyone.</h2>
+          </div>
+          <div class="filters">
+            <label
+              ><span class="sr-only">Search gifts and recipients</span
+              ><input type="search" id="search" placeholder="Search your list…" /></label
+            ><label
+              ><span class="sr-only">Filter by status</span
+              ><select id="filter">
+                <option value="all">All statuses</option>
+                <option>Searching</option>
+                <option>Purchased</option>
+                <option>Wrapped</option>
+                <option>Delivered</option>
+              </select></label
+            >
+          </div>
+        </div>
+        <div id="cards" class="cards"></div>
+      </section>
+      <footer>
+        <span>✦ A little more organized. A little more merry.</span
+        ><span id="footer-note">Lists are stored in Google Sheets</span>
+      </footer>
+    </main>
+    <dialog id="editor">
+      <form id="edit-form">
+        <div class="dialog-head">
+          <h2 id="dialog-title"></h2>
+          <button type="button" id="close-dialog" aria-label="Close dialog">✕</button>
+        </div>
+        <div id="fields"></div>
+        <p id="edit-status" class="help" role="status"></p>
+        <div class="dialog-actions">
+          <button type="button" id="delete-item" class="danger">Delete</button
+          ><button type="button" id="cancel">Cancel</button><button type="submit" class="primary">Save changes</button>
+        </div>
+      </form>
+      <input id="screenshot-file" type="file" accept="image/*" hidden aria-label="Product screenshot" />
+      <section id="lookup-tracker" class="lookup-tracker" aria-labelledby="lookup-title" hidden>
+        <div class="lookup-ticket">
+          <span class="lookup-pizza" aria-hidden="true">🍕</span>
+          <h2 id="lookup-title" tabindex="-1">Product lookup</h2>
+          <p id="lookup-progress" role="status"></p>
+          <h3 id="lookup-found-title" class="finish-step" hidden>What we found</h3>
+          <ul id="lookup-fields" class="lookup-fields"></ul>
+          <div id="lookup-finish" class="lookup-finish" hidden>
+            <div id="shot-choices" class="shot-choices" hidden>
+              <h3 class="finish-step">Check what we read</h3>
+              <fieldset class="choice-group">
+                <legend>Product name</legend>
+                <div id="pick-name-list" class="choice-cards"></div>
+              </fieldset>
+              <fieldset class="choice-group">
+                <legend>Item price <span class="legend-note">saved as the target price</span></legend>
+                <div id="pick-price-list" class="choice-chips"></div>
+              </fieldset>
+              <fieldset class="choice-group">
+                <legend>Photo</legend>
+                <div id="pick-photo-list" class="choice-photos"></div>
+              </fieldset>
+              <p class="help">Your picks teach this browser which options to put first next time.</p>
+              <h3 class="finish-step">A couple of questions</h3>
+            </div>
+            <fieldset class="choice-group">
+              <legend id="paid-question">What did you pay?</legend>
+              <label class="pick" id="paid-found-row"
+                ><input type="radio" name="paidChoice" value="found" id="paid-found" /><span
+                  id="paid-found-label"
+                ></span
+              ></label>
+              <label class="pick"
+                ><input type="radio" name="paidChoice" value="other" id="paid-other-choice" />Another amount</label
+              >
+              <input
+                id="paid-other"
+                class="paid-other"
+                type="number"
+                min="0"
+                max="1000000000"
+                step="0.01"
+                inputmode="decimal"
+                aria-label="Amount paid in dollars"
+                hidden
+              />
+              <label class="pick"
+                ><input type="radio" name="paidChoice" value="none" id="paid-none" />I haven’t bought it yet</label
+              >
+            </fieldset>
+            <fieldset id="lookup-for" class="choice-group">
+              <legend>Who is it for?</legend>
+              <div id="lookup-for-list" class="pick-list"></div>
+              <p class="help">Leave everyone unchecked for Up for grabs.</p>
+            </fieldset>
+            <p id="finish-error" class="help" role="alert"></p>
+            <button type="button" id="quick-save" class="primary">Save gift</button>
+            <button type="button" id="review-details">Review all details</button>
+          </div>
+          <button type="button" id="lookup-screenshot" hidden>Use a screenshot instead</button>
+          <button type="button" id="lookup-manual" hidden>Enter details manually</button>
+          <button type="button" id="lookup-dismiss">Cancel lookup</button>
+        </div>
+      </section>
+    </dialog>
+    <dialog id="share-dialog">
+      <form id="share-form">
+        <div class="dialog-head">
+          <h2>Add an editor</h2>
+          <button type="button" id="close-share" aria-label="Close add editor">✕</button>
+        </div>
+        <p class="help">Google emails them a link to this list. Editors see and change every gift in this workbook.</p>
+        <label
+          >Their Google email<input
+            id="share-email"
+            type="email"
+            required
+            maxlength="254"
+            autocomplete="email"
+            placeholder="name@gmail.com"
+        /></label>
+        <p id="share-status" class="help" role="status"></p>
+        <h3 class="share-heading" id="share-heading" hidden>Who has access</h3>
+        <ul id="share-people" class="share-people"></ul>
+        <div class="dialog-actions">
+          <button type="button" id="cancel-share">Close</button
+          ><button type="submit" class="primary" id="share-submit">Add editor</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="settings">
+      <form id="settings-form">
+        <div class="dialog-head">
+          <h2>Connect your workshop</h2>
+          <button type="button" id="close-settings" aria-label="Close settings">✕</button>
+        </div>
+        <p>Use your Google account to open your workshop. Changes save directly to the connected spreadsheet.</p>
+        <label
+          >Existing spreadsheet (optional)<input id="sheet-id" placeholder="Paste a Google Sheets link, or leave blank"
+        /></label>
+        <p id="sign-in-status" class="help" role="status"></p>
+        <div id="workbook-choices" hidden>
+          <ul id="workbook-list" class="workbook-list"></ul>
+          <button type="button" id="create-workbook">Create a new workbook</button>
+        </div>
+        <p class="help">
+          Leave blank to open your Santa’s Workshop workbook. The app looks for it in your Google Drive, and asks before
+          creating a new one. Keep your workbook restricted to keep gifts a surprise.
+        </p>
+        <div class="dialog-actions">
+          <button type="button" id="cancel-settings">Cancel</button
+          ><button class="primary" type="submit">Sign in &amp; connect</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

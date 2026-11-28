@@ -1,0 +1,158 @@
+'use strict';
+// Google API requests and reading/writing the SantaWorkshop tab.
+//
+// Workbook format (SantaWorkshop!A:B): row 1 is "SantaWorkshop-v1" + a revision UUID, row 2 is the header
+// "recordType, json", and every later row is one record: its list name and its JSON.
+
+const WORKBOOK_FORMAT = 'SantaWorkshop-v1';
+const RECORD_LISTS = ['recipients', 'gifts', 'watchlist'];
+const MIN_TAB_ROWS = 1000;
+
+const authHeaders = (token, hasBody) => ({
+  Authorization: `Bearer ${token}`,
+  ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
+});
+
+// Every Google call for the signed-in session. A 401 or an expired token signs out; a request from a session
+// that has since ended throws rather than touching the new one. Errors carry the HTTP status.
+async function googleRequest(current, url, options = {}) {
+  if (current !== session || Date.now() >= current.expiresAt) throw Error('Sign in again to open your list.');
+  const response = await fetch(url, {
+    ...options,
+    cache: 'no-store',
+    headers: authHeaders(current.token, options.body),
+  });
+  if (current !== session) throw Error('Your Google session ended.');
+  if (response.status === 401 || Date.now() >= current.expiresAt) {
+    lock();
+    throw Error('Your Google session expired. Sign in again to open your list.');
+  }
+  const body = await response.json();
+  if (current !== session) throw Error('Your Google session ended.');
+  if (!response.ok)
+    throw Object.assign(Error(body.error?.message || 'Google could not access this workbook.'), {
+      status: response.status,
+    });
+  return body;
+}
+
+// A Sheets API call on the session's workbook (or the spreadsheets collection when there's no workbook yet).
+function sheets(current, path, options) {
+  const id = current.sheetId ? '/' + encodeURIComponent(current.sheetId) : '';
+  return googleRequest(current, 'https://sheets.googleapis.com/v4/spreadsheets' + id + path, options);
+}
+
+// The SantaWorkshop tab's properties and rows; signature is the rows as JSON, for spotting changes made elsewhere.
+async function readRemote(current) {
+  const meta = await sheets(current, '?fields=sheets.properties(title,sheetId,gridProperties(rowCount))');
+  const tab = meta.sheets?.find(sheet => sheet.properties.title === 'SantaWorkshop')?.properties;
+  if (!tab) return { tab: null, rows: [], signature: '' };
+  const data = await sheets(current, '/values/' + encodeURIComponent("'SantaWorkshop'!A:B"));
+  const rows = data.values || [];
+  return { tab, rows, signature: JSON.stringify(rows) };
+}
+
+function decodeRows(rows) {
+  if (rows[0]?.[0] !== WORKBOOK_FORMAT)
+    throw Error('The SantaWorkshop tab contains another format. Choose a different workbook.');
+  const result = emptyList();
+  for (const [listName, json] of rows.slice(2)) {
+    if (!listName) continue;
+    if (!RECORD_LISTS.includes(listName)) throw Error('Unknown spreadsheet record type.');
+    result[listName].push(JSON.parse(json));
+  }
+  return validate(result);
+}
+
+function encodeRows(list) {
+  const rows = [
+    [WORKBOOK_FORMAT, crypto.randomUUID()],
+    ['recordType', 'json'],
+  ];
+  for (const listName of RECORD_LISTS)
+    for (const record of list[listName]) rows.push([listName, JSON.stringify(record)]);
+  return rows;
+}
+
+// Runs a Sheets task with the editor locked (busy) and shows any error where the user is looking.
+// Resolves true only if the same session is still signed in afterwards.
+async function syncTask(task) {
+  if (!isConnected() || busy) return false;
+  const current = session;
+  const controls = [...$('edit-form').querySelectorAll('button,input,select,textarea')];
+  controls.forEach(control => {
+    control.disabled = true;
+  });
+  busy = true;
+  render();
+  try {
+    await task(current);
+    return current === session;
+  } catch (error) {
+    if ($('editor').open) $('edit-status').textContent = error.message;
+    else notice(error.message);
+    return false;
+  } finally {
+    controls.forEach(control => {
+      control.disabled = false;
+    });
+    busy = false;
+    render();
+  }
+}
+
+// Writes the whole list, but only if the tab still holds what was last read (Sheets has no compare-and-set,
+// so two saves at the same moment can still overlap). The open list changes only after the write succeeds.
+async function saveToSheet(next, message) {
+  return syncTask(async current => {
+    if ($('editor').open) $('edit-status').textContent = 'Saving to Google Sheets…';
+    else notice('Saving to Google Sheets…');
+    const snapshot = validate(next);
+    const remote = await readRemote(current);
+    if (remote.signature !== current.signature)
+      throw Error('The workbook changed elsewhere. Refresh from Sheets, then reapply your changes.');
+    const rows = encodeRows(snapshot);
+    // Rows past the new list's end are cleared (written empty) when the old list was longer.
+    const count = Math.max(rows.length, remote.rows.length);
+    const requests = remote.tab
+      ? updateTabRequests(remote.tab, rows, count)
+      : [writeRows(await addWorkbookTab(current, count), rows, count)];
+    await sheets(current, ':batchUpdate', { method: 'POST', body: JSON.stringify({ requests }) });
+    if (current !== session) return;
+    current.signature = JSON.stringify(rows);
+    state = snapshot;
+    notice(message);
+  });
+}
+
+// Adds the SantaWorkshop tab with its own sheet ID, distinct from the default first tab. Returns that ID.
+async function addWorkbookTab(current, count) {
+  const tab = { title: 'SantaWorkshop', gridProperties: { rowCount: Math.max(MIN_TAB_ROWS, count), columnCount: 2 } };
+  const added = await sheets(current, ':batchUpdate', {
+    method: 'POST',
+    body: JSON.stringify({ requests: [{ addSheet: { properties: tab } }] }),
+  });
+  current.signature = '[]';
+  return added.replies[0].addSheet.properties.sheetId;
+}
+
+// Grows the tab if the list needs more rows, then writes every row.
+function updateTabRequests(tab, rows, count) {
+  const sheetId = tab.sheetId ?? 0; // the API omits a sheet ID of 0 (the first tab)
+  const requests = [];
+  const rowCount = tab.gridProperties.rowCount;
+  if (count > rowCount) requests.push({ appendDimension: { sheetId, dimension: 'ROWS', length: count - rowCount } });
+  requests.push(writeRows(sheetId, rows, count));
+  return requests;
+}
+
+// stringValue, never a formula: user text is stored as typed, not evaluated.
+function writeRows(sheetId, rows, count) {
+  return {
+    updateCells: {
+      range: { sheetId, startRowIndex: 0, endRowIndex: count, startColumnIndex: 0, endColumnIndex: 2 },
+      rows: rows.map(row => ({ values: row.map(stringValue => ({ userEnteredValue: { stringValue } })) })),
+      fields: 'userEnteredValue',
+    },
+  };
+}

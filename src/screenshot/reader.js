@@ -1,0 +1,284 @@
+'use strict';
+// Add from a screenshot: Tesseract.js reads the image in the browser (nothing is uploaded), loaded only on first
+// use. The text goes to text.js, the pixels to photo-finder.js, and the results to the lookup panel.
+
+const TESSERACT_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+const TESSERACT_SRI = 'sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F';
+// Small text loses decimal points ("$1512"), so lines shorter than this are read again at 2×.
+const SMALL_TEXT_PX = 24;
+
+let ocrWorker = null;
+let ocrProgress = null;
+
+function loadTesseract() {
+  if (globalThis.Tesseract) return Promise.resolve(globalThis.Tesseract);
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = TESSERACT_URL;
+    script.integrity = TESSERACT_SRI;
+    script.crossOrigin = 'anonymous';
+    script.onload = () =>
+      globalThis.Tesseract ? resolve(globalThis.Tesseract) : reject(Error('The text reader didn’t load.'));
+    script.onerror = () => {
+      script.remove();
+      reject(Error('Couldn’t load the text reader. Check your connection and try again.'));
+    };
+    document.head.appendChild(script);
+  });
+}
+
+// One worker is kept for the page's lifetime; a failed load is retried next time.
+async function ocrReady() {
+  if (!ocrWorker) {
+    const started = Date.now();
+    ocrWorker = loadTesseract()
+      .then(Tesseract => Tesseract.createWorker('eng', 1, { logger: message => ocrProgress?.(message) }))
+      .then(worker => {
+        console.info('Text reader loaded', { ms: Date.now() - started });
+        return worker;
+      });
+  }
+  try {
+    return await ocrWorker;
+  } catch (error) {
+    ocrWorker = null;
+    console.warn('Text reader failed to load', error);
+    throw error;
+  }
+}
+
+// Draws the image onto a canvas, scaled; null where the browser (or the test sandbox) can't.
+async function imageCanvas(source, scale = 1) {
+  if (typeof createImageBitmap !== 'function' || !document.createElement) return null;
+  const bitmap = source instanceof Blob ? await createImageBitmap(source) : source;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const context = canvas.getContext('2d');
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  if (source instanceof Blob) bitmap.close?.();
+  return canvas;
+}
+
+// Median text-line height in pixels.
+function lineHeight(data) {
+  const heights = (data?.blocks || [])
+    .flatMap(block => (block.paragraphs || []).flatMap(paragraph => paragraph.lines || []))
+    .map(line => (line.bbox ? line.bbox.y1 - line.bbox.y0 : 0))
+    .filter(height => height > 0)
+    .sort((a, b) => a - b);
+  return heights.length ? heights[heights.length >> 1] : Infinity;
+}
+
+// When a screenshot gives more than one plausible name, price or photo, the finish step lists them (top pick checked).
+let shotChoices = null;
+
+function showShotChoices(choices) {
+  shotChoices = choices;
+  const radios = (id, name, items, label) => {
+    $(id).innerHTML = items
+      .map(
+        (item, i) =>
+          `<label class="pick"><input type="radio" name="${name}" value="${i}" ${i ? '' : 'checked'}>${label(item)}</label>`
+      )
+      .join('');
+    $(id)
+      .closest?.('fieldset')
+      ?.toggleAttribute?.('hidden', items.length < 2);
+  };
+  radios(
+    'pick-name-list',
+    'pickName',
+    choices.names,
+    option => `<span title="${esc(option.text)}">${esc(option.text)}</span>`
+  );
+  radios('pick-price-list', 'pickPrice', choices.prices, option => esc(money(option.value)));
+  radios('pick-photo-list', 'pickPhoto', [...choices.photos, { url: '' }], option =>
+    option.url ? `<img class="pick-photo" src="${esc(validImage(option.url))}" alt="Photo option">` : 'No photo'
+  );
+  $('pick-photo-list').closest?.('fieldset')?.toggleAttribute?.('hidden', !choices.photos.length);
+  const anyChoice = [choices.names, choices.prices].some(list => list.length > 1) || choices.photos.length;
+  $('shot-choices').hidden = !anyChoice;
+}
+
+// Index of the checked radio in a choice list (0 when none is checked).
+const pickedIndex = id => Number($(id).querySelector('input:checked')?.value) || 0;
+
+// Picking a different name, price or photo updates "What we found".
+$('shot-choices').addEventListener('change', () => {
+  if (!shotChoices) return;
+  const { names, prices, photos } = shotChoices;
+  showLookupFields({
+    ...shownLookup,
+    name: names[pickedIndex('pick-name-list')]?.text ?? shownLookup.name,
+    price: prices[pickedIndex('pick-price-list')]?.value ?? shownLookup.price,
+    imageUrl: photos.length ? photos[pickedIndex('pick-photo-list')]?.url || '' : shownLookup.imageUrl,
+  });
+});
+
+// Copies the picked options into the form and teaches the ranker; runs before quick save or "Review all details".
+function applyShotChoices() {
+  if (!shotChoices) return;
+  const form = $('edit-form');
+  const { names, prices, photos } = shotChoices;
+  const nameIndex = pickedIndex('pick-name-list');
+  const priceIndex = pickedIndex('pick-price-list');
+  const photoIndex = pickedIndex('pick-photo-list');
+  if (names[nameIndex]) form.elements.name.value = names[nameIndex].text;
+  if (prices[priceIndex]) form.elements.target.value = prices[priceIndex].value;
+  if (photos.length) form.elements.imageUrl.value = photos[photoIndex]?.url || '';
+  learnChoice('name', names, nameIndex);
+  learnChoice('price', prices, priceIndex);
+  if (photoIndex < photos.length) learnChoice('photo', photos, photoIndex);
+  updateEditPhoto();
+  shotChoices = null;
+}
+
+// Runs OCR, and again at 2× when the text is small. canvas is null where the browser can't draw the image.
+async function recognizeScreenshot(worker, file, isCurrent) {
+  const canvas = await imageCanvas(file).catch(error => {
+    console.warn('Screenshot couldn’t be drawn', error);
+    return null;
+  });
+  let result = await worker.recognize(canvas || file);
+  let scaled = false;
+  if (canvas && isCurrent() && lineHeight(result?.data) < SMALL_TEXT_PX) {
+    const enlarged = await imageCanvas(canvas, 2).catch(error => {
+      console.warn('Screenshot couldn’t be enlarged', error);
+      return null;
+    });
+    if (enlarged) {
+      scaled = true;
+      result = await worker.recognize(enlarged);
+    }
+  }
+  return { canvas, result, scaled };
+}
+
+function screenshotPhotos(canvas) {
+  if (!canvas) return [];
+  try {
+    return cropPhotos(canvas);
+  } catch (error) {
+    console.warn('Screenshot photo crop failed', error);
+    return [];
+  }
+}
+
+// Fills the form from what was read. Keeps an image the item already has, and labels the store TikTok Shop unless
+// the form's link is from another store. Returns whether the found photo was used, and the cleaned link.
+function fillFromScreenshot(form, found, photo) {
+  if (found.name) form.elements.name.value = found.name;
+  if (found.price != null) form.elements.target.value = found.price;
+  const photoUsed = !form.elements.imageUrl.value.trim();
+  if (photo && photoUsed) form.elements.imageUrl.value = photo;
+  const url = validURL(cleanProductURL(form.elements.url.value.trim()));
+  const host = url ? new URL(url).hostname : ''; // url is '' or a valid http(s) link
+  if (!form.elements.store.value.trim() && (!host || /(^|\.)tiktok\.com$/.test(host)))
+    form.elements.store.value = 'TikTok Shop';
+  return { photoUsed, url };
+}
+
+function screenshotMessage(found) {
+  let priceNote = '';
+  if (found.total != null) priceNote = `Order total ${money(found.total)} includes tax and shipping. `;
+  else if (found.price == null) priceNote = 'No price found. ';
+  return `${lookupNote} ${priceNote}Check the name before saving.`;
+}
+
+async function readScreenshot(file) {
+  const form = $('edit-form');
+  const status = $('edit-status');
+  if (!file || !isConnected() || !editing || editing.kind === 'recipient') return;
+  if (!/^image\//.test(file.type || '')) {
+    status.textContent = 'Choose an image file.';
+    return;
+  }
+  resetLookup();
+  const controller = new AbortController();
+  const currentEdit = editing;
+  lookup = controller;
+  status.textContent = '';
+  startLookupPanel(
+    'Reading your screenshot',
+    ocrWorker ? 'Reading your screenshot…' : 'Loading the text reader. The first time downloads a few megabytes…',
+    'Cancel'
+  );
+  // A closed dialog, a new read or a signed-out session must never get this read's late result.
+  const isCurrent = () => lookup === controller && editing === currentEdit && $('editor').open && isConnected();
+  ocrProgress = message => {
+    if (isCurrent() && message?.status === 'recognizing text')
+      $('lookup-progress').textContent = `Reading your screenshot… ${Math.round((message.progress || 0) * 100)}%`;
+  };
+  try {
+    const worker = await ocrReady();
+    if (!isCurrent()) return;
+    $('lookup-progress').textContent = 'Reading your screenshot…';
+    const started = Date.now();
+    const { canvas, result, scaled } = await recognizeScreenshot(worker, file, isCurrent);
+    const options = screenshotOptions(result?.data?.text);
+    const found = { name: options.names[0]?.text || '', price: options.prices[0]?.value ?? null, total: options.total };
+    const photos = screenshotPhotos(canvas);
+    const photo = photos[0]?.url || '';
+    // Outcome only: the screenshot's text can hold personal details, so it isn't logged.
+    console.info('Screenshot read', {
+      ms: Date.now() - started,
+      bytes: file.size,
+      scaled,
+      confidence: result?.data?.confidence,
+      chars: String(result?.data?.text || '').length,
+      foundName: Boolean(found.name),
+      foundPrice: found.price != null,
+      foundTotal: found.total != null,
+      photoChars: photo.length,
+      options: { names: options.names.length, prices: options.prices.length, photos: photos.length },
+      current: isCurrent(),
+    });
+    if (!isCurrent()) return;
+    if (!found.name && found.price == null && found.total == null)
+      throw Error('Couldn’t find product text in that image. Try a clearer screenshot of the product page.');
+    const { photoUsed, url } = fillFromScreenshot(form, found, photo);
+    const price = found.price ?? found.total;
+    showLookupFields({
+      name: found.name,
+      store: form.elements.store.value,
+      price,
+      currency: price != null ? 'USD' : '',
+      imageUrl: photo,
+      url,
+    });
+    lookupNote = 'Text read from a screenshot can be wrong.';
+    const message = screenshotMessage(found);
+    $('lookup-progress').textContent = message;
+    status.textContent = message;
+    // On an order page, what was paid is the total; the item price stays the target.
+    askFinish(found.total ?? found.price);
+    showShotChoices({ names: options.names, prices: options.prices, photos: photoUsed ? photos : [] });
+  } catch (error) {
+    if (!isCurrent()) return;
+    console.warn('Screenshot reading failed', error);
+    showLookupFields();
+    $('lookup-progress').textContent = error.message;
+    status.textContent = error.message;
+    $('lookup-dismiss').textContent = 'Back to form';
+    $('lookup-manual').hidden = false;
+  }
+}
+
+$('screenshot-file').onchange = event => {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  readScreenshot(file);
+};
+$('lookup-screenshot').onclick = () => $('screenshot-file').click();
+
+// Paste a screenshot (⌃⇧⌘4 on a Mac copies one) into an open gift or watchlist editor. Text pastes are left alone.
+document.addEventListener('paste', event => {
+  if (!$('editor').open || !editing || editing.kind === 'recipient' || (lookup && $('lookup-screenshot').hidden))
+    return;
+  const file = [...(event.clipboardData?.files || [])].find(item => /^image\//.test(item.type || ''));
+  if (!file) return;
+  event.preventDefault();
+  readScreenshot(file);
+});
