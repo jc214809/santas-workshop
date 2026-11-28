@@ -123,7 +123,7 @@ context.window.google = context.google = { accounts: { oauth2: {
   hasGrantedAllScopes: (result, scope) => (result.scope || '').split(' ').includes(scope),
 }}};
 vm.runInContext(fs.readFileSync(__dirname + '/app.js', 'utf8') +
-  '\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,readScreenshot,findPhotoBox,validImage,cleanProductURL,readInvite,addEditor,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null}};', context);
+  '\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null}};', context);
 
 async function signIn(id, sheet = '') {
   account = id;
@@ -349,6 +349,15 @@ async function signIn(id, sheet = '') {
   assert.match(element('fields').innerHTML, /id="manual-entry"/);
   assert.match(element('fields').innerHTML, /<div id="more-fields" hidden>/);
 
+  // The link-first dialog offers two ways side by side; the screenshot panel starts hidden.
+  assert.match(element('fields').innerHTML, /data-way="link" aria-pressed="true"/);
+  assert.match(element('fields').innerHTML, /<div id="way-shot" class="add-panel" hidden><button type="button" id="screenshot-entry" class="drop-zone">/);
+  context.test.showWay('shot');
+  assert.equal(element('way-shot').hidden, false);
+  assert.equal(element('way-link').hidden, true);
+  context.test.showWay('link');
+  assert.equal(element('way-link').hidden, false);
+
   // A new item has no answer chosen, offers each person, and Save requires a paid answer.
   resetForm();
   await context.test.fetchProductDetails();
@@ -416,6 +425,7 @@ async function signIn(id, sheet = '') {
   assert.equal(element('more-fields').hidden, false);
   assert.equal(element('lookup-tracker').hidden, true);
   assert.equal(form.elements.url.required, false);
+  assert.equal(element('way-link').hidden, false);
   productOk = true;
 
   // Screenshot parsing: first $ price, longest real line as the name.
@@ -560,6 +570,12 @@ async function signIn(id, sheet = '') {
   assert.ok(drawn.some(d => d.canvas === '80x80' && d.args === 9), 'crops the found box');
   assert.equal(infos.at(-1)[1].scaled, true);
   assert.equal(infos.at(-1)[1].photoChars, jpeg.length);
+  assert.match(element('pick-photo-list').innerHTML, /<img class="pick-photo" src="data:image\/jpeg;base64,/);
+  assert.match(element('pick-photo-list').innerHTML, /value="1" >No photo/);
+  element('pick-photo-list').querySelector = () => ({ value: '1' });
+  element('review-details').onclick();
+  assert.equal(form.elements.imageUrl.value, '');
+  element('pick-photo-list').querySelector = () => ({});
   // Large text is read once; an existing image link is kept.
   context.test.openEditor('gifts', null, null, true);
   resetForm(); form.elements.imageUrl.value = 'https://example.com/kept.jpg';
@@ -568,6 +584,51 @@ async function signIn(id, sheet = '') {
   assert.equal(ocrCalls.length, 1);
   assert.equal(form.elements.imageUrl.value, 'https://example.com/kept.jpg');
   delete context.createImageBitmap;
+
+  // Options: each plausible name and price is offered, best first; the finish step lists them.
+  const opts = context.test.screenshotOptions(orderText);
+  assert.equal(opts.names[0].text, 'Plush Reindeer Slippers Size 9 Warm Indoor House Shoes With Memory Foam');
+  assert.ok(opts.names.length > 1 && opts.names.length <= 3);
+  assert.equal(JSON.stringify(opts.prices.map(p => p.value)), '[6,15.12,1.13,7.99]');
+  context.test.openEditor('gifts', null, null, true);
+  resetForm(); form.elements.url.value = ''; ocrText = orderText;
+  await context.test.readScreenshot(png);
+  assert.equal(element('shot-choices').hidden, false);
+  assert.match(element('pick-name-list').innerHTML, /value="0" checked><span title="Plush Reindeer[^"]*">Plush Reindeer/);
+  assert.match(element('pick-price-list').innerHTML, /value="1" >\$15\.12/);
+
+  // Picking another option fills it in, and the ranker learns from it (weights only, in this browser).
+  const choose = (id, value) => { element(id).querySelector = () => ({ value: String(value) }); };
+  const runnerUp = opts.names[1].text;
+  let rounds = 0;
+  while (context.test.screenshotOptions(orderText).names[0].text !== runnerUp && rounds < 8) {
+    context.test.openEditor('gifts', null, null, true);
+    resetForm(); form.elements.url.value = '';
+    await context.test.readScreenshot(png);
+    const now = context.test.screenshotOptions(orderText).names.findIndex(n => n.text === runnerUp);
+    choose('pick-name-list', now); choose('pick-price-list', 0);
+    element('paid-none').checked = true;
+    element('review-details').onclick();
+    element('paid-none').checked = false;
+    assert.equal(form.elements.name.value, runnerUp);
+    rounds++;
+  }
+  assert.ok(rounds >= 1 && rounds < 8, `learned within ${rounds} picks`);
+  const learned = JSON.parse(storage.get('santas-workshop-ocr-weights-v1'));
+  assert.equal(learned.name.length, 6);
+  assert.equal(JSON.stringify(learned).includes('Plush'), false, 'no screenshot text is stored');
+  assert.ok(infos.some(([msg, info]) => msg === 'Screenshot choice learned' && info.kind === 'name'));
+  // Picking the item price option sets the target.
+  context.test.openEditor('gifts', null, null, true);
+  resetForm(); form.elements.url.value = '';
+  await context.test.readScreenshot(png);
+  choose('pick-name-list', 0); choose('pick-price-list', context.test.screenshotOptions(orderText).prices.findIndex(p => p.value === 7.99));
+  element('review-details').onclick();
+  assert.equal(form.elements.target.value, 7.99);
+  element('pick-name-list').querySelector = element('pick-price-list').querySelector = () => ({});
+  // Bad saved weights are ignored; a link fetch never shows the screenshot options.
+  storage.set('santas-workshop-ocr-weights-v1', '{"name":[1,"x"]}');
+  ocrText = tiktokText;
 
   // Cancelling while the image is read drops the late result.
   context.test.openEditor('gifts', null, null, true);

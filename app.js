@@ -110,7 +110,7 @@ function openEditor(kind,id=null,recipientId=null,linkMode=false){
  if(kind==='recipient')$('fields').innerHTML=input('Name','name',obj?.name??'','text','required maxlength="200"')+input('Christmas budget ($, blank = unknown)','budget',obj?.budget,'number','min="0" max="1000000000" step="0.01"');
  else{const g=obj||{name:'',recipientIds:recipientId?[recipientId]:[],status:'Searching',store:'',paid:null,target:null,url:'',imageUrl:'',notes:'',icon:'🎁'};
  const urlField=(linkMode?input('Product link','url',g.url,'url','required maxlength="2000" placeholder="Paste a store link"'):input('Product link (optional)','url',g.url,'url','maxlength="2000"'))+`<button type="button" id="fetch-product" class="fetch-product">Fetch details</button>`;
- $('fields').innerHTML=(linkMode?urlField+`<button type="button" id="screenshot-entry" class="manual-entry">Add from a screenshot</button><p class="help">For TikTok Shop and stores that block the lookup. You can also paste a screenshot here (⌘V). The image is read on this device and isn’t saved.</p><button type="button" id="manual-entry" class="manual-entry">Enter details manually</button><div id="more-fields" hidden>`:'')+input('Gift name','name',g.name,'text','required maxlength="200"')+(!personal?`<fieldset class="recipient-picks"><legend>For</legend>${state.recipients.map(r=>`<label class="pick"><input type="checkbox" name="recipientIds" value="${esc(r.id)}" ${g.recipientIds.includes(r.id)?'checked':''}>${esc(r.name)}</label>`).join('')}<p class="help">Pick more than one to share a gift; its price is split evenly. Leave all unchecked for Up for grabs.</p></fieldset>`:'')+`<div class="field-row"><label>Status<select name="status">${statuses.map(s=>`<option ${s===g.status?'selected':''}>${s}</option>`).join('')}</select></label>${input('Store','store',g.store,'text','maxlength="200"')}</div><div class="field-row">${input('Paid price ($, blank = unknown)','paid',g.paid,'number','min="0" max="1000000000" step="0.01"')}${input('Target price ($)','target',g.target,'number','min="0" max="1000000000" step="0.01"')}</div>`+(linkMode?'':urlField)+input('Product image link (optional)','imageUrl',g.imageUrl,'url','maxlength="2000"')+input('Icon / emoji','icon',g.icon,'text','maxlength="20"')+`<label>Notes<textarea name="notes" rows="3" maxlength="4000">${esc(g.notes)}</textarea></label>`+(linkMode?'</div>':'');}
+ $('fields').innerHTML=(linkMode?`<div class="add-ways" role="group" aria-label="How do you want to add it?"><button type="button" class="add-way" data-way="link" aria-pressed="true"><span aria-hidden="true">🔗</span> Store link</button><button type="button" class="add-way" data-way="shot" aria-pressed="false"><span aria-hidden="true">📷</span> Screenshot</button></div><div id="way-link" class="add-panel">${urlField}<p class="help">Amazon, Target, Walmart and most big stores. TikTok Shop blocks link lookups, so use a screenshot for it.</p></div><div id="way-shot" class="add-panel" hidden><button type="button" id="screenshot-entry" class="drop-zone"><strong>Choose a screenshot</strong><span>or drag one here · paste with ⌘V</span></button><p class="help">A product or order page. The name, price and photo are read on this device; the image isn’t uploaded or kept.</p></div><p class="add-manual">Rather type it? <button type="button" id="manual-entry" class="text-button">Enter details manually</button></p><div id="more-fields" hidden>`:'')+input('Gift name','name',g.name,'text','required maxlength="200"')+(!personal?`<fieldset class="recipient-picks"><legend>For</legend>${state.recipients.map(r=>`<label class="pick"><input type="checkbox" name="recipientIds" value="${esc(r.id)}" ${g.recipientIds.includes(r.id)?'checked':''}>${esc(r.name)}</label>`).join('')}<p class="help">Pick more than one to share a gift; its price is split evenly. Leave all unchecked for Up for grabs.</p></fieldset>`:'')+`<div class="field-row"><label>Status<select name="status">${statuses.map(s=>`<option ${s===g.status?'selected':''}>${s}</option>`).join('')}</select></label>${input('Store','store',g.store,'text','maxlength="200"')}</div><div class="field-row">${input('Paid price ($, blank = unknown)','paid',g.paid,'number','min="0" max="1000000000" step="0.01"')}${input('Target price ($)','target',g.target,'number','min="0" max="1000000000" step="0.01"')}</div>`+(linkMode?'':urlField)+input('Product image link (optional)','imageUrl',g.imageUrl,'url','maxlength="2000"')+input('Icon / emoji','icon',g.icon,'text','maxlength="20"')+`<label>Notes<textarea name="notes" rows="3" maxlength="4000">${esc(g.notes)}</textarea></label>`+(linkMode?'</div>':'');}
  $('edit-form').classList.toggle('link-only',kind!=='recipient'&&linkMode);
  $('editor').showModal();
  const fetchButton=$('fetch-product');
@@ -118,7 +118,21 @@ function openEditor(kind,id=null,recipientId=null,linkMode=false){
  const manual=$('manual-entry');
  if(manual)manual.onclick=()=>showAllFields();
  const shot=$('screenshot-entry');
- if(shot)shot.onclick=()=>$('screenshot-file').click();
+ if(shot){
+  shot.onclick=()=>$('screenshot-file').click();
+  // Drag a screenshot onto the drop area.
+  shot.addEventListener('dragover',event=>{event.preventDefault();shot.classList.add('dragging')});
+  shot.addEventListener('dragleave',()=>shot.classList.remove('dragging'));
+  shot.addEventListener('drop',event=>{event.preventDefault();shot.classList.remove('dragging');readScreenshot([...(event.dataTransfer?.files||[])].find(f=>/^image\//.test(f.type||'')))});
+ }
+ $('fields').querySelectorAll('.add-way').forEach(button=>button.onclick=()=>showWay(button.dataset.way));
+}
+// Link-first add: switch between the store-link and screenshot panels.
+function showWay(way){
+ $('fields').querySelectorAll('.add-way').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.way===way)));
+ $('way-link').hidden=way!=='link';
+ $('way-shot').hidden=way!=='shot';
+ (way==='link'?$('edit-form').elements.url:$('screenshot-entry'))?.focus?.();
 }
 
 const lookupFields=[
@@ -140,6 +154,8 @@ function resetLookup(){
  $('lookup-finish').hidden=true;
  $('lookup-manual').hidden=true;
  $('lookup-screenshot').hidden=true;
+ $('shot-choices').hidden=true;
+ shotChoices=null;
  $('lookup-dismiss').hidden=false;
  $('edit-form').inert=false;
 }
@@ -154,6 +170,7 @@ function showAllFields(message=''){
  form.classList.remove('link-only');
  const more=$('more-fields');
  if(more)more.hidden=false;
+ if(more)$('way-link').hidden=false;
  if(form.elements.url)form.elements.url.required=false;
  if(message)$('edit-status').textContent=message;
  form.elements.name.focus();
@@ -216,12 +233,14 @@ function applyToForm(overrides){
 $('quick-save').onclick=async()=>{
  const {error,overrides}=finishChoices();
  if(error){$('finish-error').textContent=error;return}
+ applyShotChoices();
  applyToForm(overrides);
  if(!$('edit-form').elements.name.value.trim()){showAllFields('Add a name, then save.');return}
  resetLookup();
  if(!await saveEditor(overrides))showAllFields();
 };
 $('review-details').onclick=()=>{
+ applyShotChoices();
  const {overrides}=finishChoices();
  if(overrides)applyToForm(overrides);
  showAllFields(`${lookupNote?lookupNote+' ':''}Review the details, then save.`);
@@ -241,6 +260,7 @@ async function fetchProductDetails(){
  lookup=controller;
  status.textContent='';
  showLookupFields({},true);
+ $('lookup-title').textContent='Product lookup';
  $('lookup-progress').textContent='Checking the store’s product page…';
  $('lookup-dismiss').textContent='Cancel lookup';
  $('lookup-tracker').hidden=false;
@@ -300,29 +320,66 @@ async function ocrReady(){
  if(!ocrWorker){const started=Date.now();ocrWorker=loadTesseract().then(T=>T.createWorker('eng',1,{logger:m=>ocrProgress?.(m)})).then(worker=>{console.info('Text reader loaded',{ms:Date.now()-started});return worker});}
  try{return await ocrWorker}catch(error){ocrWorker=null;console.warn('Text reader failed to load',error);throw error}
 }
-// Price: the first $x.xx. Name: the longest line that isn't a price, rating, "sold" count, button label or OCR noise.
+// Screenshot options are ranked by a tiny linear model whose weights learn from what the user picks (learnChoice).
+// Features — name: [longest line/100, length/200, lines, capitals share, digits share, price within 2 lines];
+// price: [first on page, after "Total", after "Subtotal", fee/tax/discount label, not first on its line, largest];
+// photo: [area share ×8 (max 1), squareness, colourful-tile share, nearness to the top].
+const RANK_DEFAULTS={name:[3,0.5,-0.3,-2,-2,0.5],price:[2,-1.5,-0.5,-3,-1.5,0],photo:[3,1,1,0.3]},RANK_KEY='santas-workshop-ocr-weights-v1';
+let rankWeights=null;
+function rankWeightsFor(kind){
+ if(!rankWeights){rankWeights={};try{const saved=JSON.parse(localStorage.getItem(RANK_KEY)||'{}');for(const k of Object.keys(RANK_DEFAULTS))if(Array.isArray(saved?.[k])&&saved[k].length===RANK_DEFAULTS[k].length&&saved[k].every(v=>Number.isFinite(v)))rankWeights[k]=saved[k]}catch(error){console.warn('Saved screenshot weights ignored',error)}}
+ return rankWeights[kind]||RANK_DEFAULTS[kind];
+}
+function ranked(kind,list){const w=rankWeightsFor(kind);return list.map(c=>({...c,score:w.reduce((sum,x,i)=>sum+x*c.f[i],0)})).sort((a,b)=>b.score-a.score)}
+// Perceptron step: picking anything but the top option moves the weights toward the pick. Only weights are stored, never screenshot text.
+function learnChoice(kind,list,picked){
+ if(!list?.[picked]||picked===0)return;
+ const a=list[picked].f,b=list[0].f;
+ rankWeights[kind]=rankWeightsFor(kind).map((x,i)=>Math.max(-10,Math.min(10,x+0.5*(a[i]-b[i]))));
+ try{localStorage.setItem(RANK_KEY,JSON.stringify(rankWeights))}catch(error){console.warn('Couldn’t save screenshot weights',error)}
+ console.info('Screenshot choice learned',{kind,picked});
+}
+// Names are runs of consecutive lines that aren't a price, rating, "sold" count, button label or OCR noise (a wrapped title stays whole).
 const OCR_LABELS=/\b(add to cart|buy now|buy with|shop now|visit shop|follow|chat|message|share|reviews?|ratings?|description|specifications|details|overview|shipping|delivery|returns?|coupons?|vouchers?|you may also like|recommended|select|options?|quantity|cart|home|search)\b/i;
-function parseScreenshotText(text){
+function screenshotOptions(text){
  const raw=String(text||''),AMOUNT=/\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{2}))?(?!\d)/;
  // OCR often drops the point in small text ("$15.12" → "$1512"): when other amounts have cents, a 3+ digit amount without them is read as cents.
  const withCents=/\$\s?\d[\d,]*\.\d{2}(?!\d)/.test(raw);
  const amount=m=>!m?null:m[2]?Number(m[1].replace(/,/g,'')+'.'+m[2]):withCents&&!m[1].includes(',')&&m[1].length>=3?Number(m[1])/100:Number(m[1].replace(/,/g,''));
- const price=amount(raw.match(AMOUNT));
- const lines=raw.split(/\r?\n/).map(line=>line.replace(/\s+/g,' ').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N})\]”"']+$/gu,'').trim());
+ const fine=v=>Number.isFinite(v)&&v>=0&&v<=1e9;
+ const rawLines=raw.split(/\r?\n/),lines=rawLines.map(line=>line.replace(/\s+/g,' ').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N})\]”"']+$/gu,'').trim());
  const ok=line=>{
   if(line.length<4||/[$€£]\s?\d/.test(line)||/\d[\d.,]*\s*[kKmM]?\+?\s*sold\b/i.test(line)||/[★☆]|^\d(\.\d)?\s*(\/\s*5|stars?\b|\()/i.test(line))return false;
   if(line.length<30&&OCR_LABELS.test(line))return false;
   return (line.match(/\p{L}/gu)||[]).length>=line.length*0.6&&/\p{L}{2,}\s+\p{L}{2,}/u.test(line);
  };
- // A wrapped title continues on the lines right below the longest one.
- let at=-1;lines.forEach((line,i)=>{if(ok(line)&&(at<0||line.length>lines[at].length))at=i});
- let name=at<0?'':lines[at];
- for(let i=at+1;at>=0&&i<lines.length&&ok(lines[i]);i++)name+=' '+lines[i];
- name=name.slice(0,200);
+ const hasPrice=i=>[i-2,i-1,i+1,i+2].some(j=>/\$\s?\d/.test(rawLines[j]||''));
+ const names=[];
+ for(let i=0;i<lines.length;i++){
+  if(!ok(lines[i]))continue;
+  let j=i;while(j+1<lines.length&&ok(lines[j+1]))j++;
+  const block=lines.slice(i,j+1),text=block.join(' ').slice(0,200),letters=(text.match(/\p{L}/gu)||[]).length||1;
+  names.push({text,f:[Math.max(...block.map(l=>l.length))/100,text.length/200,block.length,(text.match(/\p{Lu}/gu)||[]).length/letters,(text.match(/\d/g)||[]).length/text.length,hasPrice(i)||hasPrice(j)?1:0]});
+  i=j;
+ }
+ const prices=[],seen=new Set();let first=true;
+ rawLines.forEach(line=>{
+  let before='',onLine=0;
+  for(const m of line.matchAll(new RegExp(AMOUNT.source,'g'))){
+   const value=amount(m),label=(line.slice(0,m.index)).toLowerCase();
+   if(fine(value)&&!seen.has(value)){seen.add(value);prices.push({value,f:[first?1:0,/(?<!sub)\btotal\b/.test(label)?1:0,/subtotal/.test(label)?1:0,/tax|shipping|fee|discount|save|off\b|coupon|voucher/.test(label)?1:0,onLine?1:0,0]})}
+   first=false;onLine++;
+  }
+ });
+ const top=Math.max(0,...prices.map(p=>p.value));prices.forEach(p=>{p.f[5]=p.value===top?1:0});
  // An order page also lists "Total $x" (with tax and shipping); "Subtotal" doesn't count.
  const total=amount(raw.match(new RegExp('(?<!sub)\\btotal\\b[^$\\n]{0,40}'+AMOUNT.source,'i')));
- const ok$=v=>Number.isFinite(v)&&v<=1e9?v:null;
- return {name,price:ok$(price),total:ok$(total)};
+ return {names:ranked('name',names).slice(0,3),prices:ranked('price',prices).slice(0,4),total:fine(total)?total:null};
+}
+// The top-ranked name and price, plus the order total.
+function parseScreenshotText(text){
+ const {names,prices,total}=screenshotOptions(text);
+ return {name:names[0]?.text||'',price:prices[0]?.value??null,total};
 }
 // Draws the image onto a canvas, scaled; null where the browser (or the test sandbox) can't.
 async function imageCanvas(source,scale=1){
@@ -338,8 +395,8 @@ function lineHeight(data){
  const lines=(data?.blocks||[]).flatMap(b=>(b.paragraphs||[]).flatMap(p=>p.lines||[])).map(l=>l.bbox?l.bbox.y1-l.bbox.y0:0).filter(h=>h>0).sort((a,b)=>a-b);
  return lines.length?lines[lines.length>>1]:Infinity;
 }
-// Product photo: colourful, high-contrast tiles seed a region that grows through any textured tile; the largest squarish region wins.
-function findPhotoBox({data,width,height}){
+// Product photos: colourful, high-contrast tiles seed a region that grows through any textured tile; squarish regions are ranked as photo options.
+function findPhotoBoxes({data,width,height}){
  const T=Math.max(6,Math.round(Math.max(width,height)/160)),cols=Math.ceil(width/T),rows=Math.ceil(height/T),kind=new Uint8Array(cols*rows);
  for(let ty=0;ty<rows;ty++)for(let tx=0;tx<cols;tx++){
   let n=0,sum=0,sq=0,chroma=0;
@@ -347,7 +404,7 @@ function findPhotoBox({data,width,height}){
   const sd=Math.sqrt(Math.max(0,sq/n-(sum/n)**2));
   kind[ty*cols+tx]=sd>12&&chroma/n>24?2:sd>3?1:0;
  }
- const seen=new Uint8Array(kind.length),min=Math.max(48,Math.min(width,height)*0.04);let best=null;
+ const seen=new Uint8Array(kind.length),min=Math.max(48,Math.min(width,height)*0.04),boxes=[];
  for(let start=0;start<kind.length;start++){
   if(kind[start]!==2||seen[start])continue;
   let x0=cols,y0=rows,x1=0,y1=0,seeds=0;const stack=[start];seen[start]=1;
@@ -355,11 +412,13 @@ function findPhotoBox({data,width,height}){
    for(const [nx,ny] of [[x+1,y],[x-1,y],[x,y+1],[x,y-1]]){const j=ny*cols+nx;if(nx>=0&&ny>=0&&nx<cols&&ny<rows&&kind[j]&&!seen[j]){seen[j]=1;stack.push(j)}}}
   const bx=x0*T,by=y0*T,w=Math.min(width,(x1+1)*T)-bx,h=Math.min(height,(y1+1)*T)-by;
   if(w<min||h<min||w/h>2||h/w>2||seeds<(x1-x0+1)*(y1-y0+1)*0.2)continue;
-  if(!best||w*h>best.w*best.h)best={x:bx,y:by,w,h};
+  boxes.push({x:bx,y:by,w,h,seedShare:seeds/((x1-x0+1)*(y1-y0+1))});
  }
- if(!best)return null;
- // Pull each edge in past plain rows/columns (the page around the photo).
- let {x,y,w,h}=best;
+ return ranked('photo',boxes.map(box=>{const b=trimBox(data,width,box);return {...b,f:[Math.min(1,b.w*b.h/(width*height)*8),1-Math.min(1,Math.abs(Math.log(b.w/b.h))/Math.LN2),box.seedShare,1-b.y/height]}}));
+}
+// Pull each edge in past plain rows/columns (the page around the photo).
+function trimBox(data,width,box){
+ let {x,y,w,h}=box;
  const plain=(ax,ay,bx,by)=>{let n=0,s=0,q=0;for(let py=ay;py<=by;py++)for(let px=ax;px<=bx;px++){const i=(py*width+px)*4,l=(data[i]*299+data[i+1]*587+data[i+2]*114)/1000;n++;s+=l;q+=l*l}return q/n-(s/n)**2<9};
  while(h>1&&plain(x,y,x+w-1,y)){y++;h--}
  while(h>1&&plain(x,y+h-1,x+w-1,y+h-1))h--;
@@ -367,15 +426,39 @@ function findPhotoBox({data,width,height}){
  while(w>1&&plain(x+w-1,y,x+w-1,y+h-1))w--;
  return {x,y,w,h};
 }
-// Crops the photo to a ≤200px JPEG data URL that fits a Sheets cell, or ''.
-function cropPhoto(canvas){
- const box=findPhotoBox(canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height));
- if(!box)return '';
+const findPhotoBox=image=>{const b=findPhotoBoxes(image)[0];return b?{x:b.x,y:b.y,w:b.w,h:b.h}:null};
+// Crops the top photo options to ≤200px JPEG data URLs that fit a Sheets cell.
+function cropPhotos(canvas){
+ return findPhotoBoxes(canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height)).slice(0,3).map(box=>({url:cropBox(canvas,box),f:box.f})).filter(p=>p.url);
+}
+function cropBox(canvas,box){
  const scale=Math.min(1,200/Math.max(box.w,box.h)),out=document.createElement('canvas');
  out.width=Math.max(1,Math.round(box.w*scale));out.height=Math.max(1,Math.round(box.h*scale));
  const ctx=out.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,out.width,out.height);ctx.drawImage(canvas,box.x,box.y,box.w,box.h,0,0,out.width,out.height);
  for(const quality of [0.8,0.6]){const url=out.toDataURL('image/jpeg',quality);if(validImage(url))return url}
  return '';
+}
+// When a screenshot gives more than one plausible name, price or photo, the finish step lists them (top pick checked).
+let shotChoices=null;
+function showShotChoices(choices){
+ shotChoices=choices;
+ const radios=(id,name,items,label)=>{$(id).innerHTML=items.map((item,i)=>`<label class="pick"><input type="radio" name="${name}" value="${i}" ${i?'':'checked'}>${label(item)}</label>`).join('');$(id).closest?.('fieldset')?.toggleAttribute?.('hidden',items.length<2)};
+ radios('pick-name-list','pickName',choices.names,n=>`<span title="${esc(n.text)}">${esc(n.text)}</span>`);
+ radios('pick-price-list','pickPrice',choices.prices,p=>esc(money(p.value)));
+ radios('pick-photo-list','pickPhoto',[...choices.photos,{url:''}],p=>p.url?`<img class="pick-photo" src="${esc(validImage(p.url))}" alt="Photo option">`:'No photo');
+ $('pick-photo-list').closest?.('fieldset')?.toggleAttribute?.('hidden',!choices.photos.length);
+ $('shot-choices').hidden=![choices.names,choices.prices].some(list=>list.length>1)&&!choices.photos.length;
+}
+// Copies the picked options into the form and teaches the ranker; runs before quick save or "Review all details".
+function applyShotChoices(){
+ if(!shotChoices)return;
+ const form=$('edit-form'),pick=id=>Number($(id).querySelector('input:checked')?.value)||0,{names,prices,photos}=shotChoices;
+ const n=pick('pick-name-list'),p=pick('pick-price-list'),ph=pick('pick-photo-list');
+ if(names[n])form.elements.name.value=names[n].text;
+ if(prices[p])form.elements.target.value=prices[p].value;
+ if(photos.length)form.elements.imageUrl.value=photos[ph]?.url||'';
+ learnChoice('name',names,n);learnChoice('price',prices,p);if(ph<photos.length)learnChoice('photo',photos,ph);
+ shotChoices=null;
 }
 async function readScreenshot(file){
  const form=$('edit-form'),status=$('edit-status');
@@ -386,6 +469,7 @@ async function readScreenshot(file){
  lookup=controller;
  status.textContent='';
  showLookupFields({},true);
+ $('lookup-title').textContent='Reading your screenshot';
  $('lookup-progress').textContent=ocrWorker?'Reading your screenshot…':'Loading the text reader. The first time downloads a few megabytes…';
  $('lookup-dismiss').textContent='Cancel';
  $('lookup-tracker').hidden=false;
@@ -400,15 +484,17 @@ async function readScreenshot(file){
   const started=Date.now(),canvas=await imageCanvas(file).catch(error=>{console.warn('Screenshot couldn’t be drawn',error);return null});
   let result=await worker.recognize(canvas||file),scaled=false;
   if(canvas&&isCurrent()&&lineHeight(result?.data)<24){const big=await imageCanvas(canvas,2).catch(error=>{console.warn('Screenshot couldn’t be enlarged',error);return null});if(big){scaled=true;result=await worker.recognize(big)}}
-  const found=parseScreenshotText(result?.data?.text);
-  let photo='';try{photo=canvas?cropPhoto(canvas):''}catch(error){console.warn('Screenshot photo crop failed',error)}
+  const options=screenshotOptions(result?.data?.text),found={name:options.names[0]?.text||'',price:options.prices[0]?.value??null,total:options.total};
+  let photos=[];try{photos=canvas?cropPhotos(canvas):[]}catch(error){console.warn('Screenshot photo crop failed',error)}
+  const photo=photos[0]?.url||'';
   // Outcome only: the screenshot's text can hold personal details, so it isn't logged.
-  console.info('Screenshot read',{ms:Date.now()-started,bytes:file.size,scaled,confidence:result?.data?.confidence,chars:String(result?.data?.text||'').length,foundName:Boolean(found.name),foundPrice:found.price!=null,foundTotal:found.total!=null,photoChars:photo.length,current:isCurrent()});
+  console.info('Screenshot read',{ms:Date.now()-started,bytes:file.size,scaled,confidence:result?.data?.confidence,chars:String(result?.data?.text||'').length,foundName:Boolean(found.name),foundPrice:found.price!=null,foundTotal:found.total!=null,photoChars:photo.length,options:{names:options.names.length,prices:options.prices.length,photos:photos.length},current:isCurrent()});
   if(!isCurrent())return;
   if(!found.name&&found.price==null&&found.total==null)throw Error('Couldn’t find product text in that image. Try a clearer screenshot of the product page.');
   if(found.name)form.elements.name.value=found.name;
   if(found.price!=null)form.elements.target.value=found.price;
-  if(photo&&!form.elements.imageUrl.value.trim())form.elements.imageUrl.value=photo;
+  const ownPhoto=!form.elements.imageUrl.value.trim();
+  if(photo&&ownPhoto)form.elements.imageUrl.value=photo;
   const url=validURL(cleanProductURL(form.elements.url.value.trim()));
   let host='';try{host=new URL(url).hostname}catch{}
   if(!form.elements.store.value.trim()&&(!host||/(^|\.)tiktok\.com$/.test(host)))form.elements.store.value='TikTok Shop';
@@ -419,6 +505,7 @@ async function readScreenshot(file){
   status.textContent=message;
   // On an order page, what was paid is the total; the item price stays the target.
   askFinish(found.total??found.price);
+  showShotChoices({names:options.names,prices:options.prices,photos:ownPhoto?photos:[]});
  }catch(error){
   if(!isCurrent())return;
   console.warn('Screenshot reading failed',error);

@@ -34,6 +34,14 @@
     <p id="lookup-progress" role="status"></p>
     <ul id="lookup-fields" class="lookup-fields"></ul>
     <div id="lookup-finish" class="lookup-finish" hidden>
+      <div id="shot-choices" class="shot-choices" hidden>
+        <h3 class="finish-step">Check what we read</h3>
+        <fieldset class="choice-group"><legend>Product name</legend><div id="pick-name-list" class="choice-cards"></div></fieldset>
+        <fieldset class="choice-group"><legend>Item price <span class="legend-note">saved as the target price</span></legend><div id="pick-price-list" class="choice-chips"></div></fieldset>
+        <fieldset class="choice-group"><legend>Photo</legend><div id="pick-photo-list" class="choice-photos"></div></fieldset>
+        <p class="help">Your picks teach this browser which options to put first next time.</p>
+        <h3 class="finish-step">A couple of questions</h3>
+      </div>
       <fieldset class="choice-group"><legend id="paid-question">What did you pay?</legend>
         <label class="pick" id="paid-found-row"><input type="radio" name="paidChoice" value="found" id="paid-found"><span id="paid-found-label"></span></label>
         <label class="pick"><input type="radio" name="paidChoice" value="other" id="paid-other-choice">Another amount</label>
