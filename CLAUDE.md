@@ -43,7 +43,7 @@ Deploy:
 - `tests.cjs` runs `app.js` inside `vm.createContext` with a hand-made `document`/`fetch`/`localStorage`. A browser global the app starts using (e.g. `AbortController`) must be added to that context or tests throw `ReferenceError`. Functions a test calls must be added to the `globalThis.test={…}` export line.
 - The test `fetch` mock asserts a Google `Authorization` header unless the URL is the product API, so new non-Google fetches need their own branch in the mock.
 - `busy` (a Sheets save in flight) and `lookup` (a product fetch in flight) gate the editor. Async results check `isCurrent()`/`session` before touching the form, so a closed dialog or signed-out session never gets late writes.
-- The README's "Add manually or fetch from a link" section still describes the local Python helper (`fetch_product.py --serve`). The app actually calls the Worker. The helper is now only useful for command-line backup enrichment.
+- The README's "Add a gift: link, screenshot or by hand" section still describes the local Python helper (`fetch_product.py --serve`). The app actually calls the Worker. The helper is now only useful for command-line backup enrichment.
 
 ## Topic notes
 

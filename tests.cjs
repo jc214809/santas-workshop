@@ -140,7 +140,7 @@ context.window.google = context.google = { accounts: { oauth2: {
   hasGrantedAllScopes: (result, scope) => (result.scope || '').split(' ').includes(scope),
 }}};
 vm.runInContext(fs.readFileSync(__dirname + '/app.js', 'utf8') +
-  '\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null}};', context);
+  '\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null}};', context);
 
 const SIGN_IN_SCOPES ='openid https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file';
 function startSignIn(id, sheet = '', scope = SIGN_IN_SCOPES) {
@@ -209,9 +209,11 @@ async function choicesShown() {
 
   await signIn('alice', 'old-workbook-for-alice');
   assert.equal(element('workspace').hidden, false);
+  assert.equal(element('account-actions').hidden, false);
   assert.equal(await saveToSheet(list, 'Saved'), true);
   assert.match(element('cards').innerHTML, /A private test gift/);
   assert.match(element('cards').innerHTML, /<h3>Up for grabs<\/h3>/);
+  assert.equal(element('spending-summary').hidden, true); // no recipients yet
   assert.doesNotMatch(element('cards').innerHTML, /Unassigned ideas/);
 
   // A shared gift shows under each person, splits its price across their budgets, and counts once overall.
@@ -219,6 +221,8 @@ async function choicesShown() {
   shared.recipients.push({ id: 'mom', name: 'Mom', budget: 100 }, { id: 'dad', name: 'Dad', budget: 80 });
   shared.gifts.push({ id: 'tv', name: 'Shared TV', recipientIds: ['mom', 'dad'], status: 'Purchased', store: '',
     paid: 120, target: null, url: '', notes: '', icon: '🎁' });
+  shared.gifts.push({ id: 'lego', name: 'Shared Lego', recipientIds: ['mom', 'dad'], status: 'Searching', store: '',
+    paid: null, target: 90, url: '', notes: '', icon: '🎁' });
   assert.equal(await saveToSheet(shared, 'Saved'), true);
   const cards = element('cards').innerHTML;
   const section = name => cards.split('<section').find(part => part.includes(`<h3>${name}</h3>`));
@@ -228,6 +232,53 @@ async function choicesShown() {
   assert.match(section('Mom'), /\$40\.00 remaining/);
   assert.match(section('Dad'), /Shared with Mom · split 2 ways/);
   assert.match(section('Dad'), /\$20\.00 remaining/);
+  // Each person's card leads with their share of a shared gift, with the full price beneath.
+  for (const name of ['Mom', 'Dad']) assert.match(section(name), /\$60\.00 share<small class="price-full">of \$120\.00 paid<\/small>/);
+  assert.match(section('Mom'), /\$45\.00 share<small class="price-full">of \$90\.00 target<\/small>/);
+  assert.doesNotMatch(section('Up for grabs'), /price-full/);
+  // Spending: three totals, then a card per person (their share of shared gifts), most of their budget used first.
+  const chart = element('spending-summary');
+  const cardOf = name => chart.innerHTML.split('<li').find(part => part.includes(`<h4>${name}</h4>`)) || '';
+  assert.equal(chart.hidden, false);
+  assert.match(chart.innerHTML, /<b>\$120\.00<\/b><small>spent so far<\/small>/);
+  assert.match(chart.innerHTML, /<b>\$60\.00<\/b><small>left in 2 budgets<\/small>/);
+  assert.match(chart.innerHTML, /<b>0 over<\/b><small>0 not started<\/small>/);
+  assert.match(cardOf('Mom'), /conic-gradient\(var\(--green\) 216\.0deg[^]*<span>60%<\/span>[^]*\$60\.00 of \$100<\/p><p>\$40\.00 left/);
+  assert.match(cardOf('Dad'), /<span>75%<\/span>[^]*\$20\.00 left/);
+  assert.ok(chart.innerHTML.indexOf('<h4>Dad</h4>') < chart.innerHTML.indexOf('<h4>Mom</h4>'));
+  const overspent = JSON.parse(JSON.stringify(shared));
+  overspent.recipients[1].budget = 50;
+  overspent.recipients.push({ id: 'kid', name: 'Kid <b>', budget: null });
+  assert.equal(await saveToSheet(overspent, 'Saved'), true);
+  // Over budget: a full red ring, a red edge, and the amount over in words.
+  assert.match(cardOf('Dad'), /^ class="spend-card over"[^]*conic-gradient\(var\(--red\) 360\.0deg[^]*<span>120%<\/span>[^]*<p class="spend-over">⚠ \$10\.00 over<\/p>/);
+  assert.match(chart.innerHTML, /<b>1 over<\/b><small>1 not started<\/small>/);
+  assert.match(chart.innerHTML, /<b>\$40\.00<\/b><small>left in 2 budgets<\/small>/);
+  // Someone without a budget still shows their spend, last.
+  assert.match(cardOf('Kid &lt;b&gt;'), /<span>—<\/span>[^]*\$0\.00 spent · no budget/);
+  assert.ok(chart.innerHTML.indexOf('Kid &lt;b&gt;') > chart.innerHTML.indexOf('<h4>Mom</h4>'));
+  // With no budgets at all, the totals and cards still show.
+  const noBudgets = JSON.parse(JSON.stringify(shared));
+  noBudgets.recipients.forEach(r => { r.budget = null; });
+  assert.equal(await saveToSheet(noBudgets, 'Saved'), true);
+  assert.equal(chart.hidden, false);
+  assert.match(chart.innerHTML, /<b>No budgets<\/b>/);
+  assert.match(cardOf('Mom'), /\$60\.00 spent · no budget/);
+  assert.doesNotMatch(chart.innerHTML, /left in/);
+  // Phones: the chart leaves the list and gets its own Spending tab, which hides the list, search and add buttons.
+  context.window.matchMedia = () => ({ matches: true });
+  context.test.setView('christmas');
+  assert.equal(chart.hidden, true);
+  assert.equal(element('cards').hidden, false);
+  context.test.setView('spending');
+  assert.equal(chart.hidden, false);
+  for (const id of ['cards', 'section-heading', 'item-actions']) assert.equal(element(id).hidden, true, id);
+  // A wider screen has no Spending tab: back to the list, with the chart above it.
+  delete context.window.matchMedia;
+  context.test.setView('spending');
+  assert.equal(context.test.currentView(), 'christmas');
+  assert.equal(chart.hidden, false);
+  assert.equal(element('cards').hidden, false);
   assert.doesNotMatch(section('Up for grabs'), /Shared TV/);
   assert.match(element('stats').innerHTML, /\$120\.00/);
 
@@ -239,6 +290,13 @@ async function choicesShown() {
   context.test.openEditor('gifts', null, 'dad');
   assert.match(element('fields').innerHTML, /value="mom" >Mom/);
   assert.match(element('fields').innerHTML, /value="dad" checked>Dad/);
+  // One "＋ Add gift" entry point: a person's card button opens the same link/screenshot/manual panel, with them ticked.
+  assert.equal(element('add-link').textContent, '＋ Add gift');
+  element('cards').onclick({ target: { closest: () => ({ hasAttribute: name => name === 'data-add-for', dataset: { addFor: 'mom' } }) } });
+  assert.equal(element('edit-form').classList.contains('link-only'), true);
+  assert.match(element('fields').innerHTML, /id="manual-entry"/);
+  assert.match(element('fields').innerHTML, /value="mom" checked>Mom/);
+  assert.match(element('fields').innerHTML, /value="dad" >Dad/);
   assert.equal(await saveToSheet(list, 'Saved'), true);
   assert.match(rows[2][1], /A private test gift/);
   // Store logo comes from the product link's site and is skipped without a link.
@@ -253,6 +311,8 @@ async function choicesShown() {
 
   element('disconnect').onclick();
   assert.equal(element('workspace').hidden, true);
+  // The header's workbook actions (Open workbook … Sign out) hide with the list.
+  assert.equal(element('account-actions').hidden, true);
   assert.equal(element('cards').innerHTML, '');
   // A blank field with nothing remembered searches Drive; finding nothing asks before creating a workbook.
   const bobSignIn = startSignIn('bob');
@@ -479,7 +539,7 @@ async function choicesShown() {
   assert.equal(element('paid-none').checked, true);
   assert.equal(element('quick-save').textContent, 'Save changes');
 
-  // Add from link starts with only the link, Fetch and manual entry.
+  // ＋ Add gift starts with only the link, Fetch, screenshot and manual entry.
   const people = JSON.parse(JSON.stringify(list));
   people.recipients.push({ id: 'mom', name: 'Mom', budget: null }, { id: 'dad', name: 'Dad', budget: null });
   assert.equal(await saveToSheet(people, 'Saved'), true);
