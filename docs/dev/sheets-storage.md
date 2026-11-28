@@ -2,16 +2,22 @@
 
 ## Sign-in
 
-- Google Identity Services token client (`google.accounts.oauth2.initTokenClient`) with scope `openid https://www.googleapis.com/auth/spreadsheets`. There's no client secret, and the client ID is `DEFAULT_CLIENT` in `app.js`.
+- Google Identity Services token client (`google.accounts.oauth2.initTokenClient`) with scope `openid https://www.googleapis.com/auth/spreadsheets` plus `DRIVE_SCOPE` (`drive.file`). Granular consent lets the user untick Drive, so the callback checks `hasGrantedAllScopes(result,DRIVE_SCOPE)`. If Drive was granted, the sign-in token is also stored as `current.drive`, so Add editor needs no second consent. There's no client secret, and the client ID is `DEFAULT_CLIENT` in `app.js`.
 - After sign-in, `openidconnect.googleapis.com/v1/userinfo` gives `sub`. The workbook ID is remembered in `localStorage` under `santas-workshop-workbook-v2:<sub>`, so each Google account on a browser gets its own workbook.
 - Workbook choice:
   1. A pasted Sheets link or ID.
-  2. Otherwise, the remembered ID.
-  3. Otherwise, a new spreadsheet with a `SantaWorkshop` tab.
+  2. Otherwise, the remembered ID. If reading it fails with 403/404 (deleted, trashed or unshared), the key is removed and step 3 runs. A pasted link that fails is reported, not searched.
+  3. Otherwise, **search Drive** (`findWorkbook` → `searchWorkbooks`): `files.list` for non-trashed spreadsheets named `Santa’s Workshop` (or with a straight apostrophe), newest first, at most 10. Each candidate's `'SantaWorkshop'!A:A` is read. A 400 (no `SantaWorkshop` tab) or an A1 other than `SantaWorkshop-v1` drops it. Any other error (rate limit, outage) marks the search `incomplete`, and nothing opens without asking. `googleRequest` errors carry `status`. An empty tab counts, with 0 items.
+     - Exactly one, and the search was complete → open it.
+     - Several → `chooseWorkbook` lists them in `#workbook-choices` (owner, modified date, people/gift counts). The user picks one. The app never guesses.
+     - None, Drive not granted, or the search failed → the same panel offers only **Create a new workbook**, with the reason.
+     - `chooseWorkbook` resolves to an ID, `''` (create), or `null`. Close/Esc, the dialog's `close` event (Chrome closes a modal on a repeated Esc without `cancel`) and `pagehide` call `choosing(null)`, which signs out without creating anything. If the dialog closed during the search, `chooseWorkbook` resolves `null` straight away.
+     - `drive.file` only sees files this OAuth client created (shared with Disney Planning). A workbook another account created and shared won't appear, so editors still need the invite link or a pasted link.
+  4. Create a new spreadsheet with a `SantaWorkshop` tab only when the user chooses to.
 - **Invites:** `?sheet=<id>` in the page URL (checked against `^[\w-]{15,}$`) sets `invitedSheet` (`readInvite`). Clicking **Sign in** pre-fills `#sheet-id` with it. After signing in to that workbook, the parameter is removed with `history.replaceState`.
   - The **Invite** button builds the link with `inviteLink(session.sheetId)`. It uses `navigator.share` on touch devices and the clipboard otherwise, and shows the link in the notice if both fail.
   - The link grants nothing: Google Sheets sharing controls access. Because the sheet ID comes from a URL, the pre-filled field stays visible in the sign-in dialog before anything is opened.
-- **Add editor (`addEditor`, `driveRequest`):** asks for `drive.file` through a second token client, only when the button is used (`include_granted_scopes`, `login_hint` = the signed-in `sub`). It checks that the token's `userinfo.sub` matches the signed-in account, then POSTs a `writer` permission for a `user` with `sendNotificationEmail=true` and an email message containing the invite link, then lists permissions.
+- **Add editor (`addEditor`, `driveRequest`):** uses `current.drive` from sign-in. If Drive wasn't granted at sign-in, or its token got a 401, it asks for `drive.file` through a second token client, only when the button is used (`include_granted_scopes`, `login_hint` = the signed-in `sub`). It checks that the token's `userinfo.sub` matches the signed-in account, then POSTs a `writer` permission for a `user` with `sendNotificationEmail=true` and an email message containing the invite link, then lists permissions.
   - The Drive token lives on `session.drive` and goes away with the session.
   - Errors are mapped:
     - Drive API disabled → "isn't turned on for this app yet"

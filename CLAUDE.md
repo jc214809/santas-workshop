@@ -9,7 +9,7 @@ Santa's Workshop is a buildless Christmas shopping planner served from GitHub Pa
 ## Commands
 
 ```bash
-python3 -m http.server 8748          # local preview at http://localhost:8748 (origin must be on the OAuth client)
+python3 -m http.server 8765          # local preview at http://localhost:8765 (the localhost origin on the shared OAuth client; other ports get origin_mismatch)
 node --check app.js                  # syntax check
 node tests.cjs                       # app tests (vm sandbox, fake DOM, mocked Google + product API)
 node tests/worker.test.cjs           # Worker lookups against tests/fixtures/ store pages
@@ -52,14 +52,14 @@ Read the note before changing its area. Update it in the same PR.
 | Area | Note |
 | --- | --- |
 | Product link lookup: Worker, allowlist, extraction, Target rendered price, client tracker, add from screenshot (Tesseract.js) | `docs/dev/product-lookup.md` |
-| Google sign-in, workbook format, save/conflict flow | `docs/dev/sheets-storage.md` |
+| Google sign-in, finding the workbook in Drive, workbook format, save/conflict flow | `docs/dev/sheets-storage.md` |
 
 ## File map
 
 | Path | What it is |
 | --- | --- |
-| `index.html` | Markup: hero, stats, workspace, `#editor` dialog (with `#lookup-tracker`), `#settings` sign-in dialog |
-| `app.js` | Everything client-side: validation (`validate`), rendering (`render`, `giftHTML`), editor (`openEditor`), product lookup (`fetchProductDetails`), screenshot OCR (`readScreenshot`), Google auth + Sheets I/O (`googleRequest`, `readRemote`, `saveToSheet`) |
+| `index.html` | Markup: header (`#connect`, and `#account-actions` with Open workbook … Sign out), hero, stats, workspace, `#editor` dialog (with `#lookup-tracker`), `#settings` sign-in dialog (with `#workbook-choices` picker) |
+| `app.js` | Everything client-side: validation (`validate`), rendering (`render`, `giftHTML`), editor (`openEditor`), product lookup (`fetchProductDetails`), screenshot OCR (`readScreenshot`), Google auth + Sheets I/O (`googleRequest`, `findWorkbook`, `readRemote`, `saveToSheet`) |
 | `styles.css` | Festive responsive styling, CSS tree scene, lookup tracker |
 | `icon.svg`, `favicon-32.png`, `apple-touch-icon.png` | Brand mark: header logo and SVG favicon; PNG fallback and 180px iOS home-screen icon rendered from it. Re-render the PNGs if the SVG changes |
 | `tests.cjs` | Dependency-free app tests |

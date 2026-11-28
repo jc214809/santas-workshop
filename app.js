@@ -622,8 +622,10 @@ $('connect').onclick=()=>{
  signInStatus(invitedSheet?'This is the shared workbook from your invite.':'');
  $('settings').showModal();
 };
-for(const id of ['close-settings','cancel-settings'])$(id).onclick=()=>{if(!signingIn)$('settings').close()};
-$('settings').addEventListener('cancel',event=>{if(signingIn)event.preventDefault()});
+for(const id of ['close-settings','cancel-settings'])$(id).onclick=()=>{if(choosing)choosing(null);else if(!signingIn)$('settings').close()};
+$('settings').addEventListener('cancel',event=>{if(signingIn)event.preventDefault();if(choosing)choosing(null)});
+// Chrome closes a modal on a repeated Esc without a cancel event; never leave a choice waiting in a closed dialog.
+$('settings').addEventListener('close',()=>{if(choosing)choosing(null)});
 function signInStatus(message){
  $('sign-in-status').textContent=message;
  $('settings-form').querySelector('[type=submit]').disabled=signingIn;
@@ -647,7 +649,7 @@ $('settings-form').onsubmit=event=>{
  try{
   const client=google.accounts.oauth2.initTokenClient({
    client_id:DEFAULT_CLIENT,
-   scope:'openid https://www.googleapis.com/auth/spreadsheets',
+   scope:'openid https://www.googleapis.com/auth/spreadsheets '+DRIVE_SCOPE,
    include_granted_scopes:false,
    error_callback:()=>fail('Google sign-in was cancelled or blocked.'),
    callback:async result=>{
@@ -663,6 +665,30 @@ $('settings-form').onsubmit=event=>{
      let remembered='';
      try{remembered=localStorage.getItem(key)||''}catch{}
      current.sheetId=requested||(/^[\w-]{15,}$/.test(remembered)?remembered:'');
+     // drive.file covers the workbook search below and Add editor, so neither needs a second consent.
+     const driveGranted=google.accounts.oauth2.hasGrantedAllScopes(result,DRIVE_SCOPE);
+     if(driveGranted)current.drive={token:current.token,expiresAt:current.expiresAt};
+     const fromMemory=!requested&&Boolean(current.sheetId);
+     let remote=null;
+     if(current.sheetId)try{remote=await readRemote(current)}catch(error){
+      // A remembered workbook that was deleted or unshared: forget it and look in Drive instead of failing every sign-in.
+      if(!fromMemory||![403,404].includes(error.status)||session!==current)throw error;
+      console.warn(`Remembered workbook unavailable (${error.status}); searching Drive.`);
+      try{localStorage.removeItem(key)}catch{}
+      current.sheetId='';
+     }
+     if(!current.sheetId){
+      const pick=await findWorkbook(current,driveGranted);
+      if(pick===null){
+       if(session===current)lock();
+       signingIn=false;
+       signInStatus('');
+       $('settings').close();
+       return;
+      }
+      current.sheetId=pick;
+      signInStatus('Opening your workbook…');
+     }
      if(!current.sheetId){
       const created=await sheets(current,'',{
        method:'POST',
@@ -670,7 +696,7 @@ $('settings-form').onsubmit=event=>{
       });
       current.sheetId=created.spreadsheetId;
      }
-     const remote=await readRemote(current);
+     if(!remote)remote=await readRemote(current);
      state=remote.rows.length?decodeRows(remote.rows):emptyList();
      current.signature=remote.signature;
      try{localStorage.setItem(key,current.sheetId)}catch{}
@@ -696,7 +722,77 @@ $('settings-form').onsubmit=event=>{
  }catch(error){fail(error.message)}
 };
 
-// Add editor: Google Drive's narrowest scope (files this app created), asked for only when needed.
+// Blank field and nothing remembered (e.g. a new browser or origin): look for the workbook in Drive instead of
+// silently creating another. drive.file only sees files this OAuth client created, so a workbook someone else
+// created and shared still needs its link or an invite.
+const WORKBOOK_TITLE='Santa’s Workshop';
+let choosing=null;
+async function searchWorkbooks(current){
+ const q=`mimeType='application/vnd.google-apps.spreadsheet' and trashed=false and (name='${WORKBOOK_TITLE}' or name='Santa\\'s Workshop')`;
+ const params=new URLSearchParams({q,orderBy:'modifiedTime desc',pageSize:'10',fields:'files(id,name,modifiedTime,owners(displayName,emailAddress,me))',supportsAllDrives:'true',includeItemsFromAllDrives:'true'});
+ const list=await googleRequest(current,'https://www.googleapis.com/drive/v3/files?'+params);
+ const files=(Array.isArray(list.files)?list.files:[]).filter(file=>/^[\w-]{15,}$/.test(file?.id||''));
+ const checked=await Promise.all(files.map(async file=>{
+  try{
+   const data=await googleRequest(current,`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(file.id)}/values/${encodeURIComponent("'SantaWorkshop'!A:A")}`);
+   const column=(data.values||[]).map(row=>row?.[0]);
+   if(column.length&&column[0]!=='SantaWorkshop-v1')return null;
+   const count=type=>column.slice(2).filter(value=>value===type).length;
+   return {...file,people:count('recipients'),items:count('gifts')+count('watchlist')};
+  }catch(error){
+   if(current!==session)throw error;
+   console.warn(`Skipping ${file.id}: ${error.message}`);
+   // 400 = no SantaWorkshop tab, so not one of ours. Anything else (rate limit, outage) leaves the result unknown.
+   return error.status===400?null:{failed:true};
+  }
+ }));
+ return {found:checked.filter(file=>file&&!file.failed),incomplete:checked.some(file=>file?.failed)};
+}
+async function findWorkbook(current,canSearch){
+ let found=[],incomplete=false,problem='No Santa’s Workshop workbook was found in your Google Drive.';
+ if(!canSearch)problem='Google Drive access wasn’t granted, so the app couldn’t look for your workbook.';
+ else{
+  signInStatus('Looking for your workbook…');
+  try{({found,incomplete}=await searchWorkbooks(current))}
+  catch(error){
+   if(current!==session)throw error;
+   console.warn(`Workbook search failed: ${error.message}`);
+   problem='The app couldn’t search your Google Drive.';
+  }
+ }
+ // Never guess: open without asking only when the search was complete and found exactly one.
+ if(found.length===1&&!incomplete)return found[0].id;
+ const partly=incomplete?'The app couldn’t check every Santa’s Workshop workbook in your Google Drive. Try again in a minute, or ':'';
+ if(found.length)return chooseWorkbook(found,partly?`${partly}choose one below.`:`You have ${found.length} Santa’s Workshop workbooks. Choose the one to open.`);
+ return chooseWorkbook(found,partly?`${partly}cancel and paste a link to your workbook.`:`${problem} Create a new one, or cancel and paste a link to your existing workbook.`);
+}
+// Resolves with a workbook ID, '' to create one, or null when sign-in is cancelled.
+function chooseWorkbook(found,message){
+ const day=value=>{const date=new Date(value);return isNaN(date)?'':date.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})};
+ $('workbook-list').innerHTML=found.map(file=>{
+  const owner=file.owners?.[0],who=owner?.me?'You':owner?.displayName||owner?.emailAddress||'';
+  const size=file.people||file.items?`${file.people} ${file.people===1?'person':'people'}, ${file.items} ${file.items===1?'item':'items'}`:'Empty';
+  const details=[who&&`Owner: ${who}`,day(file.modifiedTime)&&`Changed ${day(file.modifiedTime)}`,size].filter(Boolean).join(' · ');
+  return `<li><button type="button" data-workbook="${esc(file.id)}"><strong>${esc(file.name||WORKBOOK_TITLE)}</strong><small>${esc(details)}</small></button></li>`;
+ }).join('');
+ // The dialog may have closed while searching (a repeated Esc); treat that as cancelling.
+ if($('settings').open===false)return Promise.resolve(null);
+ $('workbook-list').hidden=!found.length;
+ $('workbook-choices').hidden=false;
+ signInStatus(message);
+ return new Promise(resolve=>{
+  choosing=id=>{
+   choosing=null;
+   $('workbook-choices').hidden=true;
+   $('workbook-list').innerHTML='';
+   resolve(id);
+  };
+ });
+}
+$('workbook-list').onclick=event=>{const button=event.target.closest('button[data-workbook]');if(button)choosing?.(button.dataset.workbook)};
+$('create-workbook').onclick=()=>choosing?.('');
+
+// Add editor: Google Drive's narrowest scope (files this app created). Reuses the sign-in token; asks again only if Drive was unticked there or the token was rejected.
 const DRIVE_SCOPE='https://www.googleapis.com/auth/drive.file';
 const ROLE_LABELS={owner:'Owner',organizer:'Owner',fileOrganizer:'Editor',writer:'Editor',commenter:'Commenter',reader:'Viewer'};
 function driveToken(current){
@@ -798,7 +894,7 @@ async function googleRequest(current,url,options={}){
  }
  const body=await response.json();
  if(current!==session)throw Error('Your Google session ended.');
- if(!response.ok)throw Error(body.error?.message||'Google could not access this workbook.');
+ if(!response.ok)throw Object.assign(Error(body.error?.message||'Google could not access this workbook.'),{status:response.status});
  return body;
 }
 function sheets(current,path,options){
@@ -888,5 +984,5 @@ $('load-shared').onclick=()=>syncTask(async current=>{
  notice('Refreshed from Google Sheets.');
 });
 $('disconnect').onclick=()=>{if(!busy){lock();notice('')}};
-window.addEventListener('pagehide',()=>{signingIn=false;lock();$('settings').close();notice('')});
+window.addEventListener('pagehide',()=>{choosing?.(null);signingIn=false;lock();$('settings').close();notice('')});
 render();

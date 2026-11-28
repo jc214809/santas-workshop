@@ -36,6 +36,12 @@ const driveConsents = [];
 let driveFailure = null;
 let driveGranted = true;
 let driveAccount = 'alice';
+// Workbook search at sign-in: Drive files per account, and column A of each candidate ('error' = no SantaWorkshop tab).
+const driveFiles = {};
+const driveSearches = [];
+let searchFailure = null;
+const workbookColumns = {};
+const goneWorkbooks = new Set();
 const replaced = [];
 let productOk = true;
 let productResponse = {
@@ -69,17 +75,18 @@ const context = vm.createContext({
   localStorage: {
     getItem(key) { readKeys.push(key); return storage.get(key); },
     setItem(key, value) { storage.set(key, value); },
+    removeItem(key) { storage.delete(key); },
   },
   window: { addEventListener() {} },
   location: { origin: 'https://jc214809.github.io', pathname: '/santas-workshop/', search: '' },
   history: { replaceState(state, title, url) { replaced.push(url); } },
   navigator: { clipboard: { writeText: async text => { copied.push(text); } } },
   fetch: async (url, options) => {
-    // Google Drive, called with the separate Drive token from "Add editor".
-    if (options?.headers?.Authorization === 'Bearer drive-token') {
+    // Google Drive sharing from "Add editor": the sign-in token, or the separate on-demand Drive token.
+    if (options?.headers?.Authorization === 'Bearer drive-token' || url.includes('/permissions')) {
       const parsed = new URL(url);
       if (parsed.hostname === 'openidconnect.googleapis.com') return { ok: true, json: async () => ({ sub: driveAccount }) };
-      driveCalls.push({ method: options.method || 'GET', path: parsed.pathname, query: Object.fromEntries(parsed.searchParams), body: options.body && JSON.parse(options.body) });
+      driveCalls.push({ token: options.headers.Authorization, method: options.method || 'GET', path: parsed.pathname, query: Object.fromEntries(parsed.searchParams), body: options.body && JSON.parse(options.body) });
       if (driveFailure) return { ok: false, status: driveFailure.status, json: async () => ({ error: driveFailure.error }) };
       if (options.method === 'POST') return { ok: true, status: 200, json: async () => ({ id: 'p2', role: 'writer' }) };
       return { ok: true, status: 200, json: async () => ({ permissions: [
@@ -95,8 +102,18 @@ const context = vm.createContext({
     assert.equal(options.headers.Authorization, 'Bearer account-token');
     const parsed = new URL(url);
     let data;
+    const workbook = parsed.pathname.split('/')[3];
     if (parsed.hostname === 'openidconnect.googleapis.com') data = { sub: account };
-    else if (parsed.pathname === '/v4/spreadsheets') {
+    else if (goneWorkbooks.has(workbook)) return { ok: false, status: 404, json: async () => ({ error: { message: 'Requested entity was not found.' } }) };
+    else if (parsed.pathname === '/drive/v3/files') {
+      driveSearches.push({ account, ...Object.fromEntries(parsed.searchParams) });
+      if (searchFailure) return { ok: false, status: 403, json: async () => ({ error: searchFailure }) };
+      data = { files: driveFiles[account] || [] };
+    } else if (parsed.pathname.includes('/values/') && workbook in workbookColumns) {
+      if (workbookColumns[workbook] === 'error') return { ok: false, status: 400, json: async () => ({ error: { message: 'Unable to parse range' } }) };
+      if (workbookColumns[workbook] === 'down') return { ok: false, status: 503, json: async () => ({ error: { message: 'The service is currently unavailable.' } }) };
+      data = { values: workbookColumns[workbook] };
+    } else if (parsed.pathname === '/v4/spreadsheets') {
       created++;
       data = { spreadsheetId: 'new-workbook-for-account-' + account };
     } else if (parsed.pathname.includes('/values/')) {
@@ -125,11 +142,18 @@ context.window.google = context.google = { accounts: { oauth2: {
 vm.runInContext(fs.readFileSync(__dirname + '/app.js', 'utf8') +
   '\n globalThis.test={validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null}};', context);
 
-async function signIn(id, sheet = '') {
+const SIGN_IN_SCOPES ='openid https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file';
+function startSignIn(id, sheet = '', scope = SIGN_IN_SCOPES) {
   account = id;
   element('sheet-id').value = sheet;
   element('settings-form').onsubmit({ preventDefault() {} });
-  await callback({ access_token: 'account-token', expires_in: 3600 });
+  return callback({ access_token: 'account-token', expires_in: 3600, scope });
+}
+async function signIn(id, sheet = '') { await startSignIn(id, sheet); }
+// Waits for the sign-in dialog to offer a workbook choice.
+async function choicesShown() {
+  for (let i = 0; i < 50 && element('workbook-choices').hidden !== false; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(element('workbook-choices').hidden, false);
 }
 
 (async () => {
@@ -230,13 +254,131 @@ async function signIn(id, sheet = '') {
   element('disconnect').onclick();
   assert.equal(element('workspace').hidden, true);
   assert.equal(element('cards').innerHTML, '');
-  await signIn('bob');
+  // A blank field with nothing remembered searches Drive; finding nothing asks before creating a workbook.
+  const bobSignIn = startSignIn('bob');
+  await choicesShown();
+  assert.match(element('sign-in-status').textContent, /No Santa’s Workshop workbook was found in your Google Drive\. Create a new one/);
+  assert.equal(element('workbook-list').hidden, true);
+  assert.equal(created, 0);
+  element('create-workbook').onclick();
+  await bobSignIn;
+  assert.equal(element('workbook-choices').hidden, true);
   assert.equal(created, 1);
   assert.equal(element('workspace').hidden, false);
   assert.doesNotMatch(element('cards').innerHTML, /A private test gift/);
+  assert.match(driveSearches[0].q, /name='Santa’s Workshop'/);
+  assert.match(driveSearches[0].q, /trashed=false/);
+  assert.match(driveSearches[0].q, /mimeType='application\/vnd\.google-apps\.spreadsheet'/);
+
+  // Several workbooks: only real SantaWorkshop tabs are offered, with owner, date and size, and the pick is remembered.
+  const carolGift = { id: 'cg', name: 'Carol’s found gift', recipientIds: ['kid'], status: 'Searching', store: '', paid: null, target: null, url: '', notes: '', icon: '🎁' };
+  workbookColumns['carol-workbook-full-1'] = [['SantaWorkshop-v1', 'r1'], ['recordType', 'json'],
+    ['recipients', JSON.stringify({ id: 'kid', name: 'Kid', budget: null })], ['gifts', JSON.stringify(carolGift)],
+    ['gifts', JSON.stringify({ ...carolGift, id: 'cg2' })], ['watchlist', JSON.stringify({ ...carolGift, id: 'cw', recipientIds: undefined })]];
+  workbookColumns['carol-workbook-empty-1'] = [];
+  workbookColumns['carol-other-format-1'] = [['Something else']];
+  workbookColumns['carol-no-tab-sheet-1'] = 'error';
+  driveFiles.carol = [
+    { id: 'carol-workbook-full-1', name: 'Santa’s Workshop', modifiedTime: '2026-11-20T12:00:00Z', owners: [{ me: true }] },
+    { id: 'carol-workbook-empty-1', name: 'Santa’s Workshop <i>', modifiedTime: '2026-11-27T12:00:00Z', owners: [{ displayName: 'Dan', emailAddress: 'dan@example.com' }] },
+    { id: 'carol-other-format-1', name: 'Santa’s Workshop' }, { id: 'carol-no-tab-sheet-1', name: 'Santa’s Workshop' }, { id: 'short', name: 'Santa’s Workshop' },
+  ];
+  element('disconnect').onclick();
+  const carolSignIn = startSignIn('carol');
+  await choicesShown();
+  assert.match(element('sign-in-status').textContent, /You have 2 Santa’s Workshop workbooks/);
+  const offered = element('workbook-list').innerHTML;
+  assert.equal(element('workbook-list').hidden, false);
+  assert.deepEqual([...offered.matchAll(/data-workbook="([^"]+)"/g)].map(m => m[1]), ['carol-workbook-full-1', 'carol-workbook-empty-1']);
+  assert.match(offered, /Owner: You · Changed [^<]+ · 1 person, 3 items/);
+  assert.match(offered, /Santa’s Workshop &lt;i&gt;<\/strong><small>Owner: Dan · Changed [^<]+ · Empty/);
+  assert.ok(warnings.some(w => /carol-no-tab-sheet-1/.test(w[0])));
+  assert.ok(!warnings.some(w => /carol-other-format-1/.test(w[0])));
+  element('workbook-list').onclick({ target: { closest: () => ({ dataset: { workbook: 'carol-workbook-full-1' } }) } });
+  await carolSignIn;
+  assert.equal(created, 1);
+  assert.match(element('cards').innerHTML, /Carol’s found gift/);
+  assert.equal(storage.get('santas-workshop-workbook-v2:carol'), 'carol-workbook-full-1');
+
+  // Exactly one workbook opens without asking.
+  workbookColumns['dave-only-workbook-1'] = [];
+  driveFiles.dave = [{ id: 'dave-only-workbook-1', name: 'Santa’s Workshop' }];
+  element('disconnect').onclick();
+  await signIn('dave');
+  assert.equal(element('workbook-choices').hidden, true);
+  assert.equal(element('workspace').hidden, false);
+  assert.equal(created, 1);
+  assert.equal(storage.get('santas-workshop-workbook-v2:dave'), 'dave-only-workbook-1');
+
+  // A workbook that couldn't be checked (outage, rate limit) means the result is unknown: never open the other one unasked.
+  workbookColumns['gina-workbook-ok-01'] = [];
+  workbookColumns['gina-workbook-down-1'] = 'down';
+  driveFiles.gina = [{ id: 'gina-workbook-ok-01', name: 'Santa’s Workshop' }, { id: 'gina-workbook-down-1', name: 'Santa’s Workshop' }];
+  element('disconnect').onclick();
+  const ginaSignIn = startSignIn('gina');
+  await choicesShown();
+  assert.match(element('sign-in-status').textContent, /couldn’t check every Santa’s Workshop workbook.*choose one below/);
+  assert.deepEqual([...element('workbook-list').innerHTML.matchAll(/data-workbook="([^"]+)"/g)].map(m => m[1]), ['gina-workbook-ok-01']);
+  element('workbook-list').onclick({ target: { closest: () => ({ dataset: { workbook: 'gina-workbook-ok-01' } }) } });
+  await ginaSignIn;
+  assert.equal(storage.get('santas-workshop-workbook-v2:gina'), 'gina-workbook-ok-01');
+
+  // A remembered workbook that was deleted or unshared is forgotten, and the Drive search takes over.
+  storage.set('santas-workshop-workbook-v2:hank', 'hank-deleted-workbook-1');
+  goneWorkbooks.add('hank-deleted-workbook-1');
+  workbookColumns['hank-found-workbook-1'] = [];
+  driveFiles.hank = [{ id: 'hank-found-workbook-1', name: 'Santa’s Workshop' }];
+  element('disconnect').onclick();
+  await signIn('hank');
+  assert.equal(element('workspace').hidden, false);
+  assert.equal(storage.get('santas-workshop-workbook-v2:hank'), 'hank-found-workbook-1');
+  // A pasted link that's gone still fails plainly, without searching.
+  element('disconnect').onclick();
+  const searchesBeforeHank = driveSearches.length;
+  await signIn('hank', 'hank-deleted-workbook-1');
+  assert.equal(element('workspace').hidden, true);
+  assert.match(element('sign-in-status').textContent, /Requested entity was not found/);
+  assert.equal(driveSearches.length, searchesBeforeHank);
+
+  // The dialog closed while searching (Chrome's repeated Esc): sign-in ends instead of waiting in a closed dialog.
+  element('settings').open = false;
+  const ivySignIn = startSignIn('ivy');
+  await ivySignIn;
+  assert.equal(element('workspace').hidden, true);
+  assert.notEqual(element('workbook-choices').hidden, false);
+  delete element('settings').open;
+
+  // A failed search still asks before creating, and says why.
+  searchFailure = { message: 'Google Drive API has not been used in project 1 before or it is disabled.' };
+  element('disconnect').onclick();
+  const erinSignIn = startSignIn('erin');
+  await choicesShown();
+  assert.match(element('sign-in-status').textContent, /couldn’t search your Google Drive\. Create a new one/);
+  element('create-workbook').onclick();
+  await erinSignIn;
+  assert.equal(created, 2);
+  assert.equal(storage.get('santas-workshop-workbook-v2:erin'), 'new-workbook-for-account-erin');
+  searchFailure = null;
+
+  // Drive unticked at consent: no search, and cancelling the choice signs out without creating anything.
+  element('disconnect').onclick();
+  const searchesBefore = driveSearches.length;
+  const frankSignIn = startSignIn('frank', '', 'openid https://www.googleapis.com/auth/spreadsheets');
+  await choicesShown();
+  assert.equal(driveSearches.length, searchesBefore);
+  assert.match(element('sign-in-status').textContent, /Drive access wasn’t granted/);
+  element('close-settings').onclick();
+  await frankSignIn;
+  assert.equal(element('workbook-choices').hidden, true);
+  assert.equal(element('workspace').hidden, true);
+  assert.equal(created, 2);
+  assert.equal(storage.has('santas-workshop-workbook-v2:frank'), false);
+
+  // A remembered workbook opens without searching.
   element('disconnect').onclick();
   await signIn('alice');
-  assert.equal(created, 1);
+  assert.equal(driveSearches.length, searchesBefore);
+  assert.equal(created, 2);
   assert.match(element('cards').innerHTML, /A private test gift/);
   assert.equal(readKeys.includes('santas-workshop-v1'), false);
 
@@ -246,7 +388,7 @@ async function signIn(id, sheet = '') {
   assert.equal(copied.at(-1), 'https://jc214809.github.io/santas-workshop/?sheet=old-workbook-for-alice');
   assert.match(element('notice').textContent, /Invite link copied\. They also need edit access/);
 
-  // Add editor: asks for Drive access once, shares as a writer with a Google email, then lists who has access.
+  // Add editor: uses the Drive access granted at sign-in (no second consent), shares as a writer with a Google email, then lists who has access.
   assert.equal(element('add-editor').hidden, false);
   element('share-dialog').showModal = () => {};
   element('add-editor').onclick();
@@ -256,9 +398,9 @@ async function signIn(id, sheet = '') {
   assert.equal(driveCalls.length, 0);
   element('share-email').value = ' wife@example.com ';
   await context.test.addEditor();
-  assert.equal(driveConsents.length, 1);
-  assert.equal(driveConsents[0].login_hint, 'alice');
+  assert.equal(driveConsents.length, 0);
   const [post, listing] = driveCalls;
+  assert.equal(post.token, 'Bearer account-token');
   assert.equal(post.method, 'POST');
   assert.equal(post.path, '/drive/v3/files/old-workbook-for-alice/permissions');
   assert.equal(JSON.stringify(post.body), '{"type":"user","role":"writer","emailAddress":"wife@example.com"}');
@@ -274,7 +416,7 @@ async function signIn(id, sheet = '') {
   element('share-email').value = 'friend@example.com';
   driveFailure = { status: 403, error: { message: 'Google Drive API has not been used in project 1 before or it is disabled.', errors: [{ reason: 'accessNotConfigured' }] } };
   await context.test.addEditor();
-  assert.equal(driveConsents.length, 1);
+  assert.equal(driveConsents.length, 0);
   assert.match(element('share-status').textContent, /Drive API isn’t turned on for this app yet/);
   driveFailure = { status: 404, error: { message: 'File not found: x.', errors: [{ reason: 'notFound' }] } };
   await context.test.addEditor();
@@ -284,11 +426,13 @@ async function signIn(id, sheet = '') {
   assert.match(element('share-status').textContent, /can only share workbooks it created/);
   driveFailure = null;
 
-  // Declined consent, or consent from a different Google account, shares nothing.
+  // Without Drive from sign-in, Add editor asks separately; declined consent, or a different account, shares nothing.
   const sessionBefore = driveCalls.length;
   context.test.forgetDrive();
   driveGranted = false;
   await context.test.addEditor();
+  assert.equal(driveConsents.length, 1);
+  assert.equal(driveConsents[0].login_hint, 'alice');
   assert.match(element('share-status').textContent, /Drive access wasn’t granted/);
   driveGranted = true; driveAccount = 'mallory';
   await context.test.addEditor();
@@ -482,7 +626,7 @@ async function signIn(id, sheet = '') {
   assert.match(element('lookup-progress').textContent, /Couldn’t find product text/);
   assert.equal(element('lookup-manual').hidden, false);
   assert.equal(form.elements.name.value, 'A private test gift');
-  assert.equal(warnings.length, 1);
+  assert.equal(warnings.filter(w => !/^(Skipping|Workbook search|Remembered workbook)/.test(w[0])).length, 1);
   context.test.openEditor('gifts', null, null, true);
   resetForm();
   context.test.forgetOcr(); ocrLoadFails = true; ocrText = tiktokText;
@@ -640,5 +784,5 @@ async function signIn(id, sheet = '') {
   release(); await reading; ocrGate = null;
   assert.equal(form.elements.name.value, 'A private test gift');
   assert.equal(element('lookup-tracker').hidden, true);
-  console.log('Passed sign-in gating, Sheets saves, sign-out, account isolation, fetch while editing, link-first add with quick save, link cleanup, invites, add editor, shared gifts and Up for grabs, add from screenshot (file and paste).');
+  console.log('Passed sign-in gating, workbook search at sign-in, Sheets saves, sign-out, account isolation, fetch while editing, link-first add with quick save, link cleanup, invites, add editor, shared gifts and Up for grabs, add from screenshot (file and paste).');
 })().catch(error => { console.error(error); process.exitCode = 1; });

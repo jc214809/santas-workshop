@@ -152,7 +152,7 @@ def main():
 class Handler(BaseHTTPRequestHandler):
     def send_cors_headers(self):
         origin=self.headers.get('Origin','')
-        allowed={'https://jc214809.github.io','http://localhost:8748','http://127.0.0.1:8748'}
+        allowed={'https://jc214809.github.io','http://localhost:8765','http://127.0.0.1:8765'}
         if origin in allowed:
             self.send_header('Access-Control-Allow-Origin',origin)
             self.send_header('Vary','Origin')
@@ -177,8 +177,8 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self,fmt,*args): print(f'[product helper] {args[0]}')
 
 def serve():
-    server=ThreadingHTTPServer(('127.0.0.1',8765),Handler)
-    print('Product helper ready at http://127.0.0.1:8765. Keep this window open while using Add from link. Press Ctrl+C to stop.')
+    server=ThreadingHTTPServer(('127.0.0.1',8766),Handler)  # 8765 is the site's local preview
+    print('Product helper ready at http://127.0.0.1:8766. Keep this window open while using Add from link. Press Ctrl+C to stop.')
     try: server.serve_forever()
     except KeyboardInterrupt: print('Product helper stopped.')
     finally: server.server_close()
