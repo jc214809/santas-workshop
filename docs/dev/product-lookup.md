@@ -5,7 +5,7 @@ How "Fetch details" turns a store URL into form fields.
 ## Flow
 
 1. `openEditor(kind, id, recipientId, linkMode)` renders the gift/watchlist form, with a `#fetch-product` button next to the product link (`urlField`). In `linkMode` (**Add from link**), the form gets the class `link-only` and shows only the required link, **Fetch details** and **Enter details manually** (`#manual-entry`). The other fields wait in `#more-fields`, and the dialog's Save button is hidden by CSS. `showAllFields()` reveals everything and makes the link optional. When editing, the link field sits in its usual place.
-2. `fetchProductDetails()` validates the link with `validURL()`. It then calls `GET ${PRODUCT_API_URL}/fetch?url=<encoded>` with an `AbortController`. The request times out after 40 s, and a "still checking" message appears after 4.5 s.
+2. `fetchProductDetails()` cleans the link with `cleanProductURL()` (below) and writes the clean link back into the field. It then calls `GET ${PRODUCT_API_URL}/fetch?url=<encoded>` with an `AbortController`. The request times out after 40 s, and a "still checking" message appears after 4.5 s.
 3. While a fetch is running, `lookup` holds the controller and `#edit-form` is `inert`. The `#lookup-tracker` panel lists each field as Checking / Found / Unavailable (`lookupFields`, `showLookupFields`).
 4. On success, it replaces `url` with the Worker's resolved `product.url` (if it passes `validURL`) and fills `name`, `store`, `imageUrl`, and `target` (USD only). For a non-USD price it adds a note to `notes`. Nothing is saved until the user clicks **Save changes**.
 5. After a successful fetch, `askFinish(price)` shows the finish step in the panel:
@@ -15,6 +15,17 @@ How "Fetch details" turns a store URL into form fields.
    - **Review all details** copies the answers into the form and shows every field.
    - **A failed fetch** shows **Enter details manually** (`#lookup-manual`) instead. `lookupNote` keeps any Worker `note` (e.g. Amazon renewed) in the status line.
 6. `isCurrent()` drops any response that arrives after the dialog closed, a different item opened, or the session ended. `resetLookup()` aborts and unhides the form.
+
+## Link cleanup (`cleanProductURL` in `app.js`)
+
+Runs on the pasted link before a fetch, on the link the Worker returns, and on every gift/watchlist save, including manual entries. Returns `''` for anything `validURL()` rejects.
+
+1. **Unwraps affiliate redirects** (up to 3 hops) when the inner link passes `validURL()`. Linksynergy/Rakuten use `murl`, Skimlinks/CJ use `url`, VigLink uses `u`, and Impact `goto.*`/`*.sjv.io`/`*.pxf.io`/`*.7eer.net` use `u`.
+2. **Store rules:**
+   - Amazon becomes `/dp/<ASIN>` with no query, which drops `tag=` and `/ref=` paths.
+   - Walmart/Sam's `/ip/` links drop the query.
+   - Target `/p/` keeps only `preselect`.
+3. **Every other store:** drops `TRACKING_PARAMS` (utm, click IDs, Impact/CJ/ShareASale/Rakuten, `ref`). It drops `pid`/`siteID` only when Rakuten `ran*` parameters are also present, because some stores use `pid` as a product ID. Everything else is kept.
 
 ## Worker (`api/worker.js`)
 

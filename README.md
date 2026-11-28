@@ -100,7 +100,7 @@ Keep that terminal window open. The helper runs on your computer at `127.0.0.1`;
 3. Open Santa’s Workshop and click **Add from link**.
 4. Paste the product page URL and click **Fetch details**. Review the detected name, store, price, image and link, then click **Save changes**.
 
-Existing gifts and watchlist items also have a **Fetch details** button next to their product link, so you can refresh details while editing. A fetch replaces the link with the store's resolved product URL (for example, Target links lose tracking parameters).
+Existing gifts and watchlist items also have a **Fetch details** button next to their product link, so you can refresh details while editing. Links are cleaned when you fetch or save: affiliate and cashback redirects (Rakuten, Impact, Skimlinks, CJ) are unwrapped to the store's own link, and tracking parameters are removed. For example, a Sam's Club link from a cashback site keeps only its product path, and an Amazon link becomes `amazon.com/dp/<ASIN>`.
 
 The helper checks product metadata published by the store. It does not sign in to stores or submit data to them. Detected listing prices are saved as target prices, never paid prices. Only USD prices fill the app’s price field automatically. Verify price and availability before buying.
 
