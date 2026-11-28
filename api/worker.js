@@ -5,6 +5,8 @@ const ALLOWED_HOSTS = [
   'apple.com', 'beats.com', 'macy.com', 'bestbuy.ca', 'samsclub.com'
 ];
 const MAX_BYTES = 4_000_000;
+// A normal desktop browser user agent: some stores (e.g. Sephora) refuse unknown agents.
+const BROWSER_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36';
 
 function cors(request) {
   const origin = request.headers.get('Origin');
@@ -122,10 +124,10 @@ function walmartDetails(html) {
 }
 // Bot-check pages come back as HTTP 200 and would otherwise be saved as a product named
 // "Robot or human?". Recognise them by title or redirect path.
-const BLOCK_TITLES = /^(robot or human\??|access denied|just a moment\.*|access to this page has been denied\.?|robot check|attention required!?.*)$/i;
+const BLOCK_TITLES = /^(robot or human\??|access denied|just a moment\.*|access to this page has been denied\.?|robot check|attention required!?.*|let us know you(?:'|’)re not a robot)$/i;
 function isBlockPage(html, pageUrl) {
   const title = htmlText(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '');
-  return BLOCK_TITLES.test(title.replace(/\s*[|\-–]\s*[^|\-–]*$/, '').trim()) || BLOCK_TITLES.test(title) || /^\/blocked\b/.test(new URL(pageUrl).pathname);
+  return BLOCK_TITLES.test(title.replace(/\s*[|\-–]\s*[^|\-–]*$/, '').trim()) || BLOCK_TITLES.test(title) || /^\/(blocked|are-you-human)\b/.test(new URL(pageUrl).pathname);
 }
 function withStoreDetails(product, html) {
   if (product.store === 'Amazon') return { ...product, ...amazonDetails(html) };
@@ -143,7 +145,7 @@ async function fetchProduct(input) {
     if (!allowed(url)) throw new Error('This store URL is not supported yet.');
     const response = await fetch(url.href, {
       redirect: 'manual', signal: AbortSignal.timeout(15000),
-      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; SantasWorkshop/1.0)', 'Accept': 'text/html,application/xhtml+xml' }
+      headers: { 'User-Agent': BROWSER_UA, 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9' }
     });
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       const location = response.headers.get('Location');

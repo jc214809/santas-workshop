@@ -79,6 +79,12 @@ async function lookup(url, env = {}) {
   ({ status, body } = await lookup(walmart));
   assert.equal(status, 400);
   assert.equal(body.error, 'Walmart blocked the automatic lookup. Enter the details yourself.');
+  const samsBlocked = 'https://www.samsclub.com/are-you-human?url=L2lw';
+  pages = { [sams]: { status: 302, body: '', headers: { Location: samsBlocked } },
+    [samsBlocked]: { body: "<html><head><title>Let us know you're not a robot - Sam's Club</title></head><body></body></html>" } };
+  ({ status, body } = await lookup(sams));
+  assert.equal(status, 400);
+  assert.match(body.error, /^Sam’s Club blocked the automatic lookup/);
   pages = { [amazon]: { body: '<html><head><title>Access Denied</title></head><body>Reference #18.abc</body></html>' } };
   ({ status, body } = await lookup(amazon));
   assert.equal(status, 400);
