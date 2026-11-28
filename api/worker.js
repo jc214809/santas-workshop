@@ -160,7 +160,11 @@ function withStoreDetails(product, html) {
   }
   if (product.store === 'TikTok Shop') {
     const details = tiktokDetails(html);
-    if (!details) throw new Error('That TikTok link isn’t a TikTok Shop product. Open the product in TikTok Shop and use Share → Copy link.');
+    if (!details) {
+      const page = new URL(product.url);
+      throw Object.assign(new Error('That TikTok link isn’t a TikTok Shop product. Open the product in TikTok Shop and use Share → Copy link.'),
+        { detail: { page: `${page.host}${page.pathname}`, title: htmlText(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').slice(0, 120), hasRouterData: html.includes('__MODERN_ROUTER_DATA__'), bytes: html.length } });
+    }
     // The product ID is in the path; the query is share and tracking data.
     const url = new URL(product.url);
     if (/\/pdp\/|\/view\/product\//.test(url.pathname)) url.search = '';
@@ -171,7 +175,7 @@ function withStoreDetails(product, html) {
 async function fetchProduct(input) {
   let url = new URL(input);
   for (let redirects = 0; redirects <= 4; redirects++) {
-    if (!allowed(url)) throw new Error('This store URL is not supported yet.');
+    if (!allowed(url)) throw Object.assign(new Error('This store URL is not supported yet.'), redirects ? { detail: { redirectedTo: `${url.protocol}//${url.host}${url.pathname}` } } : {});
     const response = await fetch(url.href, {
       redirect: 'manual', signal: AbortSignal.timeout(15000),
       headers: { 'User-Agent': BROWSER_UA, 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9' }
@@ -244,7 +248,8 @@ export default {
       const product = await fetchProduct(productUrl);
       return Response.json(await renderedTargetPrice(product, env.BROWSER), { headers });
     } catch (error) {
-      return Response.json({ error: error.message || 'Product details could not be fetched.' }, { status: 400, headers });
+      // `detail` (where the lookup ended up) is for debugging; the app shows only `error`.
+      return Response.json({ error: error.message || 'Product details could not be fetched.', ...(error.detail ? { detail: error.detail } : {}) }, { status: 400, headers });
     }
   }
 };
