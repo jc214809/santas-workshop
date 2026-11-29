@@ -52,6 +52,11 @@ assert.equal(
   'a captcha modal over a rendered product page'
 );
 assert.equal(capture.pageVerdict({ ...page, overlay: ' captcha' }).status, 'blocked');
+assert.equal(
+  capture.pageVerdict({ ...page, text: "We've noticed some unusual activity. " + page.text }).status,
+  'blocked',
+  'Nordstrom'
+);
 assert.deepEqual(
   capture.pageVerdict({ ...page, requested: 'https://shop.com/products/gone', landed: 'https://shop.com/' }),
   { status: 'check', detail: 'redirected to the home page' }

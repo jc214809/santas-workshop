@@ -33,7 +33,7 @@ const DEVICES = {
   },
 };
 const BOT_WALL =
-  /access denied|captcha|are you (a )?(human|robot)|robot or human|verify (that )?you are|unusual traffic|pardon our interruption|press (&|and) hold|request unsuccessful|security check|request blocked|you have been blocked|robot check/i;
+  /access denied|captcha|are you (a )?(human|robot)|robot or human|verify (that )?you are|unusual (traffic|activity)|pardon our interruption|press (&|and) hold|request unsuccessful|security check|request blocked|you have been blocked|robot check/i;
 
 // RFC 4180-style CSV: quoted fields may hold commas, doubled quotes and newlines.
 function parseCsv(text) {
@@ -122,6 +122,42 @@ function pageVerdict({ status, title, text, overlay, errorText, requested, lande
   if (NOT_FOUND.test(sample)) return { status: 'check', detail: sample.match(NOT_FOUND)[0] };
   if (String(text || '').trim().length < 200) return { status: 'check', detail: 'almost no text on the page' };
   return { status: 'ok', detail: '' };
+}
+
+// Runs inside the page (sent as source text), after the verdict is read so a captcha is never hidden. Hides cookie
+// banners, app-install bars, sign-up and promo pop-ups and their backdrops, which cover much of a phone screenshot,
+// and turns page scrolling back on. Real people close these before taking a screenshot. Nothing is clicked, so the page
+// can't navigate. Anything holding the page's <h1> is kept, so a product panel is never hidden. Returns how many it hid.
+function clearPopups() {
+  const NAMED =
+    /cookie|consent|onetrust|truste|gdpr|privacy|modal|popup|pop-up|popover|overlay|backdrop|tooltip|toast|newsletter|sign-?up|email-capture|smart-?banner|app-?banner|download-app|interstitial|lightbox|chat|attentive|klaviyo|ltkpopup|bx-|nudge|coachmark|flyout|(^|[\s_-])tt([\s_-]|$)/i;
+  const WORDING =
+    /cookies|privacy policy|privacy choices|personal information|tracking technologies|in the .{0,20}app|get the app|download (the|our) app|open in app|sign up for (emails|texts)|unlock \d+% off|% off your first/i;
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  const heading = document.querySelector('h1');
+  const screen = innerWidth * innerHeight;
+  let hidden = 0;
+  for (const box of document.body ? document.body.querySelectorAll('*') : []) {
+    const style = getComputedStyle(box);
+    const pinned = style.position === 'fixed' || style.position === 'sticky';
+    if ((!pinned && style.position !== 'absolute') || style.display === 'none' || (heading && box.contains(heading))) continue;
+    const rect = box.getBoundingClientRect();
+    if (!rect.width || !rect.height) continue;
+    const name = `${box.id} ${typeof box.className === 'string' ? box.className : ''} ${box.getAttribute('aria-label') || ''}`;
+    const text = box.innerText || '';
+    const dialog = box.matches('[role="dialog"], [role="alertdialog"], [role="tooltip"], [aria-modal="true"], dialog[open]');
+    // Absolute boxes are mostly page layout: only short ones named or marked as a tooltip/pop-up (Ulta's sign-in
+    // nudge, Macy's AI tip) are hidden.
+    if (!pinned && (text.length > 600 || !(dialog || NAMED.test(name)))) continue;
+    const backdrop = style.position === 'fixed' && rect.width * rect.height > screen * 0.5 && !text.trim();
+    if (dialog || backdrop || NAMED.test(name) || (text.length < 1500 && WORDING.test(text))) {
+      box.style.setProperty('display', 'none', 'important');
+      hidden++;
+    }
+  }
+  for (const root of [document.documentElement, document.body])
+    if (root && getComputedStyle(root).overflowY === 'hidden') root.style.setProperty('overflow', 'visible', 'important');
+  return hidden;
 }
 
 function parseArgs(args) {
@@ -267,10 +303,19 @@ async function capture(devtools, device, url, file, desktopAgent) {
       returnByValue: true,
     });
     const page = JSON.parse(result.value || '{}');
+    const verdict = pageVerdict({ status, ...page, requested: url });
+    if (verdict.status !== 'blocked') {
+      const cleared = await send('Runtime.evaluate', { expression: `(${clearPopups})()`, returnByValue: true });
+      const count = cleared.result.value;
+      if (count) {
+        await new Promise(resolve => setTimeout(resolve, 700));
+        if (verdict.status === 'ok') verdict.detail = `hid ${count} pop-up${count === 1 ? '' : 's'}`;
+      }
+    }
     const { data } = await send('Page.captureScreenshot', { format: 'png' });
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, Buffer.from(data, 'base64'));
-    return pageVerdict({ status, ...page, requested: url });
+    return verdict;
   } finally {
     await devtools.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
   }
@@ -337,4 +382,4 @@ if (require.main === module)
     }
   );
 
-module.exports = { parseCsv, csvField, readTargets, shotPath, insideRepo, pageVerdict, parseArgs, DEVICES };
+module.exports = { parseCsv, csvField, readTargets, shotPath, insideRepo, pageVerdict, clearPopups, parseArgs, DEVICES };
