@@ -16,7 +16,10 @@ const RANK_DEFAULTS = {
   photo: [3, 1, 1, 0.3],
 };
 // Written by `node tools/train-ranker.cjs <labels.json> --write`; null (or a missing kind) means no trained weights.
-const RANK_TRAINED = null;
+const RANK_TRAINED = {
+  name: [2.29, -0.06, 0.47, -1.56, -1.69, -0.62, 0.99],
+  photo: [3.86, 1.33, 0.69, -0.03],
+};
 const RANK_KEY = 'santas-workshop-ocr-weights-v1';
 const RANK_BETA_KEY = 'santas-workshop-ocr-weights-beta-v1';
 const RANK_BETA_FLAG = 'santas-workshop-ranker-beta';
