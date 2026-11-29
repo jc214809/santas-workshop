@@ -350,6 +350,16 @@ function keptVerdict(previous) {
   return { status: 'kept', detail: 'already captured' };
 }
 
+// Closes the DevTools connection and Chrome. Never throws: a stuck browser is what this is often called for.
+async function closeBrowser({ devtools, close }) {
+  try {
+    devtools.socket.close();
+  } catch (error) {
+    console.warn('DevTools connection didn’t close cleanly', error.message);
+  }
+  await close();
+}
+
 // The promise's result, or a rejection with `message` after `ms`. The slow work isn't cancelled; its browser context is
 // still closed by capture()'s own cleanup whenever it ends.
 function withTimeout(promise, ms, message) {
@@ -375,7 +385,9 @@ async function main(args) {
   const jobs = targets
     .slice(0, options.limit)
     .flatMap(target => devices.map(device => ({ target, device, file: shotPath(options.out, device, target) })));
-  const { devtools, close } = await launchChrome(process.env.CHROME_PATH || DEFAULT_CHROME);
+  const chromePath = process.env.CHROME_PATH || DEFAULT_CHROME;
+  // `let`: a timed-out page leaves Chrome stuck (after PacSun hung, every later page timed out too), so it's relaunched.
+  let browser = await launchChrome(chromePath);
   const report = [['rank', 'retailer', 'device', 'status', 'detail', 'file', 'url']];
   const reportFile = path.join(options.out, 'capture-report.csv');
   const counts = {};
@@ -392,20 +404,25 @@ async function main(args) {
     fs.writeFileSync(reportFile, [...report, ...carried].map(row => row.map(csvField).join(',')).join('\n') + '\n');
   };
   try {
-    const { userAgent } = await devtools.send('Browser.getVersion');
+    const { userAgent } = await browser.devtools.send('Browser.getVersion');
     const desktopAgent = userAgent.replace('HeadlessChrome', 'Chrome');
     for (const [i, { target, device, file }] of jobs.entries()) {
       let verdict;
       if (!options.force && fs.existsSync(file)) verdict = keptVerdict(earlier.get(file));
       else
         verdict = await withTimeout(
-          capture(devtools, device, target.url, file, desktopAgent),
+          capture(browser.devtools, device, target.url, file, desktopAgent),
           CAPTURE_TIMEOUT_MS,
           `timed out after ${CAPTURE_TIMEOUT_MS / 1000} s`
         ).catch(error => ({
           status: 'failed',
           detail: error.message,
         }));
+      if (/^timed out/.test(verdict.detail)) {
+        console.warn('Restarting Chrome after a stuck page');
+        await closeBrowser(browser);
+        browser = await launchChrome(chromePath);
+      }
       counts[verdict.status] = (counts[verdict.status] || 0) + 1;
       const saved = fs.existsSync(file) ? file : '';
       report.push([target.rank, target.retailer, device, verdict.status, verdict.detail, saved, target.url]);
@@ -417,8 +434,7 @@ async function main(args) {
   } finally {
     // The report is written even when a run stops early, so finished captures are never lost track of.
     writeReport();
-    devtools.socket.close();
-    await close();
+    await closeBrowser(browser);
   }
   console.log('Done:', JSON.stringify(counts));
   console.log('Report:', reportFile);
