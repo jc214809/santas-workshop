@@ -251,6 +251,32 @@ $('label-misses').addEventListener('click', () => {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 });
 
+// A store's bot check (captcha, "access denied") the capture didn't catch: no label, and the server notes it in
+// blocked-by-hand.txt so it leaves the list and goes on the take-it-on-the-iPhone list.
+$('label-blocked').addEventListener('click', async () => {
+  const shot = current?.shot;
+  if (!shot) return;
+  $('label-blocked').disabled = true;
+  try {
+    if (shot.url) {
+      const response = await fetch('/shots/blocked', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: shot.name }),
+      });
+      if (!response.ok) throw Error(`HTTP ${response.status}`);
+    }
+    console.info('Marked blocked:', shot.name);
+    markDone(shot);
+    readNext();
+  } catch (error) {
+    console.warn('Couldn’t mark the screenshot blocked', error);
+    setStatus(`Couldn’t mark ${shot.name} as blocked (${error.message}). Is serve-labels.cjs running? Skip it instead.`);
+  } finally {
+    $('label-blocked').disabled = false;
+  }
+});
+
 $('label-skip').addEventListener('click', () => {
   markDone(current?.shot);
   readNext();

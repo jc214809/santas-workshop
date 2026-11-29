@@ -28,6 +28,29 @@ const TYPES = {
   '.ico': 'image/x-icon',
 };
 
+// Shot names ("iphone/012-x.com.png") marked by hand on the labeling page as a bot check the capture didn't catch.
+const BLOCKED_BY_HAND = 'blocked-by-hand.txt';
+
+function blockedByHand(shots) {
+  const file = path.join(shots, BLOCKED_BY_HAND);
+  if (!fs.existsSync(file)) return new Set();
+  return new Set(
+    fs
+      .readFileSync(file, 'utf8')
+      .split('\n')
+      .map(line => line.trim())
+      .filter(Boolean)
+  );
+}
+
+// Adds a listed shot to the by-hand file. Only names currently in the list are accepted, so a request can't write
+// anything else. Returns false for an unknown name.
+function markBlocked(shots, name) {
+  if (typeof name !== 'string' || !listShots(shots).shots.some(shot => shot.name === name)) return false;
+  fs.appendFileSync(path.join(shots, BLOCKED_BY_HAND), name + '\n');
+  return true;
+}
+
 // Full paths of screenshots the capture report marked blocked or failed. No report means nothing is left out.
 function unusableShots(shots) {
   const report = path.join(shots, 'capture-report.csv');
@@ -66,6 +89,7 @@ function retailerRows(shots) {
 // phone shots first. Captured shots get their retailers.csv row; real phone shots have none.
 function listShots(shots) {
   const skip = unusableShots(shots);
+  const byHand = blockedByHand(shots);
   const retailers = retailerRows(shots);
   const list = [];
   let skipped = 0;
@@ -73,7 +97,7 @@ function listShots(shots) {
     const dir = path.join(shots, folder);
     if (!fs.existsSync(dir)) continue;
     for (const file of fs.readdirSync(dir).filter(name => IMAGE.test(name)).sort()) {
-      if (skip.has(path.join(dir, file))) skipped++;
+      if (skip.has(path.join(dir, file)) || byHand.has(`${folder}/${file}`)) skipped++;
       else {
         const rank = folder === 'iphone-real' ? null : Number((file.match(/^(\d+)-/) || [])[1]);
         list.push({
@@ -109,14 +133,43 @@ function resolveRequest(shots, urlPath) {
   return file;
 }
 
+// POST /shots/blocked {"name": "iphone/012-x.com.png"}. JSON only: a JSON body from another site needs a CORS
+// preflight, which this server never answers, so other pages can't post here.
+function receiveBlocked(shots, request, send) {
+  if (!/^application\/json\b/i.test(request.headers['content-type'] || '')) return send(415, 'JSON only.');
+  let body = '';
+  request.setEncoding('utf8');
+  request.on('data', chunk => {
+    body += chunk;
+    if (body.length > 2000) request.destroy();
+  });
+  request.on('end', () => {
+    let name;
+    try {
+      name = JSON.parse(body).name;
+    } catch {
+      return send(400, 'Bad JSON.');
+    }
+    try {
+      if (!markBlocked(shots, name)) return send(404, 'No such screenshot in the list.');
+      console.log('Marked blocked by hand:', name);
+      return send(200, JSON.stringify({ ok: true }), TYPES['.json']);
+    } catch (error) {
+      console.error('Couldn’t save the blocked mark', error);
+      return send(500, `Couldn’t save: ${error.message}`);
+    }
+  });
+}
+
 function createServer(shots) {
   return http.createServer((request, response) => {
     const send = (code, body, type = 'text/plain; charset=utf-8') => {
       response.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
       response.end(body);
     };
-    if (request.method !== 'GET' && request.method !== 'HEAD') return send(405, 'Only GET.');
     const urlPath = new URL(request.url, 'http://localhost').pathname;
+    if (request.method === 'POST' && urlPath === '/shots/blocked') return receiveBlocked(shots, request, send);
+    if (request.method !== 'GET' && request.method !== 'HEAD') return send(405, 'Only GET.');
     if (urlPath === '/') {
       response.writeHead(302, { Location: '/tools/label-screenshots.html' });
       return response.end();
@@ -186,4 +239,4 @@ function main(args) {
 
 if (require.main === module) main(process.argv.slice(2));
 
-module.exports = { retailerRows, listShots, resolveRequest, createServer, parseArgs, unusableShots };
+module.exports = { blockedByHand, markBlocked, retailerRows, listShots, resolveRequest, createServer, parseArgs, unusableShots };

@@ -45,6 +45,17 @@ assert.deepEqual(walmart, {
   price: '11.80',
 });
 assert.equal(serve.retailerRows(shots).has(2), false, 'non-http links are dropped');
+
+// Marked blocked by hand: only listed names are accepted, and they leave the list.
+assert.equal(serve.markBlocked(shots, '../secret.png'), false);
+assert.equal(serve.markBlocked(shots, 'iphone/024-nordstrom.com.png'), false, 'already left out, so not listed');
+assert.equal(serve.markBlocked(shots, 'desktop/001-walmart.com.png'), true);
+assert.deepEqual([...serve.blockedByHand(shots)], ['desktop/001-walmart.com.png']);
+assert.deepEqual(
+  serve.listShots(shots).shots.map(shot => shot.name),
+  ['iphone-real/tiktok order.jpg', 'iphone/001-walmart.com.png']
+);
+assert.equal(serve.listShots(shots).skipped, 2);
 assert.equal(serve.retailerRows(path.join(shots, 'missing')).size, 0);
 assert.equal(serve.unusableShots(path.join(shots, 'missing')).size, 0, 'no report: nothing left out');
 
@@ -74,7 +85,14 @@ assert.equal(serve.parseArgs([shots, '--port', '9000']).port, 9000);
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
     const listed = await (await fetch(`${base}/shots/list.json`)).json();
-    assert.equal(listed.shots.length, 3);
+    assert.equal(listed.shots.length, 2);
+    const post = (body, type = 'application/json') =>
+      fetch(`${base}/shots/blocked`, { method: 'POST', headers: { 'Content-Type': type }, body });
+    assert.equal((await post('{"name":"iphone-real/tiktok order.jpg"}', 'text/plain')).status, 415, 'JSON only');
+    assert.equal((await post('not json')).status, 400);
+    assert.equal((await post('{"name":"iphone/nope.png"}')).status, 404);
+    assert.equal((await post('{"name":"iphone-real/tiktok order.jpg"}')).status, 200);
+    assert.equal((await (await fetch(`${base}/shots/list.json`)).json()).shots.length, 1);
     const image = await fetch(`${base}${listed.shots[1].url}`);
     assert.equal(image.status, 200);
     assert.equal(image.headers.get('content-type'), 'image/png');
