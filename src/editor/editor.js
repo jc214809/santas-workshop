@@ -134,7 +134,6 @@ function giftFields(gift, personal, linkMode) {
     (linkMode ? '' : linkField);
   const more =
     `<label>Notes<textarea name="notes" rows="3" maxlength="4000">${esc(gift.notes)}</textarea></label>` +
-    input('Icon / emoji', 'icon', gift.icon, 'text', 'maxlength="20"') +
     input('Product image link (optional)', 'imageUrl', gift.imageUrl, 'url', 'maxlength="2000"');
   return (
     (linkMode ? addWays(linkField) : '') +
@@ -215,7 +214,9 @@ async function saveEditor(overrides = {}) {
   else {
     item.paid = numberOrNull('paid');
     item.target = numberOrNull('target');
-    item.icon = item.icon || '🎁';
+    // The form has no icon field: keep the gift's existing emoji (rows without a photo show it), else 🎁.
+    const existing = (kind === 'watchlist' ? state.watchlist : state.gifts).find(record => record.id === id);
+    item.icon = (existing && existing.icon) || '🎁';
     if (item.url) item.url = cleanProductURL(item.url) || item.url;
     if (kind === 'gifts') item.recipientIds = data.getAll('recipientIds');
     Object.assign(item, overrides);

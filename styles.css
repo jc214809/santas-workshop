@@ -25,6 +25,7 @@
   --accent-soft: #f3e9e7;
   --danger: #a52e38;
   --danger-soft: #f8e9ea;
+  --danger-on-primary: #ff9a9a;
   --warning: #d6ad62;
   --warning-soft: #faf0d8;
   --warning-strong: #7c5c21;
@@ -2116,7 +2117,7 @@ input.paid-other {
   color: var(--on-primary-muted);
 }
 
-/* On pine the bar is white; gold once over budget (red doesn't show on pine; the footer's red chip says it). */
+/* On pine the bar is white well under budget, gold within $10 either side, and a light red (dark red doesn't show on pine) beyond. */
 .recipient-head .budget-track {
   background: var(--on-primary-border);
 }
@@ -2125,12 +2126,20 @@ input.paid-other {
   background: var(--on-primary);
 }
 
-.recipient-head .budget-bar.over .budget-track span {
+.recipient-head .budget-bar.near .budget-track span {
   background: var(--gold-light);
 }
 
-.recipient-head .budget-bar.over small {
+.recipient-head .budget-bar.near small {
   color: var(--gold-light);
+}
+
+.recipient-head .budget-bar.over .budget-track span {
+  background: var(--danger-on-primary);
+}
+
+.recipient-head .budget-bar.over small {
+  color: var(--danger-on-primary);
 }
 
 .foot-warning {

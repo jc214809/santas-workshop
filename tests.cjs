@@ -251,7 +251,7 @@ assert.ok(scripts.length > 5, 'index.html lists the src/ scripts');
 for (const file of scripts)
   vm.runInContext(fs.readFileSync(__dirname + '/' + file, 'utf8'), context, { filename: file });
 vm.runInContext(
-  '\n globalThis.test={icon,openDialog,validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null},christmasCountdown,ringColor,advanceStatus,priceText,giftHTML,onEditorInput,showFieldError,clearFieldError,currentState:()=>state};',
+  '\n globalThis.test={icon,openDialog,validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null},christmasCountdown,ringColor,advanceStatus,priceText,giftHTML,budgetBar,saveEditor,onEditorInput,showFieldError,clearFieldError,currentState:()=>state};',
   context
 );
 
@@ -557,6 +557,18 @@ async function choicesShown() {
     /class="foot-warning"><span class="alert-chip alert-danger"><svg[^]*?<\/svg> \$10\.00 over budget<\/span><span class="alert-chip alert-warning"><svg[^]*?<\/svg> 1 price unknown<\/span><\/span>/
   );
   assert.match(overSection('Mom'), /class="foot-warning"><\/span>/);
+  // The header bar: white well under budget, gold within $10 either side, red beyond that.
+  const { budgetBar } = context.test;
+  const person = { id: 'p', budget: 100 };
+  const tone = spent => budgetBar(person, spent).match(/class="budget-bar ?([a-z]*)"/)[1];
+  assert.equal(tone(89.99), '');
+  assert.equal(tone(90), 'near');
+  assert.equal(tone(110), 'near');
+  assert.equal(tone(110.01), 'over');
+  assert.match(budgetBar(person, 120), /aria-label="\$120\.00 of \$100\.00 budget, over budget"/);
+  assert.match(budgetBar(person, 95), /aria-label="\$95\.00 of \$100\.00 budget, close to budget"/);
+  assert.equal(budgetBar({ id: 'p', budget: null }, 50), '');
+  assert.match(overSection('Dad'), /class="budget-bar near"/);
   assert.equal(await saveToSheet(shared, 'Saved'), true);
   element('editor').showModal = function () {
     this.open = true;
@@ -1276,6 +1288,21 @@ async function choicesShown() {
   assert.equal(savedGift.status, 'Purchased');
   assert.equal(savedGift.target, 19.99);
   assert.equal(JSON.stringify(savedGift.recipientIds), '["mom","dad"]');
+  assert.equal(savedGift.icon, '🎁');
+  // The form has no icon field, but saving an existing gift keeps the emoji it already has.
+  const withEmoji = JSON.parse(JSON.stringify(context.test.currentState()));
+  withEmoji.gifts.find(gift => gift.id === savedGift.id).icon = '🎄';
+  assert.equal(await saveToSheet(withEmoji, 'Saved'), true);
+  context.test.openEditor('gifts', savedGift.id);
+  assert.doesNotMatch(element('fields').innerHTML, /name="icon"|Icon \/ emoji/);
+  resetForm();
+  form.elements.name.value = 'Fetched toy';
+  assert.equal(await context.test.saveEditor(), true);
+  const keptEmoji = rows
+    .slice(2)
+    .map(r => JSON.parse(r[1]))
+    .find(gift => gift.id === savedGift.id);
+  assert.equal(keptEmoji.icon, '🎄');
   assert.equal(element('lookup-tracker').hidden, true);
   element('lookup-for-list').querySelectorAll = () => [];
 
