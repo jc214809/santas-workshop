@@ -361,6 +361,15 @@ async function choicesShown() {
     clean('https://www.ulta.com/p/primer-pimprod2030073?sku=2591795&utm_source=email&utm_medium=x&gclid=1&fbclid=2'),
     'https://www.ulta.com/p/primer-pimprod2030073?sku=2591795'
   );
+  // Shopify search and recommendation tracking (_pos, _psq, _psid, _ss, _sid, _fid) goes; the variant stays.
+  assert.equal(
+    clean('https://frostbuddy.com/products/to-go-buddy-emerald-glitz-1?_pos=2&_psq=em&_psid=c17a4f96d&_ss=e'),
+    'https://frostbuddy.com/products/to-go-buddy-emerald-glitz-1'
+  );
+  assert.equal(
+    clean('https://frostbuddy.com/products/to-go-buddy?variant=48245120401563&_pos=1&_sid=ab12&_fid=cd34&_ss=r'),
+    'https://frostbuddy.com/products/to-go-buddy?variant=48245120401563'
+  );
   assert.equal(
     clean(
       'https://shop.tiktok.com/us/pdp/zila-top/1732500518270439586?source=product_detail&enter_method=url_semantic_301'
@@ -1340,6 +1349,33 @@ async function choicesShown() {
     ).name,
     'Stanley Quencher H2.0 FlowState Tumbler 40 oz Rose Quartz'
   );
+  // A desktop screenshot of a store page, shaped like real Tesseract output of frostbuddy.com (the bookmarks bar is
+  // made up). Browser bars and the store's menu aren't names, the title sits right above the price (under a small
+  // category line), and the address bar names the site.
+  const desktopText = [
+    '25 frostbuddy.com/products/to-go-buddy-emerald-glitz-1?_pos=2&_psq=em 6 @ a',
+    'Work Mail § News .& Weather Recipes XX Maps - Videos Im! Garden Notes PL... TR Sports sd Deals w! Music Al',
+    '< BLACK FRIDAY SALE STARTS NOW! UP TO 50% OFF SITE-WIDE* >',
+    '',
+    'FROSTBUDDY DRINKWARE COZY new UPCOMING DROPS BEST SELLERS COLLECTIONS ACCESSORIES SALE BULK & WHOLESALE OF > Qa & ©',
+    'TO-GO BUDDY',
+    'Emerald Glitz',
+    '$27.99 $39.99',
+    'wR kk (4,333)',
+    "Your iced coffee's new best friend. Fits S, M, L cups.",
+    'al 4 def ~ R DESIGN: Emerald Glitz',
+    '[a] Solids Patterns Seasonal ONE Lid',
+    'a | P==1 rt PF (5; Add to cart',
+  ].join('\n');
+  const desktop = context.test.screenshotOptions(desktopText);
+  assert.equal(desktop.names[0].text, 'Emerald Glitz');
+  assert.ok(desktop.names.some(name => name.text === 'TO-GO BUDDY Emerald Glitz'));
+  assert.ok(desktop.names.every(name => !/Work Mail|DRINKWARE|FRIDAY/.test(name.text)));
+  assert.equal(JSON.stringify(desktop.prices.map(price => price.value)), '[27.99,39.99]');
+  assert.equal(desktop.site, 'frostbuddy.com');
+  // No address bar at the top (a phone screenshot, or an address further down the page): no site.
+  assert.equal(context.test.screenshotOptions(tiktokText).site, '');
+  assert.equal(context.test.screenshotOptions('Gift set\nLovely mug\nCozy socks\nshop.example.com\n$5').site, '');
   assert.equal(
     JSON.stringify(context.test.parseScreenshotText('Gift set\n$1,299 today')),
     JSON.stringify({ name: 'Gift set', price: 1299, total: null })
@@ -1379,12 +1415,24 @@ async function choicesShown() {
   assert.equal(shotGift.paid, null);
   assert.equal(shotGift.imageUrl, '');
   assert.equal(ocrWorkers, 1);
+  // A desktop screenshot names the store from its address bar instead of assuming TikTok Shop.
+  context.test.openEditor('gifts', null, null, true);
+  resetForm();
+  form.elements.url.value = '';
+  ocrText = desktopText;
+  await context.test.readScreenshot(png);
+  assert.equal(form.elements.name.value, 'Emerald Glitz');
+  assert.equal(form.elements.store.value, 'Frost Buddy');
+  assert.equal(form.elements.target.value, 27.99);
+  element('lookup-dismiss').onclick();
+  ocrText = tiktokText;
   // Logs timing and what was found, never the screenshot's text.
   const readLog = infos.find(([msg]) => msg === 'Screenshot read');
   assert.ok(readLog, 'logged the read');
   assert.equal(readLog[1].foundName, true);
   assert.equal(readLog[1].foundPrice, true);
   assert.equal(JSON.stringify(infos).includes('Stanley'), false);
+  assert.equal(JSON.stringify(infos).includes('Emerald'), false);
 
   // A non-TikTok link keeps the store blank; the worker is reused.
   context.test.openEditor('gifts', null, null, true);
@@ -1555,6 +1603,10 @@ async function choicesShown() {
           drawn.push({ canvas: canvas.width + 'x' + canvas.height, args: args.length });
         },
         getImageData: () => ({ data: pixels, width: W, height: H }),
+        createImageData: (width, height) => ({ data: new Uint8ClampedArray(width * height * 4), width, height }),
+        putImageData(image) {
+          canvas.put = image;
+        },
       };
     },
     toDataURL: (type, quality) => {
@@ -1577,6 +1629,12 @@ async function choicesShown() {
   ocrLineHeight = 13;
   await context.test.readScreenshot(shotFile);
   assert.equal(ocrCalls.length, 2, 'small text is read twice');
+  // Text is read from a grey copy (each pixel's darkest channel); the photo still comes from the colour image.
+  const greyPixel = [...ocrCalls[0].put.data.slice(4 * (60 * W + 60), 4 * (60 * W + 60) + 4)];
+  const colourPixel = [...pixels.slice(4 * (60 * W + 60), 4 * (60 * W + 60) + 4)];
+  const darkest = Math.min(...colourPixel.slice(0, 3));
+  assert.equal(JSON.stringify(greyPixel), JSON.stringify([darkest, darkest, darkest, 255]));
+  assert.notEqual(colourPixel[0], colourPixel[1], 'the colour image is untouched');
   assert.equal(ocrCalls[1].width, W * 2);
   assert.equal(form.elements.imageUrl.value, jpeg);
   assert.ok(
@@ -1644,7 +1702,7 @@ async function choicesShown() {
   }
   assert.ok(rounds >= 1 && rounds < 8, `learned within ${rounds} picks`);
   const learned = JSON.parse(storage.get('santas-workshop-ocr-weights-v1'));
-  assert.equal(learned.name.length, 6);
+  assert.equal(learned.name.length, 7);
   assert.equal(JSON.stringify(learned).includes('Plush'), false, 'no screenshot text is stored');
   assert.ok(infos.some(([msg, info]) => msg === 'Screenshot choice learned' && info.kind === 'name'));
   // Picking the item price option sets the target.
@@ -1663,6 +1721,14 @@ async function choicesShown() {
   // Bad saved weights are ignored; a link fetch never shows the screenshot options.
   storage.set('santas-workshop-ocr-weights-v1', '{"name":[1,"x"]}');
   ocrText = tiktokText;
+  // Weights saved before the "right above the price" feature keep what was learned and gain its default.
+  storage.set('santas-workshop-ocr-weights-v1', '{"name":[9,0.5,-0.3,-2,-2,0.5],"price":[1,"x"]}');
+  vm.runInContext('rankWeights = null', context);
+  assert.equal(JSON.stringify(vm.runInContext('rankWeightsFor("name")', context)), '[9,0.5,-0.3,-2,-2,0.5,2]');
+  assert.equal(JSON.stringify(vm.runInContext('rankWeightsFor("price")', context)), '[2,-1.5,-0.5,-3,-1.5,0]');
+  storage.set('santas-workshop-ocr-weights-v1', '{"name":[1,2,3,4,5,6,7,8]}');
+  vm.runInContext('rankWeights = null', context);
+  assert.equal(JSON.stringify(vm.runInContext('rankWeightsFor("name")', context)), '[3,0.5,-0.3,-2,-2,0.5,2]');
 
   // Cancelling while the image is read drops the late result.
   context.test.openEditor('gifts', null, null, true);

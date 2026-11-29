@@ -8,7 +8,7 @@ const LOOKUP_TIMEOUT_MS = 40000; // the Worker can render a page (Target prices)
 // Product links: unwrap affiliate redirects and drop tracking, affiliate and cashback parameters,
 // keeping whatever a store needs to identify the product or variant.
 const TRACKING_PARAMS =
-  /^(utm_.+|gclid|gbraid|wbraid|dclid|fbclid|msclkid|yclid|twclid|ttclid|igshid|mc_cid|mc_eid|_ga|_gl|irclickid|irgwc|cjevent|cjdata|sscid|afsrc|sharedid|subid|clickid|ref|ref_|ranmid|raneaid|ransiteid|pubname)$/i;
+  /^(utm_.+|gclid|gbraid|wbraid|dclid|fbclid|msclkid|yclid|twclid|ttclid|igshid|mc_cid|mc_eid|_ga|_gl|irclickid|irgwc|cjevent|cjdata|sscid|afsrc|sharedid|subid|clickid|ref|ref_|ranmid|raneaid|ransiteid|pubname|_pos|_psq|_psid|_ss|_sid|_fid)$/i;
 // Affiliate redirect hosts and the parameter that holds the destination link.
 const REDIRECT_PARAMS = {
   'click.linksynergy.com': 'murl',

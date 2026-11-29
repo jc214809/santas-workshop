@@ -3,12 +3,13 @@
 // the user picks (learnChoice). Only the weights are stored, never screenshot text.
 //
 // Features (each option's `f` array):
-// - name:  [longest line/100, length/200, lines, capitals share, digits share, price within 2 lines]
+// - name:  [longest line/100, length/200, lines, capitals share, digits share, price within 2 lines,
+//           right above the page's first price]
 // - price: [first on page, after "Total", after "Subtotal", fee/tax/discount label, not first on its line, largest]
 // - photo: [area share ×8 (max 1), squareness, colourful-tile share, nearness to the top]
 
 const RANK_DEFAULTS = {
-  name: [3, 0.5, -0.3, -2, -2, 0.5],
+  name: [3, 0.5, -0.3, -2, -2, 0.5, 2],
   price: [2, -1.5, -0.5, -3, -1.5, 0],
   photo: [3, 1, 1, 0.3],
 };
@@ -18,7 +19,8 @@ const LEARNING_RATE = 0.5;
 
 let rankWeights = null;
 
-// Saved weights are used only when they have the right shape; anything else falls back to the defaults.
+// Saved weights are used only when they have the right shape; anything else falls back to the defaults. Weights
+// saved before a feature was added are kept, with the new feature's default weight appended.
 function rankWeightsFor(kind) {
   if (!rankWeights) {
     rankWeights = {};
@@ -26,12 +28,14 @@ function rankWeightsFor(kind) {
       const saved = JSON.parse(localStorage.getItem(RANK_KEY) || '{}');
       for (const name of Object.keys(RANK_DEFAULTS)) {
         const weights = saved?.[name];
+        const defaults = RANK_DEFAULTS[name];
         if (
           Array.isArray(weights) &&
-          weights.length === RANK_DEFAULTS[name].length &&
+          weights.length > 0 &&
+          weights.length <= defaults.length &&
           weights.every(weight => Number.isFinite(weight))
         )
-          rankWeights[name] = weights;
+          rankWeights[name] = [...weights, ...defaults.slice(weights.length)];
       }
     } catch (error) {
       console.warn('Saved screenshot weights ignored', error);
