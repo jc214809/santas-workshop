@@ -83,7 +83,6 @@
           <button class="primary" id="add-link"><span data-icon="plus"></span><span id="add-link-label">Add gift</span></button><button id="add-person">Add a recipient</button>
         </div>
       </section>
-      <div id="notice" class="notice" role="status" aria-live="polite"></div>
       <p id="sign-in-message">Sign in with Google to open your Christmas list.</p>
       <section id="stats" hidden class="stats" aria-label="Christmas overview"></section>
       <section id="workspace" class="workspace" hidden>
@@ -120,6 +119,11 @@
         ><span id="footer-note">Lists are stored in Google Sheets</span>
       </footer>
     </main>
+    <div id="toast" class="toast">
+      <p id="notice" role="status" aria-live="polite"></p>
+      <button id="toast-action" class="text-button small" hidden></button
+      ><button id="toast-close" class="icon-btn" aria-label="Dismiss message" hidden><span data-icon="close"></span></button>
+    </div>
     <button id="fab" class="fab" aria-label="Add" hidden><span data-icon="plus"></span> Add</button>
     <dialog id="editor">
       <form id="edit-form">

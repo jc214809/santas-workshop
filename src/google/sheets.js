@@ -90,7 +90,7 @@ async function syncTask(task) {
     return current === session;
   } catch (error) {
     if ($('editor').open) $('edit-status').textContent = error.message;
-    else notice(error.message);
+    else errorNotice(error.message);
     return false;
   } finally {
     controls.forEach(control => {
@@ -103,10 +103,10 @@ async function syncTask(task) {
 
 // Writes the whole list, but only if the tab still holds what was last read (Sheets has no compare-and-set,
 // so two saves at the same moment can still overlap). The open list changes only after the write succeeds.
-async function saveToSheet(next, message) {
+// The header shows "Saving…" meanwhile; the toast confirms, with an optional action (Undo after a delete).
+async function saveToSheet(next, message, action = null) {
   return syncTask(async current => {
     if ($('editor').open) $('edit-status').textContent = 'Saving to Google Sheets…';
-    else notice('Saving to Google Sheets…');
     const snapshot = validate(next);
     const remote = await readRemote(current);
     if (remote.signature !== current.signature) {
@@ -124,7 +124,7 @@ async function saveToSheet(next, message) {
     current.signature = JSON.stringify(rows);
     remoteChanged = false;
     state = snapshot;
-    notice(message);
+    notice(message, { action });
   });
 }
 

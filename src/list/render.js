@@ -112,13 +112,19 @@ function sortGifts(gifts) {
   return gifts;
 }
 
-function renderWatchlist(matches) {
-  const items =
-    sortGifts(state.watchlist.filter(gift => matches(gift)))
-      .map(gift => giftHTML(gift, true))
-      .join('') || '<p class="empty">No matching items. Add something you’re watching.</p>';
+// Empty states: what to do next, as a button, rather than a blank space.
+function emptyState(title, body, button) {
+  return `<div class="empty-state"><h3>${title}</h3><p>${body}</p>${button}</div>`;
+}
+const clearFiltersButton = '<button data-clear-filters>Clear filters</button>';
+const noMatches = () => emptyState('No matches', 'Nothing fits this search and filter.', clearFiltersButton);
+
+function renderWatchlist(matches, filtering) {
+  const items = sortGifts(state.watchlist.filter(gift => matches(gift))).map(gift => giftHTML(gift, true));
+  let empty = '<p class="empty">Nothing here yet. Add something you’re watching.</p>';
+  if (filtering) empty = `<p class="empty">No matching items. ${clearFiltersButton}</p>`;
   $('cards').innerHTML =
-    `<section class="recipient"><div class="recipient-head"><span class="avatar" aria-hidden="true">${icon('star')}</span><div class="recipient-name"><h3>Personal watchlist</h3><small>Things you’re tracking for yourself. Not counted in Christmas budgets.</small></div></div><div class="gift-list">${items}</div></section>`;
+    `<section class="recipient"><div class="recipient-head"><span class="avatar" aria-hidden="true">${icon('star')}</span><div class="recipient-name"><h3>Personal watchlist</h3><small>Things you’re tracking for yourself. Not counted in Christmas budgets.</small></div></div><div class="gift-list">${items.join('') || empty}</div></section>`;
 }
 
 const UP_FOR_GRABS = { id: null, name: 'Up for grabs', budget: null };
@@ -129,8 +135,25 @@ const sectionKey = person => person.id ?? 'up-for-grabs';
 function renderChristmasList(matches, filtering) {
   const everyone = [...state.recipients, UP_FOR_GRABS];
   const people = personFilter ? everyone.filter(person => sectionKey(person) === personFilter) : everyone;
-  const sections = people.map(person => recipientSection(person, matches, filtering));
-  $('cards').innerHTML = sections.join('') || '<p class="empty wide">No matches. Try another search or status.</p>';
+  const sections = people.map(person => recipientSection(person, matches, filtering)).join('');
+  $('cards').innerHTML = gettingStarted() + (sections || noMatches());
+}
+
+// A new list starts with people, then a first gift. Gifts already in Up for grabs count as a start.
+function gettingStarted() {
+  if (!state.recipients.length && !state.gifts.length)
+    return emptyState(
+      'Add the people you’re shopping for',
+      'Give each person a budget if you like, then add gifts for them.',
+      `<button class="primary" data-add-person>${icon('plus')} Add a person</button>`
+    );
+  if (!state.gifts.length)
+    return emptyState(
+      'Add your first gift',
+      'Paste a store link, use a screenshot, or type it in.',
+      `<button class="primary" data-add-for="">${icon('plus')} Add gift</button>`
+    );
+  return '';
 }
 
 const COLLAPSED_KEY = 'santas-workshop-collapsed';
@@ -236,8 +259,10 @@ function render() {
   renderFilters(personal);
   // One entry point: the panel offers a store link, a screenshot, or typing it in.
   $('add-link-label').textContent = personal ? 'Add item' : 'Add gift';
-  if (personal) renderWatchlist(matches);
-  else renderChristmasList(matches, Boolean(query) || statusFilter !== 'all');
+  $('fab').setAttribute('aria-label', personal ? 'Add item' : 'Add gift');
+  const filtering = Boolean(query) || statusFilter !== 'all';
+  if (personal) renderWatchlist(matches, filtering);
+  else renderChristmasList(matches, filtering);
   spendingSummary();
   renderSyncBar();
 }

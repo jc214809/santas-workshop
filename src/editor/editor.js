@@ -263,17 +263,38 @@ $('delete-no').onclick = () => {
 $('delete-yes').onclick = async () => {
   if (!isConnected() || busy || !editing) return;
   const { kind, id } = editing;
-  const next = clone(state);
   const listName = kind === 'recipient' ? 'recipients' : kind;
+  const index = state[listName].findIndex(item => item.id === id);
+  const deleted = {
+    listName,
+    index,
+    record: clone(state[listName][index]),
+    // Gifts that lose this person, so Undo can put them back.
+    giftIds:
+      kind === 'recipient' ? state.gifts.filter(gift => gift.recipientIds.includes(id)).map(gift => gift.id) : [],
+  };
+  const next = clone(state);
   next[listName] = next[listName].filter(item => item.id !== id);
   // A gift left with no one moves to Up for grabs.
   if (kind === 'recipient')
     next.gifts.forEach(gift => {
       gift.recipientIds = gift.recipientIds.filter(personId => personId !== id);
     });
-  if (await saveToSheet(next, 'Deleted from Google Sheets.')) $('editor').close();
+  const current = session;
+  const undo = { label: 'Undo', run: () => session === current && restoreDeleted(deleted) };
+  if (await saveToSheet(next, `Deleted “${deleted.record.name}”.`, undo)) $('editor').close();
   else resetDeleteConfirm();
 };
+
+// Undo puts the record back into the list as it is now (not the old snapshot), so later edits survive.
+function restoreDeleted({ listName, index, record, giftIds }) {
+  if (!isConnected() || busy || state[listName].some(item => item.id === record.id)) return Promise.resolve(false);
+  const next = clone(state);
+  next[listName].splice(Math.min(index, next[listName].length), 0, record);
+  for (const gift of next.gifts)
+    if (giftIds.includes(gift.id) && !gift.recipientIds.includes(record.id)) gift.recipientIds.push(record.id);
+  return saveToSheet(next, `Restored “${record.name}”.`);
+}
 
 for (const id of ['close-dialog', 'cancel'])
   $(id).onclick = () => {

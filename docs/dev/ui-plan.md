@@ -119,20 +119,17 @@ Phase 1 notes: the tree illustration keeps its literal pixel geometry (colours a
 
 ## Polish (phase 5)
 
-- **Feedback:**
-  - Toasts replace the notice bar.
-  - Undo after delete.
+- ✅ **Feedback:**
+  - Toasts replace the notice bar (`notice(message, { action, sticky })`; `errorNotice` for errors, which stay until dismissed). The "Saving to Google Sheets…" notice is gone: the header says "Saving…". Share list messages show inside its dialog, since a modal covers the toast.
+  - Undo after delete. The inline confirm stays; Undo re-inserts the record into the list as it is now (and puts a deleted person back on their shared gifts), so edits made since survive.
   - Save status in the header.
-  - Field-level errors.
-- **Empty states:**
+  - Field-level errors: `dialog.js` turns the browser's validation bubble into a message under the field (`aria-invalid`, `aria-errormessage`).
+- ✅ **Empty states:**
   - New list: "Add the people you're shopping for", then "Add your first gift".
-  - No search results: a "Clear filters" button.
-- **Accessibility pass:**
-  - Contrast on pills and muted text.
-  - 44 px targets.
-  - Reduced motion for the twinkle animation.
-  - Labels on icon buttons.
-  - Saves announced to screen readers.
+  - No search results: a "Clear filters" button (it keeps the person filter).
+- ✅ **Accessibility pass:** `--text-muted` darkened to `#56675f` (≥ 5:1 on every surface); pills were already ≥ 6.8:1. Phone selects are 44 px. The twinkle and toast motion only run with `prefers-reduced-motion: no-preference`. The ✕ on toasts and the ＋ button have labels. The toast is the live region that announces saves.
+
+Not done: the backup restore still uses `confirm()`.
 
 ## Checking a phase
 

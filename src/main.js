@@ -15,7 +15,16 @@ $('cards').onclick = event => {
   if (hit.hasAttribute('data-person')) openEditor('recipient', hit.dataset.person);
   if (hit.hasAttribute('data-collapse')) toggleSection(hit.dataset.collapse);
   if (hit.hasAttribute('data-add-for')) openEditor('gifts', null, hit.dataset.addFor || null, true);
+  if (hit.hasAttribute('data-add-person')) openEditor('recipient');
+  if (hit.hasAttribute('data-clear-filters')) clearFilters();
 };
+
+// "Clear filters" in an empty result: back to the whole list (the person filter stays; it isn't what hid things).
+function clearFilters() {
+  $('search').value = '';
+  statusFilter = 'all';
+  render();
+}
 // A focused row opens with Enter or Space, like a button.
 $('cards').onkeydown = event => {
   const row = event.target;
@@ -69,6 +78,7 @@ function setPersonFilter(id) {
 }
 
 $('fab').onclick = () => $('add-link').onclick();
+$('toast-close').onclick = () => notice('');
 
 // Account menu: a disclosure button; Esc, an outside click, or choosing an action closes it.
 function closeAccountMenu() {
@@ -118,7 +128,7 @@ $('import-file').onchange = async event => {
     if (confirm('Replace the list in your connected Google Sheet with this backup?'))
       await saveToSheet(next, 'Backup saved to Google Sheets.');
   } catch (error) {
-    if (current === session) notice(`Import failed: ${error.message}`);
+    if (current === session) errorNotice(`Import failed: ${error.message}`);
   } finally {
     event.target.value = '';
   }
