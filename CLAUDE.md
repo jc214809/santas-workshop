@@ -90,3 +90,4 @@ Read the note before changing its area. Update it in the same PR.
 | `.github/pull_request_template.md` | PR sections, including `## Docs` |
 | `fetch_product.py` | Stdlib Python helper: CLI product fetch into a JSON backup, plus a legacy `--serve` localhost mode |
 | `README.md` | User-facing setup: Pages, Google OAuth, Worker deploy |
+| `ROADMAP.md` | Spotted-but-not-started work; remove an item in the PR that finishes it |
