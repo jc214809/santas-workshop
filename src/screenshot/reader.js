@@ -61,6 +61,24 @@ async function imageCanvas(source, scale = 1) {
   return canvas;
 }
 
+// A grey copy for reading text: each pixel takes its darkest channel, so coloured text (a red sale price) turns
+// dark. Read in colour, Tesseract can lose red text on a busy page. Photos are still cropped from the colour image.
+function inkCanvas(source) {
+  const canvas = document.createElement('canvas');
+  canvas.width = source.width;
+  canvas.height = source.height;
+  const context = canvas.getContext('2d');
+  context.drawImage(source, 0, 0);
+  const colour = context.getImageData(0, 0, canvas.width, canvas.height);
+  const grey = context.createImageData(canvas.width, canvas.height);
+  for (let i = 0; i < colour.data.length; i += 4) {
+    grey.data[i] = grey.data[i + 1] = grey.data[i + 2] = Math.min(colour.data[i], colour.data[i + 1], colour.data[i + 2]);
+    grey.data[i + 3] = 255;
+  }
+  context.putImageData(grey, 0, 0);
+  return canvas;
+}
+
 // Median text-line height in pixels.
 function lineHeight(data) {
   const heights = (data?.blocks || [])
@@ -141,10 +159,17 @@ async function recognizeScreenshot(worker, file, isCurrent) {
     console.warn('Screenshot couldn’t be drawn', error);
     return null;
   });
-  let result = await worker.recognize(canvas || file);
+  let ink = null;
+  try {
+    ink = canvas && inkCanvas(canvas);
+  } catch (error) {
+    console.warn('Screenshot couldn’t be greyed; reading it in colour', error);
+  }
+  const page = ink || canvas;
+  let result = await worker.recognize(page || file);
   let scaled = false;
-  if (canvas && isCurrent() && lineHeight(result?.data) < SMALL_TEXT_PX) {
-    const enlarged = await imageCanvas(canvas, 2).catch(error => {
+  if (page && isCurrent() && lineHeight(result?.data) < SMALL_TEXT_PX) {
+    const enlarged = await imageCanvas(page, 2).catch(error => {
       console.warn('Screenshot couldn’t be enlarged', error);
       return null;
     });
@@ -166,8 +191,9 @@ function screenshotPhotos(canvas) {
   }
 }
 
-// Fills the form from what was read. Keeps an image the item already has, and labels the store TikTok Shop unless
-// the form's link is from another store. Returns whether the found photo was used, and the cleaned link.
+// Fills the form from what was read. Keeps an image the item already has. An empty store is named from the
+// browser's address bar in the screenshot, or else TikTok Shop unless the form's link is from another store.
+// Returns whether the found photo was used, and the cleaned link.
 function fillFromScreenshot(form, found, photo) {
   if (found.name) form.elements.name.value = found.name;
   if (found.price != null) form.elements.target.value = found.price;
@@ -175,8 +201,10 @@ function fillFromScreenshot(form, found, photo) {
   if (photo && photoUsed) form.elements.imageUrl.value = photo;
   const url = validURL(cleanProductURL(form.elements.url.value.trim()));
   const host = url ? new URL(url).hostname : ''; // url is '' or a valid http(s) link
-  if (!form.elements.store.value.trim() && (!host || /(^|\.)tiktok\.com$/.test(host)))
-    form.elements.store.value = 'TikTok Shop';
+  if (!form.elements.store.value.trim()) {
+    if (found.site) form.elements.store.value = siteStore(found.site);
+    else if (!host || /(^|\.)tiktok\.com$/.test(host)) form.elements.store.value = 'TikTok Shop';
+  }
   return { photoUsed, url };
 }
 
@@ -218,7 +246,12 @@ async function readScreenshot(file) {
     const started = Date.now();
     const { canvas, result, scaled } = await recognizeScreenshot(worker, file, isCurrent);
     const options = screenshotOptions(result?.data?.text);
-    const found = { name: options.names[0]?.text || '', price: options.prices[0]?.value ?? null, total: options.total };
+    const found = {
+      name: options.names[0]?.text || '',
+      price: options.prices[0]?.value ?? null,
+      total: options.total,
+      site: options.site,
+    };
     const photos = screenshotPhotos(canvas);
     const photo = photos[0]?.url || '';
     // Outcome only: the screenshot's text can hold personal details, so it isn't logged.

@@ -12,6 +12,7 @@ const htmlPage = (title, { head = '', body = '' } = {}) =>
 // A page that redirects to `location` (the Worker follows redirects itself).
 const redirectTo = (location, status = 302) => ({ status, body: '', headers: { Location: location } });
 let pages = {};
+const agents = {}; // User-Agent sent to each page
 const context = vm.createContext({
   URL,
   Request,
@@ -20,7 +21,8 @@ const context = vm.createContext({
   AbortSignal,
   console,
   caches: { default: { match: async () => undefined, put: async () => {} } },
-  fetch: async url => {
+  fetch: async (url, init = {}) => {
+    agents[url] = init.headers?.['User-Agent'];
     const page = pages[url];
     if (!page) throw new Error('Unexpected fetch: ' + url);
     return new Response(page.body, {
@@ -43,10 +45,28 @@ async function lookup(url, env = {}) {
 }
 
 (async () => {
+  // Frost Buddy (Shopify): the generic JSON-LD Product. Its edge refuses a browser user agent from a server
+  // (HTTP 429), so it gets a plain one; other stores keep the browser one.
+  const frost = 'https://frostbuddy.com/products/to-go-buddy-emerald-glitz-1';
+  pages = { [frost]: { body: fixture('frostbuddy.html') } };
+  let { status, body } = await lookup(frost);
+  assert.equal(status, 200);
+  assert.equal(body.store, 'Frost Buddy');
+  assert.equal(body.name, 'To-Go Buddy | Emerald Glitz');
+  assert.equal(body.price, 27.99);
+  assert.equal(body.currency, 'USD');
+  assert.match(body.imageUrl, /^https:\/\/frostbuddy\.com\/cdn\/shop\/files\/togo30-emeraldglitz-one\.png/);
+  assert.equal(agents[frost], 'ProductLookup/1.0');
+  pages = { [frost]: { status: 429, body: 'local_rate_limited' } };
+  ({ status, body } = await lookup(frost));
+  assert.equal(status, 400);
+  assert.equal(body.error, 'The store returned HTTP 429.');
+
   // Amazon: no JSON-LD, so name, price and image come from Amazon's own markup.
   const amazon = 'https://www.amazon.com/dp/B0DQBRQ7H8';
   pages = { [amazon]: { body: fixture('amazon.html') } };
-  let { status, body } = await lookup(amazon);
+  ({ status, body } = await lookup(amazon));
+  assert.match(agents[amazon], /^Mozilla\/5\.0 .*Chrome\//);
   assert.equal(status, 200);
   assert.equal(body.store, 'Amazon');
   assert.equal(
@@ -159,7 +179,7 @@ async function lookup(url, env = {}) {
   assert.match(body.error, /isn’t a TikTok Shop product/);
 
   console.log(
-    'Passed Worker checks: Amazon markup, price fallback, empty page, Sam’s Club and Walmart page data, bot-check pages, TikTok Shop.'
+    'Passed Worker checks: Frost Buddy (plain user agent), Amazon markup, price fallback, empty page, Sam’s Club and Walmart page data, bot-check pages, TikTok Shop.'
   );
 })().catch(error => {
   console.error(error);

@@ -19,10 +19,12 @@ const ALLOWED_HOSTS = [
   'bestbuy.ca',
   'samsclub.com',
   'tiktok.com',
+  'frostbuddy.com',
 ];
 // Store names by the first part of the hostname (www. removed).
 const STORE_LABELS = {
   tiktok: 'TikTok Shop',
+  frostbuddy: 'Frost Buddy',
   target: 'Target',
   amazon: 'Amazon',
   walmart: 'Walmart',
@@ -47,6 +49,10 @@ const NAME_LENGTH = 200;
 // A normal desktop browser user agent: some stores (e.g. Sephora) refuse unknown agents.
 const BROWSER_UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36';
+// Stores whose edge refuses a browser user agent from a non-browser client (Frost Buddy's Edgemesh answers
+// HTTP 429 "local_rate_limited") but serves a plainly named client.
+const PLAIN_UA_HOSTS = ['frostbuddy.com'];
+const PLAIN_UA = 'ProductLookup/1.0';
 // Bot-check pages come back as HTTP 200 and would otherwise be saved as a product named
 // "Robot or human?". Recognise them by title or redirect path.
 const BLOCK_TITLES =
@@ -72,10 +78,15 @@ function corsHeaders(request) {
   return headers;
 }
 
+// Exact host or a subdomain of one of the domains.
+const onHost = (url, domains) => {
+  const host = url.hostname.toLowerCase();
+  return domains.some(domain => host === domain || host.endsWith(`.${domain}`));
+};
+
 function isAllowedStoreUrl(url) {
   if (url.protocol !== 'https:' || url.username || url.password) return false;
-  const host = url.hostname.toLowerCase();
-  return ALLOWED_HOSTS.some(domain => host === domain || host.endsWith(`.${domain}`));
+  return onHost(url, ALLOWED_HOSTS);
 }
 
 // ---------- Text and number helpers ----------
@@ -330,7 +341,7 @@ function fetchStorePage(url) {
     redirect: 'manual',
     signal: AbortSignal.timeout(STORE_TIMEOUT_MS),
     headers: {
-      'User-Agent': BROWSER_UA,
+      'User-Agent': onHost(url, PLAIN_UA_HOSTS) ? PLAIN_UA : BROWSER_UA,
       Accept: 'text/html,application/xhtml+xml',
       'Accept-Language': 'en-US,en;q=0.9',
     },
