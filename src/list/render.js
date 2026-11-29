@@ -4,6 +4,9 @@
 // "1 gift", "2 gifts".
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
+// "3 Gifts · 1 Bought" under a person's name: Title Case so the counts read as a label, not a sentence.
+const titleCase = text => text.replace(/\b[a-z]/g, letter => letter.toUpperCase());
+
 // Marks the tab for the current view as pressed.
 function markView() {
   document
@@ -195,7 +198,7 @@ function recipientHead(person, gifts, folded) {
     ? `<button class="icon-btn" data-person="${esc(person.id)}" aria-label="Edit ${esc(person.name)} recipient">${icon('pencil')}</button>`
     : '';
   const toggle = `<button class="icon-btn" data-collapse="${esc(key)}" aria-expanded="${!folded}" aria-label="${folded ? 'Show' : 'Hide'} ${esc(person.name)}’s gifts">${folded ? '▸' : '▾'}</button>`;
-  const counts = `${plural(gifts.length, 'gift')} · ${gifts.filter(bought).length} bought`;
+  const counts = titleCase(`${plural(gifts.length, 'gift')} · ${gifts.filter(bought).length} bought`);
   const bar = budgetBar(person, totals(gifts, person.id).spent);
   return `<div class="recipient-head"><span class="avatar" aria-hidden="true">${avatar}</span><div class="recipient-name"><h3>${esc(person.name)}</h3><small>${counts}</small></div>${bar}${editButton}${toggle}</div>`;
 }
@@ -211,22 +214,19 @@ function recipientSection(person, matches, filtering) {
   const list =
     shown.map(gift => giftHTML(gift, false, person.id)).join('') ||
     '<p class="empty">A little magic starts with an idea. Add their first gift.</p>';
-  const foot = `<div class="recipient-foot"><span>${recipientSpend(person, gifts)}</span><button data-add-for="${esc(person.id ?? '')}">${icon('plus')} Add gift</button></div>`;
+  const foot = `<div class="recipient-foot"><span class="foot-warning">${recipientWarnings(person, gifts)}</span><button data-add-for="${esc(person.id ?? '')}">${icon('plus')} Add gift</button></div>`;
   const body = folded ? '' : `<div class="gift-list">${list}</div>${foot}`;
   return `<section class="recipient${folded ? ' folded' : ''}">${recipientHead(person, gifts, folded)}${body}</section>`;
 }
 
-function recipientSpend(person, gifts) {
+// The footer only warns: the header's budget bar already shows spend against budget.
+function recipientWarnings(person, gifts) {
   const spend = totals(gifts, person.id);
-  const unknown = spend.unknown ? ` · ${plural(spend.unknown, 'price')} unknown` : '';
-  let budget = '';
-  if (person.id !== null) {
-    budget =
-      person.budget === null
-        ? '<br>Budget not set'
-        : `<br>${money(person.budget)} budget · ${money(Math.max(0, person.budget - spend.spent))} remaining${spend.spent > person.budget ? ' · over budget' : ''}`;
-  }
-  return `${money(spend.spent)} known spend${unknown}${budget}`;
+  const warnings = [];
+  if (person.id !== null && person.budget !== null && spend.spent > person.budget)
+    warnings.push(`${icon('warning')} ${money(spend.spent - person.budget)} over budget`);
+  if (spend.unknown) warnings.push(`${plural(spend.unknown, 'price')} unknown`);
+  return warnings.join(' · ');
 }
 
 function render() {

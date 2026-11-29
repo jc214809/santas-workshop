@@ -251,7 +251,7 @@ assert.ok(scripts.length > 5, 'index.html lists the src/ scripts');
 for (const file of scripts)
   vm.runInContext(fs.readFileSync(__dirname + '/' + file, 'utf8'), context, { filename: file });
 vm.runInContext(
-  '\n globalThis.test={icon,openDialog,validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null},christmasCountdown,ringColor,advanceStatus,onEditorInput,showFieldError,clearFieldError,currentState:()=>state};',
+  '\n globalThis.test={icon,openDialog,validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null},christmasCountdown,ringColor,advanceStatus,priceText,giftHTML,onEditorInput,showFieldError,clearFieldError,currentState:()=>state};',
   context
 );
 
@@ -460,6 +460,31 @@ async function choicesShown() {
   assert.equal(element('spending-summary').hidden, true); // no recipients yet
   assert.doesNotMatch(element('cards').innerHTML, /Unassigned ideas/);
 
+  // A bought gift shows only what was paid; a gift still being searched for shows its target.
+  const row = {
+    id: 'r',
+    name: 'Robot',
+    recipientIds: [],
+    status: 'Purchased',
+    store: 'Target',
+    paid: 68,
+    target: 75,
+    url: '',
+    notes: '',
+    icon: '🎁',
+  };
+  assert.equal(context.test.priceText(row), 'Paid $68.00');
+  assert.equal(context.test.priceText({ ...row, status: 'Searching', paid: null, target: 149 }), 'Target $149.00');
+  // The store name in the meta line is the link; there's no separate store link beside the pill.
+  const linked = context.test.giftHTML({ ...row, url: 'https://www.target.com/p/robot' });
+  assert.match(
+    linked,
+    /<p class="gift-meta">[^]*<a class="store-link" href="https:\/\/www\.target\.com\/p\/robot" target="_blank" rel="noopener noreferrer" aria-label="Open Robot on Target">Target<\/a><\/p>/
+  );
+  assert.match(linked, /<span class="gift-actions"><button class="pill pill-purchased"[^>]*>Purchased<\/button><\/span>/);
+  assert.doesNotMatch(context.test.giftHTML({ ...row, url: 'javascript:alert(1)' }), /<a /);
+  assert.match(context.test.giftHTML(row), /<p class="gift-meta">Target<\/p>/);
+
   // A shared gift shows under each person, splits its price across their budgets, and counts once overall.
   const shared = JSON.parse(JSON.stringify(list));
   shared.recipients.push({ id: 'mom', name: 'Mom', budget: 100 }, { id: 'dad', name: 'Dad', budget: 80 });
@@ -492,10 +517,11 @@ async function choicesShown() {
   const section = name => cards.split('<section').find(part => part.includes(`<h3>${name}</h3>`));
   assert.match(section('Mom'), /Shared TV/);
   assert.match(section('Mom'), /aria-label="Shared with Dad, split 2 ways"><span class="share-chip" title="Dad">D<\/span>/);
-  assert.match(section('Mom'), /\$60\.00 known spend/);
-  assert.match(section('Mom'), /\$40\.00 remaining/);
   assert.match(section('Dad'), /title="Mom">M<\/span>/);
-  assert.match(section('Dad'), /\$20\.00 remaining/);
+  // The footer is just "+ Add gift" while nobody is over budget: the header's bar shows spend against budget.
+  for (const name of ['Mom', 'Dad'])
+    assert.match(section(name), /<div class="recipient-foot"><span class="foot-warning"><\/span><button data-add-for=/);
+  assert.doesNotMatch(cards, /known spend|remaining/);
   // Each person's card leads with their share of a shared gift, with the full price beneath.
   for (const name of ['Mom', 'Dad'])
     assert.match(section(name), /\$60\.00 share<small class="price-full">of \$120\.00 paid<\/small>/);
@@ -506,7 +532,20 @@ async function choicesShown() {
   assert.match(section('Mom'), /class="pill pill-purchased" data-status="tv"/);
   assert.match(section('Mom'), /class="pill pill-searching" data-status="lego"/);
   assert.match(section('Mom'), /<small>\$60 \/ \$100<\/small>/);
-  assert.match(section('Mom'), /2 gifts · 1 bought/);
+  assert.match(section('Mom'), /<small>2 Gifts · 1 Bought<\/small>/);
+  // Over budget (or with paid prices missing) the footer says so.
+  const over = JSON.parse(JSON.stringify(shared));
+  over.recipients.find(person => person.id === 'dad').budget = 50;
+  const tv = over.gifts.find(gift => gift.id === 'tv');
+  over.gifts.push({ ...tv, id: 'mystery', name: 'Mystery', recipientIds: ['dad'], paid: null });
+  assert.equal(await saveToSheet(over, 'Saved'), true);
+  const overSection = name =>
+    element('cards')
+      .innerHTML.split('<section')
+      .find(part => part.includes(`<h3>${name}</h3>`));
+  assert.match(overSection('Dad'), /class="foot-warning">.*\$10\.00 over budget · 1 price unknown<\/span>/);
+  assert.match(overSection('Mom'), /class="foot-warning"><\/span>/);
+  assert.equal(await saveToSheet(shared, 'Saved'), true);
   element('editor').showModal = function () {
     this.open = true;
   };
