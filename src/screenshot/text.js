@@ -14,8 +14,9 @@ const BOOKMARKS_LENGTH = 80;
 // A store's menu bar: many words in capitals ("DRINKWARE COZY UPCOMING DROPS BEST SELLERS …").
 const MENU_WORDS = 8;
 
-// Ranked names and prices, and the order total if the page shows one.
-function screenshotOptions(text) {
+// Ranked names and prices, and the order total if the page shows one. The app shows the top few; the labeling
+// tool asks for every option ({ all: true }) so training sees the right answer even when it was ranked low.
+function screenshotOptions(text, { all = false } = {}) {
   const raw = String(text || '');
   const amountOf = amountReader(raw);
   const rawLines = raw.split(/\r?\n/);
@@ -24,8 +25,8 @@ function screenshotOptions(text) {
   // An order page also lists "Total $x" (with tax and shipping); "Subtotal" doesn't count.
   const total = amountOf(raw.match(new RegExp('(?<!sub)\\btotal\\b[^$\\n]{0,40}' + AMOUNT.source, 'i')));
   return {
-    names: ranked('name', nameOptions(lines, rawLines, bar.end)).slice(0, 3),
-    prices: ranked('price', priceOptions(rawLines, amountOf)).slice(0, 4),
+    names: ranked('name', nameOptions(lines, rawLines, bar.end)).slice(0, all ? undefined : 3),
+    prices: ranked('price', priceOptions(rawLines, amountOf)).slice(0, all ? undefined : 4),
     total: validAmount(total) ? total : null,
     site: bar.site,
   };

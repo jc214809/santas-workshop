@@ -211,10 +211,10 @@ const findPhotoBox = image => {
   return best ? { x: best.x, y: best.y, w: best.w, h: best.h } : null;
 };
 
-// Crops the top photo options to small JPEG data URLs.
-function cropPhotos(canvas) {
+// Crops the top photo options to small JPEG data URLs (the labeling tool asks for more than the app shows).
+function cropPhotos(canvas, limit = PHOTO_OPTIONS) {
   return findPhotoBoxes(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height))
-    .slice(0, PHOTO_OPTIONS)
+    .slice(0, limit)
     .map(box => ({ url: cropBox(canvas, box), f: box.f }))
     .filter(photo => photo.url);
 }

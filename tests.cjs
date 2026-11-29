@@ -19,7 +19,9 @@ function element(id) {
           toggle: (c, force) => ((force ?? !set.has(c)) ? set.add(c) : set.delete(c)),
         };
       })(),
-      addEventListener() {},
+      addEventListener(type, fn) {
+        (this.listeners ??= {})[type] = fn;
+      },
       setAttribute(name, value) {
         (this.attrs ??= {})[name] = value;
       },
@@ -248,8 +250,16 @@ const scripts = [
   ...fs.readFileSync(__dirname + '/index.html', 'utf8').matchAll(/<script src="(src\/[^"]+)" defer><\/script>/g),
 ].map(m => m[1]);
 assert.ok(scripts.length > 5, 'index.html lists the src/ scripts');
-for (const file of scripts)
-  vm.runInContext(fs.readFileSync(__dirname + '/' + file, 'utf8'), context, { filename: file });
+// The beta ranker only switches on with trained weights, which the repo may not have yet, so tests supply their own.
+const TEST_TRAINED = 'const RANK_TRAINED = { name: [0, 0, 0, 0, 0, 0, 9] };\n';
+for (const file of scripts) {
+  let source = fs.readFileSync(__dirname + '/' + file, 'utf8');
+  if (file === 'src/screenshot/ranker.js') {
+    assert.match(source, /const RANK_TRAINED = [\s\S]*?;\n/);
+    source = source.replace(/const RANK_TRAINED = [\s\S]*?;\n/, TEST_TRAINED);
+  }
+  vm.runInContext(source, context, { filename: file });
+}
 vm.runInContext(
   '\n globalThis.test={icon,openDialog,validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null},christmasCountdown,ringColor,advanceStatus,priceText,giftHTML,budgetBar,saveEditor,onEditorInput,showFieldError,clearFieldError,currentState:()=>state};',
   context
@@ -1762,6 +1772,56 @@ async function choicesShown() {
   storage.set('santas-workshop-ocr-weights-v1', '{"name":[1,2,3,4,5,6,7,8]}');
   vm.runInContext('rankWeights = null', context);
   assert.equal(JSON.stringify(vm.runInContext('rankWeightsFor("name")', context)), '[3,0.5,-0.3,-2,-2,0.5,2]');
+
+  // Beta ranker: trained starting weights, switched in the finish step, learning under its own key.
+  storage.delete('santas-workshop-ocr-weights-v1');
+  vm.runInContext('rankWeights = null', context);
+  const twoNames = [
+    { text: 'long', f: [1, 1, 1, 0, 0, 0, 0] },
+    { text: 'above', f: [0.1, 0.1, 1, 0, 0, 0, 1] },
+  ];
+  const ranker = vm.runInContext('({ ranked, learnChoice, rankWeightsFor })', context);
+  const topName = () => ranker.ranked('name', twoNames)[0].text;
+  assert.equal(topName(), 'long');
+  context.test.openEditor('gifts', null, null, true);
+  resetForm();
+  form.elements.url.value = '';
+  ocrText = orderText;
+  await context.test.readScreenshot(png);
+  assert.equal(infos.findLast(([msg]) => msg === 'Screenshot read')[1].ranker, 'standard');
+  assert.equal(element('ranker-beta-row').hidden, false, 'shown when trained weights exist');
+  assert.equal(element('ranker-beta').checked, false);
+  element('ranker-beta').listeners.change({ target: { checked: true } });
+  assert.equal(storage.get('santas-workshop-ranker-beta'), '1');
+  assert.equal(topName(), 'above');
+  assert.equal(
+    JSON.stringify(ranker.rankWeightsFor('price')),
+    '[2,-1.5,-0.5,-3,-1.5,0]',
+    'untrained kinds keep the defaults'
+  );
+  // Options ranked before the switch don't teach the beta.
+  choose('pick-name-list', 1);
+  choose('pick-price-list', 0);
+  element('paid-none').checked = true;
+  element('review-details').onclick();
+  element('paid-none').checked = false;
+  element('pick-name-list').querySelector = element('pick-price-list').querySelector = () => ({});
+  assert.equal(storage.has('santas-workshop-ocr-weights-beta-v1'), false);
+  // Beta picks are saved under the beta key; the standard weights are never touched.
+  ranker.learnChoice('name', ranker.ranked('name', twoNames), 1);
+  assert.ok(storage.has('santas-workshop-ocr-weights-beta-v1'));
+  assert.equal(storage.has('santas-workshop-ocr-weights-v1'), false);
+  assert.equal(infos.at(-1)[1].ranker, 'trained');
+  // Switching off returns to the standard ranker exactly as it was.
+  element('ranker-beta').listeners.change({ target: { checked: false } });
+  assert.equal(storage.has('santas-workshop-ranker-beta'), false);
+  assert.equal(topName(), 'long');
+  assert.equal(JSON.stringify(ranker.rankWeightsFor('name')), '[3,0.5,-0.3,-2,-2,0.5,2]');
+  // Without trained weights (the repo's ranker.js as shipped) the switch is hidden and the beta stays off.
+  const plain = vm.createContext({ localStorage: { getItem: () => '1' }, console });
+  vm.runInContext(fs.readFileSync(__dirname + '/src/screenshot/ranker.js', 'utf8'), plain);
+  if (vm.runInContext('RANK_TRAINED', plain) === null)
+    assert.equal(vm.runInContext('hasTrainedWeights() || rankerBeta()', plain), false);
 
   // Cancelling while the image is read drops the late result.
   context.test.openEditor('gifts', null, null, true);

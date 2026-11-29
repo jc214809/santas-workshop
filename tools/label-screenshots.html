@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Label Screenshots</title>
+    <link rel="icon" href="../icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../styles.css" />
+    <style>
+      .labeler {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: var(--space-4);
+        display: grid;
+        gap: var(--space-3);
+      }
+      .labeler-shot {
+        max-width: 100%;
+        max-height: 420px;
+        object-fit: contain;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+      }
+      .labeler-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        align-items: center;
+      }
+      .pick-photo {
+        width: 64px;
+        height: 64px;
+        object-fit: contain;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="labeler">
+      <h1>Label screenshots for the ranker</h1>
+      <p class="help">
+        Local tool for the beta ranker. Choose screenshots, pick the right name, price and photo for each, then download
+        the labels and run <code>node tools/train-ranker.cjs &lt;labels.json&gt;</code>. Everything stays on this
+        computer. The download holds only feature numbers and which option you picked, never text or images. Still,
+        never commit it.
+      </p>
+      <div class="labeler-actions">
+        <label>Screenshots <input id="label-files" type="file" accept="image/*" multiple /></label>
+        <button id="label-download" type="button" disabled>Download labels</button>
+        <button id="label-clear" type="button" class="danger" disabled>Clear labels</button>
+      </div>
+      <p id="label-status" role="status">No labels yet.</p>
+      <form id="label-form" hidden>
+        <img id="label-shot" class="labeler-shot" alt="Screenshot being labeled" />
+        <fieldset class="choice-group">
+          <legend>Product name</legend>
+          <div id="label-name" class="choice-cards"></div>
+        </fieldset>
+        <fieldset class="choice-group">
+          <legend>Item price</legend>
+          <div id="label-price" class="choice-chips"></div>
+        </fieldset>
+        <fieldset class="choice-group">
+          <legend>Photo</legend>
+          <div id="label-photo" class="choice-photos"></div>
+        </fieldset>
+        <p id="label-error" class="help" role="alert"></p>
+        <div class="labeler-actions">
+          <button type="submit" class="primary">Save and next</button>
+          <button id="label-skip" type="button">Skip</button>
+        </div>
+      </form>
+    </main>
+    <script src="../src/core/util.js"></script>
+    <script src="../src/core/model.js"></script>
+    <script src="../src/screenshot/ranker.js"></script>
+    <script src="../src/screenshot/text.js"></script>
+    <script src="../src/screenshot/photo-finder.js"></script>
+    <script src="../src/screenshot/ocr.js"></script>
+    <script src="label-screenshots.js"></script>
+  </body>
+</html>

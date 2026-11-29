@@ -1,6 +1,8 @@
 'use strict';
 // Ranks screenshot options (names, prices, photos) with a tiny linear model whose weights learn from what
 // the user picks (learnChoice). Only the weights are stored, never screenshot text.
+// Beta: weights trained offline (tools/train-ranker.cjs) can be switched on instead of the defaults. The beta learns
+// under its own key, so switching back always returns to the standard ranker exactly as it was.
 //
 // Features (each option's `f` array):
 // - name:  [longest line/100, length/200, lines, capitals share, digits share, price within 2 lines,
@@ -13,22 +15,57 @@ const RANK_DEFAULTS = {
   price: [2, -1.5, -0.5, -3, -1.5, 0],
   photo: [3, 1, 1, 0.3],
 };
+// Written by `node tools/train-ranker.cjs <labels.json> --write`; null (or a missing kind) means no trained weights.
+const RANK_TRAINED = null;
 const RANK_KEY = 'santas-workshop-ocr-weights-v1';
+const RANK_BETA_KEY = 'santas-workshop-ocr-weights-beta-v1';
+const RANK_BETA_FLAG = 'santas-workshop-ranker-beta';
 const MAX_WEIGHT = 10;
 const LEARNING_RATE = 0.5;
 
 let rankWeights = null;
 
-// Saved weights are used only when they have the right shape; anything else falls back to the defaults. Weights
-// saved before a feature was added are kept, with the new feature's default weight appended.
+// The beta can only be on when trained weights exist.
+const hasTrainedWeights = () => Boolean(RANK_TRAINED && Object.keys(RANK_TRAINED).length);
+
+function rankerBeta() {
+  if (!hasTrainedWeights()) return false;
+  try {
+    return localStorage.getItem(RANK_BETA_FLAG) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setRankerBeta(on) {
+  try {
+    if (on) localStorage.setItem(RANK_BETA_FLAG, '1');
+    else localStorage.removeItem(RANK_BETA_FLAG);
+  } catch (error) {
+    console.warn('Couldn’t save the screenshot beta setting', error);
+  }
+  rankWeights = null;
+  console.info('Screenshot ranker', { ranker: rankerName() });
+}
+
+const rankerName = () => (rankerBeta() ? 'trained' : 'standard');
+
+// Starting weights for a kind: trained ones in the beta (when that kind was trained and has the right length).
+function startingWeights(kind) {
+  const trained = rankerBeta() && RANK_TRAINED?.[kind];
+  return Array.isArray(trained) && trained.length === RANK_DEFAULTS[kind].length ? trained : RANK_DEFAULTS[kind];
+}
+
+// Saved weights are used only when they have the right shape; anything else falls back to the starting weights.
+// Weights saved before a feature was added are kept, with the new feature's starting weight appended.
 function rankWeightsFor(kind) {
   if (!rankWeights) {
     rankWeights = {};
     try {
-      const saved = JSON.parse(localStorage.getItem(RANK_KEY) || '{}');
+      const saved = JSON.parse(localStorage.getItem(rankerBeta() ? RANK_BETA_KEY : RANK_KEY) || '{}');
       for (const name of Object.keys(RANK_DEFAULTS)) {
         const weights = saved?.[name];
-        const defaults = RANK_DEFAULTS[name];
+        const defaults = startingWeights(name);
         if (
           Array.isArray(weights) &&
           weights.length > 0 &&
@@ -41,7 +78,7 @@ function rankWeightsFor(kind) {
       console.warn('Saved screenshot weights ignored', error);
     }
   }
-  return rankWeights[kind] || RANK_DEFAULTS[kind];
+  return rankWeights[kind] || startingWeights(kind);
 }
 
 // Scores each option (weights · features) and sorts best first.
@@ -62,9 +99,9 @@ function learnChoice(kind, options, picked) {
   );
   rankWeights[kind] = weights;
   try {
-    localStorage.setItem(RANK_KEY, JSON.stringify(rankWeights));
+    localStorage.setItem(rankerBeta() ? RANK_BETA_KEY : RANK_KEY, JSON.stringify(rankWeights));
   } catch (error) {
     console.warn('Couldn’t save screenshot weights', error);
   }
-  console.info('Screenshot choice learned', { kind, picked });
+  console.info('Screenshot choice learned', { kind, picked, ranker: rankerName() });
 }

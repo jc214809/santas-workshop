@@ -13,6 +13,8 @@ python3 -m http.server 8765          # local preview at http://localhost:8765 (t
 find src -name '*.js' -exec node --check {} +   # syntax check
 node tests.cjs                       # app tests (vm sandbox, fake DOM, mocked Google + product API)
 node tests/worker.test.cjs           # Worker lookups against tests/fixtures/ store pages
+node tests/train-ranker.test.cjs     # offline ranker training on synthetic labels
+node tests/capture-screenshots.test.cjs  # screenshot capture script (no Chrome needed)
 node tests/claude_md.test.cjs        # this file's size and pointers
 python3 -m py_compile fetch_product.py
 ```
@@ -36,6 +38,7 @@ Deploy:
 - `santas-workshop-*.json` exports or any `--backup` output from `fetch_product.py`
 - `.wrangler/`, `.dev.vars`, or any Cloudflare credential
 - `.claude/settings.local.json`
+- Screenshots used for labeling, or `ranker-labels*.json` from `tools/label-screenshots.html` (only the trained weights in `RANK_TRAINED` get committed)
 
 ## Cross-cutting gotchas
 
@@ -53,7 +56,7 @@ Read the note before changing its area. Update it in the same PR.
 
 | Area | Note |
 | --- | --- |
-| Product link lookup: Worker, allowlist, extraction, Target rendered price, client tracker, add from screenshot (Tesseract.js) | `docs/dev/product-lookup.md` |
+| Product link lookup: Worker, allowlist, extraction, Target rendered price, client tracker, add from screenshot (Tesseract.js), ranker beta and offline training | `docs/dev/product-lookup.md` |
 | Google sign-in, finding the workbook in Drive, workbook format, save/conflict flow | `docs/dev/sheets-storage.md` |
 | UI refresh: design tokens, buttons, dialogs, layout, list rows, add/edit flows (phased plan) | `docs/dev/ui-plan.md` |
 
@@ -68,10 +71,11 @@ Read the note before changing its area. Update it in the same PR.
 | `src/list/render.js` | `render` and its parts: stats, gift cards (`giftHTML`, `priceText`), recipient sections, spending summary, `markView`, `isPhone` |
 | `src/editor/editor.js` | Editor dialog: `openEditor` and its field builders, `showWay`, `updateEditPhoto`, `saveEditor`, delete |
 | `src/editor/lookup.js` | `cleanProductURL`, product fetch (`fetchProductDetails`), lookup panel (`showLookupFields`, `startLookupPanel`) and finish step (`askFinish`, `finishChoices`) |
-| `src/screenshot/ranker.js` | Learned ranking of screenshot options (`ranked`, `learnChoice`) |
+| `src/screenshot/ranker.js` | Learned ranking of screenshot options (`ranked`, `learnChoice`); beta switch to offline-trained `RANK_TRAINED` (`rankerBeta`, `setRankerBeta`) |
 | `src/screenshot/text.js` | Names, prices and order total from OCR text (`screenshotOptions`) |
 | `src/screenshot/photo-finder.js` | Product photos in a screenshot (`findPhotoBoxes`, `cropPhotos`) |
-| `src/screenshot/reader.js` | Tesseract loading, `readScreenshot`, screenshot choices, paste/drop |
+| `src/screenshot/ocr.js` | Tesseract loading (`ocrReady`), grey copy, `recognizeScreenshot`, `screenshotPhotos`; no DOM wiring, so `tools/` can load it |
+| `src/screenshot/reader.js` | `readScreenshot`, screenshot choices and the beta switch, paste/drop |
 | `src/google/sheets.js` | `googleRequest`, `readRemote`, `decodeRows`, `syncTask`, `saveToSheet` |
 | `src/google/signin.js` | Connect dialog and token flow (`onSignInToken`); scopes and `DEFAULT_CLIENT` |
 | `src/google/invite.js`, `src/google/workbook-search.js` | Invite links; finding the workbook in Drive (`findWorkbook`, `chooseWorkbook`) |
@@ -83,6 +87,9 @@ Read the note before changing its area. Update it in the same PR.
 | `icon.svg`, `favicon-32.png`, `apple-touch-icon.png` | Brand mark: header logo and SVG favicon; PNG fallback and 180px iOS home-screen icon rendered from it. Re-render the PNGs if the SVG changes |
 | `tests.cjs` | Dependency-free app tests |
 | `tests/claude_md.test.cjs` | Keeps CLAUDE.md short and its pointers real |
+| `tools/capture-screenshots.cjs` | Local-only: desktop and iPhone 17 Pro screenshots of each URL in a retailers CSV, via headless Chrome (DevTools protocol, no packages); output must be outside the repo |
+| `tools/label-screenshots.html`, `tools/train-ranker.cjs` | Local-only ranker training: label screenshots in the browser, then train and `--write` `RANK_TRAINED` |
+| `tests/train-ranker.test.cjs`, `tests/capture-screenshots.test.cjs` | Trainer tests on synthetic labels; capture script tests without Chrome |
 | `tests/worker.test.cjs`, `tests/fixtures/` | Worker tests; fixtures are trimmed real store pages |
 | `api/worker.js` | Cloudflare Worker: `GET /fetch?url=` product metadata, `GET /health` |
 | `api/wrangler.toml` | Worker config, including the `BROWSER` (Browser Rendering) binding |

@@ -23,6 +23,7 @@
     <script src="src/screenshot/ranker.js" defer></script>
     <script src="src/screenshot/text.js" defer></script>
     <script src="src/screenshot/photo-finder.js" defer></script>
+    <script src="src/screenshot/ocr.js" defer></script>
     <script src="src/screenshot/reader.js" defer></script>
     <script src="src/google/sheets.js" defer></script>
     <script src="src/google/signin.js" defer></script>
@@ -166,6 +167,10 @@
                 <div id="pick-photo-list" class="choice-photos"></div>
               </fieldset>
               <p class="help">Your picks teach this browser which options to put first next time.</p>
+              <label id="ranker-beta-row" class="pick" hidden>
+                <input type="checkbox" id="ranker-beta" />
+                <span>Try trained guesses (beta) <span class="legend-note">from the next screenshot</span></span>
+              </label>
               <h3 class="finish-step">A couple of questions</h3>
             </div>
             <fieldset class="choice-group">
