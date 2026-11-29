@@ -28,7 +28,8 @@ function rankDefaults(source = fs.readFileSync(RANKER_PATH, 'utf8')) {
 }
 
 // Usable examples per kind: a picked index in range and features of the right length. Labels with one option are
-// ignored; malformed ones are counted as skipped.
+// ignored; malformed ones are counted as skipped. Labels made before a feature was added (shorter, never longer) get
+// 0 for it: new features are appended and are 0 for what older code found (price "no $ sign": every old price had a $).
 function examplesFrom(files, defaults) {
   const examples = { name: [], price: [], photo: [] };
   let skipped = 0;
@@ -49,9 +50,13 @@ function examplesFrom(files, defaults) {
           picked < options.length &&
           options.every(
             features =>
-              Array.isArray(features) && features.length === width && features.every(value => Number.isFinite(value))
+              Array.isArray(features) &&
+              features.length > 0 &&
+              features.length <= width &&
+              features.every(value => Number.isFinite(value))
           );
-        if (usable) examples[kind].push({ options, picked });
+        const padded = () => options.map(features => [...features, ...Array(width - features.length).fill(0)]);
+        if (usable) examples[kind].push({ options: padded(), picked });
         else skipped++;
       }
   }

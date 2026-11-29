@@ -7,12 +7,13 @@
 // Features (each option's `f` array):
 // - name:  [longest line/100, length/200, lines, capitals share, digits share, price within 2 lines,
 //           right above the page's first price]
-// - price: [first on page, after "Total", after "Subtotal", fee/tax/discount label, not first on its line, largest]
+// - price: [first on page, after "Total", after "Subtotal", fee/tax/discount/was label, not first on its line, largest,
+//           no $ sign]
 // - photo: [area share ×8 (max 1), squareness, colourful-tile share, nearness to the top]
 
 const RANK_DEFAULTS = {
   name: [3, 0.5, -0.3, -2, -2, 0.5, 2],
-  price: [2, -1.5, -0.5, -3, -1.5, 0],
+  price: [2, -1.5, -0.5, -3, -1.5, 0, -1],
   photo: [3, 1, 1, 0.3],
 };
 // Written by `node tools/train-ranker.cjs <labels.json> --write`; null (or a missing kind) means no trained weights.

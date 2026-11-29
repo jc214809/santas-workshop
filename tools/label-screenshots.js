@@ -48,28 +48,44 @@ function saveMisses() {
   $('label-misses').disabled = !misses.length;
 }
 
-// Lowercase words only, so "LEGO® Classic – Suitcase" and "lego classic suitcase" compare equal.
-const squash = text =>
+// Lowercase plain words, accents dropped, so "BLÅHAJ® Soft – toy" and "blahaj soft toy" compare equal.
+const words = text =>
   String(text || '')
     .toLowerCase()
+    .normalize('NFD')
     .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
+    .trim()
+    .split(' ')
+    .filter(Boolean);
 
-// Index of the option a typed value means, or -1. Prices compare to the cent; names match whole, or one holds the
-// other when both are long enough to be specific (OCR often adds or drops a few words).
+// Share of `from`'s words that are also in `to`.
+const overlap = (from, to) => from.filter(word => to.includes(word)).length / from.length;
+
+// Index of the option a typed value means, or -1. Prices compare the first amount typed ("$34.95 - $139.80" means
+// 34.95) to the cent. Names match when most typed words are in the option and most of the option's words were typed,
+// because OCR adds, drops or garbles a few ("Gift Bas S" for "Gift Basket"); the closest such option wins.
 function matchingOption(kind, typed, options) {
   if (kind === 'price') {
-    const value = Number(String(typed).replace(/[^0-9.]/g, ''));
+    const value = Number((String(typed).match(/\d[\d,]*(?:\.\d+)?/) || ['0'])[0].replace(/,/g, ''));
     if (!value) return -1;
     return options.findIndex(option => Math.abs(option.value - value) < 0.005);
   }
-  const want = squash(typed);
-  if (want.length < 3) return -1;
-  return options.findIndex(option => {
-    const have = squash(option.text);
-    if (have === want) return true;
-    return want.length >= 10 && have.length >= 10 && (have.includes(want) || want.includes(have));
+  const want = words(typed);
+  if (!want.length) return -1;
+  let best = -1;
+  let bestScore = 0;
+  options.forEach((option, index) => {
+    const have = words(option.text);
+    if (!have.length) return;
+    const typedFound = overlap(want, have);
+    const optionFound = overlap(have, want);
+    const score = typedFound + optionFound;
+    if (typedFound >= 0.75 && optionFound >= 0.6 && score > bestScore) {
+      best = index;
+      bestScore = score;
+    }
   });
+  return best;
 }
 
 // Typing picks the matching radio, or "None of these" when nothing matches, and says which.

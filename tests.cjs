@@ -1423,6 +1423,42 @@ async function choicesShown() {
     JSON.stringify(context.test.parseScreenshotText('Gift set\n$1,299 today')),
     JSON.stringify({ name: 'Gift set', price: 1299, total: null })
   );
+
+  // Reader misses from labeled store screenshots (trimmed OCR text). Each value must at least be offered.
+  const offers = (text, kind) => context.test.screenshotOptions(text, { all: true })[kind];
+  const names = text => offers(text, 'names').map(name => name.text);
+  const prices = text => offers(text, 'prices').map(price => price.value);
+  // Title under a store link (Amazon) and under category lines (Costco): offered without them.
+  assert.ok(
+    names('Visit the Amazon Echo Store\nAmazon Echo Dot (5th gen), Vibrant sounding speaker,').includes(
+      'Amazon Echo Dot (5th gen), Vibrant sounding speaker'
+    )
+  );
+  assert.ok(
+    names('nline Only Las g\nShop Dilettante Chocolates -\nDilettante Premium Chocolate\nGift 4-tier Tower, 3 lbs. Total').includes(
+      'Dilettante Premium Chocolate Gift 4-tier Tower, 3 lbs. Total'
+    )
+  );
+  // A breadcrumb in front of the title, under a store address: the title alone.
+  assert.ok(
+    names(
+      'Q Columbus, 1205 E Main St Open till 7:00 PM\nHome / Armor All Complete Car Care Gift Pack, Bonus Vent\nAir Freshener, 5 Piece'
+    ).includes('Armor All Complete Car Care Gift Pack, Bonus Vent Air Freshener, 5 Piece')
+  );
+  // A short title with a model number (Dell), and one with a rating on its line (Coach).
+  assert.ok(names('Tech Specs Features Compatibility R\nDell Pro 5 Mouse - MS3320W\n19.99').includes('Dell Pro 5 Mouse - MS3320W'));
+  assert.ok(names('New York Slim Card Case * 4.8 (451)\n$95').includes('New York Slim Card Case'));
+  // Prices whose $ was lost or read as S; the $ one still ranks first, "Reg" prices are labelled.
+  assert.ok(prices('Dell Pro 5 Mouse\n1 =\n19.99\n3 Add to Cart').includes(19.99));
+  assert.ok(prices('a Gime, orcs oo\nS58.41 $15 in 4 interest-free').includes(58.41));
+  const oreilly = offers('34.99 rer kit Reg-39.99', 'prices');
+  assert.equal(JSON.stringify(oreilly.map(price => price.value)), '[34.99,39.99]');
+  assert.equal(oreilly[1].f[3], 1, 'a Reg price is marked like a discount label');
+  assert.equal(offers('Mug $12.50\nRated 4.5 of 5, 12.00 points', 'prices')[0].value, 12.5);
+  assert.ok(offers('Mug $12.50\n12.00 points', 'prices').find(price => price.value === 12).f[6] === 1);
+  // Raised cents lost their point and nothing else on the page has cents: both readings.
+  assert.equal(JSON.stringify(prices('Soft toy, shark\n$2099')), '[2099,20.99]');
+  assert.equal(JSON.stringify(prices('Soft toy, shark\n$2099\nShipping $5.00')), '[20.99,5]', 'cents elsewhere: just one');
   assert.equal(
     JSON.stringify(context.test.parseScreenshotText('~~ |@# 12:00\n')),
     JSON.stringify({ name: '', price: null, total: null })
@@ -1768,7 +1804,11 @@ async function choicesShown() {
   storage.set('santas-workshop-ocr-weights-v1', '{"name":[9,0.5,-0.3,-2,-2,0.5],"price":[1,"x"]}');
   vm.runInContext('rankWeights = null', context);
   assert.equal(JSON.stringify(vm.runInContext('rankWeightsFor("name")', context)), '[9,0.5,-0.3,-2,-2,0.5,2]');
-  assert.equal(JSON.stringify(vm.runInContext('rankWeightsFor("price")', context)), '[2,-1.5,-0.5,-3,-1.5,0]');
+  assert.equal(JSON.stringify(vm.runInContext('rankWeightsFor("price")', context)), '[2,-1.5,-0.5,-3,-1.5,0,-1]');
+  // Price weights saved before the "no $ sign" feature gain its default.
+  storage.set('santas-workshop-ocr-weights-v1', '{"price":[5,-1.5,-0.5,-3,-1.5,0]}');
+  vm.runInContext('rankWeights = null', context);
+  assert.equal(JSON.stringify(vm.runInContext('rankWeightsFor("price")', context)), '[5,-1.5,-0.5,-3,-1.5,0,-1]');
   storage.set('santas-workshop-ocr-weights-v1', '{"name":[1,2,3,4,5,6,7,8]}');
   vm.runInContext('rankWeights = null', context);
   assert.equal(JSON.stringify(vm.runInContext('rankWeightsFor("name")', context)), '[3,0.5,-0.3,-2,-2,0.5,2]');
@@ -1796,7 +1836,7 @@ async function choicesShown() {
   assert.equal(topName(), 'above');
   assert.equal(
     JSON.stringify(ranker.rankWeightsFor('price')),
-    '[2,-1.5,-0.5,-3,-1.5,0]',
+    '[2,-1.5,-0.5,-3,-1.5,0,-1]',
     'untrained kinds keep the defaults'
   );
   // Options ranked before the switch don't teach the beta.

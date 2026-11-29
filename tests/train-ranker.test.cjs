@@ -7,7 +7,7 @@ const trainer = require('../tools/train-ranker.cjs');
 
 const defaults = trainer.rankDefaults();
 assert.equal(defaults.name.length, 7, 'defaults are read from the app');
-assert.equal(defaults.price.length, 6);
+assert.equal(defaults.price.length, 7);
 
 // Prices where the right one is always "after Total" (feature 1), which the defaults score low, and the
 // defaults' favourite (first on the page) is always a decoy.
@@ -25,6 +25,8 @@ const file = screens => ({ format: 'santas-workshop-ranker-labels', version: 1, 
 const screens = Array.from({ length: 20 }, (_, i) => priceScreen(i));
 const { examples, skipped } = trainer.examplesFrom([file(screens)], defaults);
 assert.equal(examples.price.length, 20);
+assert.equal(examples.price[0].options[0].length, 7, 'labels from before the "no $ sign" feature get a 0 for it');
+assert.equal(examples.price[0].options[0][6], 0);
 assert.equal(skipped, 0);
 assert.equal(trainer.accuracy(defaults.price, examples.price), 0);
 const { trained, report } = trainer.trainAll(examples, defaults);
@@ -62,12 +64,12 @@ const bad = trainer.examplesFrom(
       {
         price: {
           options: [
-            [1, 0, 0, 0, 0, 0],
-            [1, 0, 0, 0, 0],
+            [1, 0, 0, 0, 0, 0, 0],
+            [1, 0, 0, 0, 0, 0, 0, 0],
           ],
           picked: 0,
         },
-      }, // wrong width
+      }, // wider than the app's features
       {
         price: {
           options: [
