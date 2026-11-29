@@ -543,7 +543,10 @@ async function choicesShown() {
     element('cards')
       .innerHTML.split('<section')
       .find(part => part.includes(`<h3>${name}</h3>`));
-  assert.match(overSection('Dad'), /class="foot-warning">.*\$10\.00 over budget · 1 price unknown<\/span>/);
+  assert.match(
+    overSection('Dad'),
+    /class="foot-warning"><span class="alert-chip alert-danger"><svg[^]*?<\/svg> \$10\.00 over budget<\/span><span class="alert-chip alert-warning"><svg[^]*?<\/svg> 1 price unknown<\/span><\/span>/
+  );
   assert.match(overSection('Mom'), /class="foot-warning"><\/span>/);
   assert.equal(await saveToSheet(shared, 'Saved'), true);
   element('editor').showModal = function () {

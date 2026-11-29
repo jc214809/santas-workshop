@@ -772,7 +772,7 @@ h3 {
 }
 
 .spend-card p.spend-over {
-  color: var(--text);
+  color: var(--danger);
   font-weight: 700;
 }
 
@@ -925,7 +925,7 @@ nav button[aria-pressed=true] {
 
 .recipient-foot {
   padding: var(--space-3) var(--space-5);
-  background: var(--surface);
+  background: var(--primary-soft);
   border-top: 1px solid var(--border);
   display: flex;
   justify-content: space-between;
@@ -2102,19 +2102,62 @@ input.paid-other {
   background: var(--surface);
 }
 
-/* The person header is a soft red band so it stands apart from the gift rows. */
+/* The person header is a pine band so it stands apart from the white gift rows. Not red: red means danger. */
 .recipient-head {
-  background: var(--accent-soft);
+  background: var(--primary);
 }
 
-.recipient-name h3 {
-  color: var(--accent);
+.recipient-head h3 {
+  color: var(--on-primary);
+}
+
+.recipient-head small,
+.recipient-head .budget-bar small {
+  color: var(--on-primary-muted);
+}
+
+/* On pine the bar is white; gold once over budget (red doesn't show on pine; the footer's red chip says it). */
+.recipient-head .budget-track {
+  background: var(--on-primary-border);
+}
+
+.recipient-head .budget-track span {
+  background: var(--on-primary);
+}
+
+.recipient-head .budget-bar.over .budget-track span {
+  background: var(--gold-light);
+}
+
+.recipient-head .budget-bar.over small {
+  color: var(--gold-light);
 }
 
 .foot-warning {
   display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Alert chips: red for over budget, gold for missing prices. The icon takes the chip's colour. */
+.alert-chip {
+  display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.alert-danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.alert-warning {
+  background: var(--warning-soft);
+  color: var(--warning-strong);
 }
 
 .recipient-name {
