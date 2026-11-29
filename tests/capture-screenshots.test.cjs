@@ -90,6 +90,7 @@ assert.deepEqual(capture.keptVerdict(earlier.get('/s/iphone/a.png')), { status: 
 assert.deepEqual(capture.keptVerdict(earlier.get('/s/iphone/b.png')), { status: 'kept', detail: 'already captured' });
 assert.deepEqual(capture.keptVerdict(undefined), { status: 'kept', detail: 'already captured' });
 assert.equal(capture.previousVerdicts(path.join(reportDir, 'none.csv')).size, 0);
+assert.equal(earlier.get('/s/iphone/a.png').row[1], 'A', 'the whole row is kept, to carry into the next report');
 fs.rmSync(reportDir, { recursive: true, force: true });
 
 // Options: output defaults to the CSV's folder and is refused inside the repo.
@@ -118,3 +119,12 @@ assert.equal(capture.DEVICES.iphone.mobile, true);
 console.log(
   'Passed screenshot capture: CSV reading, file names, page verdicts, options and the outside-the-repo rule.'
 );
+
+// Timeouts: a stuck capture becomes a failure instead of hanging the run.
+(async () => {
+  assert.equal(await capture.withTimeout(Promise.resolve('shot'), 50, 'slow'), 'shot');
+  await assert.rejects(capture.withTimeout(new Promise(() => {}), 20, 'timed out after 0.02 s'), /timed out/);
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

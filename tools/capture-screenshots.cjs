@@ -18,6 +18,9 @@ const { spawn } = require('node:child_process');
 const REPO = path.resolve(__dirname, '..');
 const DEFAULT_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const LOAD_TIMEOUT_MS = 30000;
+// Whole capture, load to saved file. A page stuck in a script or the screenshot (PacSun hung a run for hours) fails
+// instead of stopping the run.
+const CAPTURE_TIMEOUT_MS = 90000;
 const SETTLE_MS = 3000; // after load: late prices, lazy images, cookie banners
 const DEVICES = {
   // MacBook-class window at Retina scale.
@@ -262,12 +265,18 @@ async function launchChrome(chromePath) {
 // One page load in a fresh context, emulating the device; saves the viewport and returns the verdict.
 async function capture(devtools, device, url, file, desktopAgent) {
   const { browserContextId } = await devtools.send('Target.createBrowserContext');
+  let stopDialogs = () => {};
   try {
     const { targetId } = await devtools.send('Target.createTarget', { url: 'about:blank', browserContextId });
     const { sessionId } = await devtools.send('Target.attachToTarget', { targetId, flatten: true });
     const send = (method, params) => devtools.send(method, params, sessionId);
     const spec = DEVICES[device];
     await send('Page.enable');
+    // An alert/confirm/beforeunload dialog blocks every later script and the screenshot, so each is dismissed.
+    stopDialogs = devtools.on(message => {
+      if (message.sessionId === sessionId && message.method === 'Page.javascriptDialogOpening')
+        send('Page.handleJavaScriptDialog', { accept: false }).catch(() => {});
+    });
     await send('Network.enable');
     await send('Emulation.setDeviceMetricsOverride', {
       width: spec.width,
@@ -317,6 +326,7 @@ async function capture(devtools, device, url, file, desktopAgent) {
     fs.writeFileSync(file, Buffer.from(data, 'base64'));
     return verdict;
   } finally {
+    stopDialogs();
     await devtools.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
   }
 }
@@ -328,14 +338,24 @@ function previousVerdicts(reportFile) {
   const [header = [], ...rows] = parseCsv(fs.readFileSync(reportFile, 'utf8'));
   const column = name => header.indexOf(name);
   for (const row of rows)
-    if (row[column('file')]) verdicts.set(row[column('file')], { status: row[column('status')], detail: row[column('detail')] });
+    if (row[column('file')])
+      verdicts.set(row[column('file')], { status: row[column('status')], detail: row[column('detail')], row });
   return verdicts;
 }
 
 // A kept file keeps a blocked, failed or check status from before; anything else is just "kept".
 function keptVerdict(previous) {
-  if (previous && /^(blocked|failed|check)$/.test(previous.status)) return previous;
+  if (previous && /^(blocked|failed|check)$/.test(previous.status))
+    return { status: previous.status, detail: previous.detail };
   return { status: 'kept', detail: 'already captured' };
+}
+
+// The promise's result, or a rejection with `message` after `ms`. The slow work isn't cancelled; its browser context is
+// still closed by capture()'s own cleanup whenever it ends.
+function withTimeout(promise, ms, message) {
+  let timer;
+  const timeout = new Promise((resolve, reject) => (timer = setTimeout(() => reject(Error(message)), ms)));
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 async function main(args) {
@@ -360,6 +380,17 @@ async function main(args) {
   const reportFile = path.join(options.out, 'capture-report.csv');
   const counts = {};
   const earlier = previousVerdicts(reportFile);
+  // Written after every page as well as at the end, so a killed or crashed run keeps its verdicts. Rows from the last
+  // report that this run hasn't reached yet are kept, so stopping early never forgets a blocked shot.
+  const writeReport = () => {
+    const reached = new Set(report.slice(1).map(row => row[5]).filter(Boolean));
+    const carried = [...earlier]
+      .filter(([file]) => !reached.has(file))
+      .map(([file, verdict]) => verdict.row)
+      .filter(Boolean);
+    fs.mkdirSync(options.out, { recursive: true });
+    fs.writeFileSync(reportFile, [...report, ...carried].map(row => row.map(csvField).join(',')).join('\n') + '\n');
+  };
   try {
     const { userAgent } = await devtools.send('Browser.getVersion');
     const desktopAgent = userAgent.replace('HeadlessChrome', 'Chrome');
@@ -367,21 +398,25 @@ async function main(args) {
       let verdict;
       if (!options.force && fs.existsSync(file)) verdict = keptVerdict(earlier.get(file));
       else
-        verdict = await capture(devtools, device, target.url, file, desktopAgent).catch(error => ({
+        verdict = await withTimeout(
+          capture(devtools, device, target.url, file, desktopAgent),
+          CAPTURE_TIMEOUT_MS,
+          `timed out after ${CAPTURE_TIMEOUT_MS / 1000} s`
+        ).catch(error => ({
           status: 'failed',
           detail: error.message,
         }));
       counts[verdict.status] = (counts[verdict.status] || 0) + 1;
       const saved = fs.existsSync(file) ? file : '';
       report.push([target.rank, target.retailer, device, verdict.status, verdict.detail, saved, target.url]);
+      writeReport();
       console.log(
         `[${i + 1}/${jobs.length}] ${verdict.status.padEnd(7)} ${device.padEnd(7)} ${target.retailer} ${saved || target.url}${verdict.detail ? ` (${verdict.detail})` : ''}`
       );
     }
   } finally {
     // The report is written even when a run stops early, so finished captures are never lost track of.
-    fs.mkdirSync(options.out, { recursive: true });
-    fs.writeFileSync(reportFile, report.map(row => row.map(csvField).join(',')).join('\n') + '\n');
+    writeReport();
     devtools.socket.close();
     await close();
   }
@@ -400,4 +435,4 @@ if (require.main === module)
     }
   );
 
-module.exports = { previousVerdicts, keptVerdict, parseCsv, csvField, readTargets, shotPath, insideRepo, pageVerdict, clearPopups, parseArgs, DEVICES };
+module.exports = { withTimeout, previousVerdicts, keptVerdict, parseCsv, csvField, readTargets, shotPath, insideRepo, pageVerdict, clearPopups, parseArgs, DEVICES };
