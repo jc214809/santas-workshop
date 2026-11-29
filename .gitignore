@@ -1,2 +1,4 @@
 __pycache__/
+ranker-labels*.json
+ranker-misses*.json
 .claude/worktrees/

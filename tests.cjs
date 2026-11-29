@@ -19,7 +19,9 @@ function element(id) {
           toggle: (c, force) => ((force ?? !set.has(c)) ? set.add(c) : set.delete(c)),
         };
       })(),
-      addEventListener() {},
+      addEventListener(type, fn) {
+        (this.listeners ??= {})[type] = fn;
+      },
       setAttribute(name, value) {
         (this.attrs ??= {})[name] = value;
       },
@@ -248,8 +250,16 @@ const scripts = [
   ...fs.readFileSync(__dirname + '/index.html', 'utf8').matchAll(/<script src="(src\/[^"]+)" defer><\/script>/g),
 ].map(m => m[1]);
 assert.ok(scripts.length > 5, 'index.html lists the src/ scripts');
-for (const file of scripts)
-  vm.runInContext(fs.readFileSync(__dirname + '/' + file, 'utf8'), context, { filename: file });
+// The beta ranker only switches on with trained weights, which the repo may not have yet, so tests supply their own.
+const TEST_TRAINED = 'const RANK_TRAINED = { name: [0, 0, 0, 0, 0, 0, 9] };\n';
+for (const file of scripts) {
+  let source = fs.readFileSync(__dirname + '/' + file, 'utf8');
+  if (file === 'src/screenshot/ranker.js') {
+    assert.match(source, /const RANK_TRAINED = [\s\S]*?;\n/);
+    source = source.replace(/const RANK_TRAINED = [\s\S]*?;\n/, TEST_TRAINED);
+  }
+  vm.runInContext(source, context, { filename: file });
+}
 vm.runInContext(
   '\n globalThis.test={icon,openDialog,validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null},christmasCountdown,ringColor,advanceStatus,priceText,giftHTML,budgetBar,saveEditor,onEditorInput,showFieldError,clearFieldError,currentState:()=>state};',
   context
@@ -1413,6 +1423,42 @@ async function choicesShown() {
     JSON.stringify(context.test.parseScreenshotText('Gift set\n$1,299 today')),
     JSON.stringify({ name: 'Gift set', price: 1299, total: null })
   );
+
+  // Reader misses from labeled store screenshots (trimmed OCR text). Each value must at least be offered.
+  const offers = (text, kind) => context.test.screenshotOptions(text, { all: true })[kind];
+  const names = text => offers(text, 'names').map(name => name.text);
+  const prices = text => offers(text, 'prices').map(price => price.value);
+  // Title under a store link (Amazon) and under category lines (Costco): offered without them.
+  assert.ok(
+    names('Visit the Amazon Echo Store\nAmazon Echo Dot (5th gen), Vibrant sounding speaker,').includes(
+      'Amazon Echo Dot (5th gen), Vibrant sounding speaker'
+    )
+  );
+  assert.ok(
+    names('nline Only Las g\nShop Dilettante Chocolates -\nDilettante Premium Chocolate\nGift 4-tier Tower, 3 lbs. Total').includes(
+      'Dilettante Premium Chocolate Gift 4-tier Tower, 3 lbs. Total'
+    )
+  );
+  // A breadcrumb in front of the title, under a store address: the title alone.
+  assert.ok(
+    names(
+      'Q Columbus, 1205 E Main St Open till 7:00 PM\nHome / Armor All Complete Car Care Gift Pack, Bonus Vent\nAir Freshener, 5 Piece'
+    ).includes('Armor All Complete Car Care Gift Pack, Bonus Vent Air Freshener, 5 Piece')
+  );
+  // A short title with a model number (Dell), and one with a rating on its line (Coach).
+  assert.ok(names('Tech Specs Features Compatibility R\nDell Pro 5 Mouse - MS3320W\n19.99').includes('Dell Pro 5 Mouse - MS3320W'));
+  assert.ok(names('New York Slim Card Case * 4.8 (451)\n$95').includes('New York Slim Card Case'));
+  // Prices whose $ was lost or read as S; the $ one still ranks first, "Reg" prices are labelled.
+  assert.ok(prices('Dell Pro 5 Mouse\n1 =\n19.99\n3 Add to Cart').includes(19.99));
+  assert.ok(prices('a Gime, orcs oo\nS58.41 $15 in 4 interest-free').includes(58.41));
+  const oreilly = offers('34.99 rer kit Reg-39.99', 'prices');
+  assert.equal(JSON.stringify(oreilly.map(price => price.value)), '[34.99,39.99]');
+  assert.equal(oreilly[1].f[3], 1, 'a Reg price is marked like a discount label');
+  assert.equal(offers('Mug $12.50\nRated 4.5 of 5, 12.00 points', 'prices')[0].value, 12.5);
+  assert.ok(offers('Mug $12.50\n12.00 points', 'prices').find(price => price.value === 12).f[6] === 1);
+  // Raised cents lost their point and nothing else on the page has cents: both readings.
+  assert.equal(JSON.stringify(prices('Soft toy, shark\n$2099')), '[2099,20.99]');
+  assert.equal(JSON.stringify(prices('Soft toy, shark\n$2099\nShipping $5.00')), '[20.99,5]', 'cents elsewhere: just one');
   assert.equal(
     JSON.stringify(context.test.parseScreenshotText('~~ |@# 12:00\n')),
     JSON.stringify({ name: '', price: null, total: null })
@@ -1758,10 +1804,64 @@ async function choicesShown() {
   storage.set('santas-workshop-ocr-weights-v1', '{"name":[9,0.5,-0.3,-2,-2,0.5],"price":[1,"x"]}');
   vm.runInContext('rankWeights = null', context);
   assert.equal(JSON.stringify(vm.runInContext('rankWeightsFor("name")', context)), '[9,0.5,-0.3,-2,-2,0.5,2]');
-  assert.equal(JSON.stringify(vm.runInContext('rankWeightsFor("price")', context)), '[2,-1.5,-0.5,-3,-1.5,0]');
+  assert.equal(JSON.stringify(vm.runInContext('rankWeightsFor("price")', context)), '[2,-1.5,-0.5,-3,-1.5,0,-1]');
+  // Price weights saved before the "no $ sign" feature gain its default.
+  storage.set('santas-workshop-ocr-weights-v1', '{"price":[5,-1.5,-0.5,-3,-1.5,0]}');
+  vm.runInContext('rankWeights = null', context);
+  assert.equal(JSON.stringify(vm.runInContext('rankWeightsFor("price")', context)), '[5,-1.5,-0.5,-3,-1.5,0,-1]');
   storage.set('santas-workshop-ocr-weights-v1', '{"name":[1,2,3,4,5,6,7,8]}');
   vm.runInContext('rankWeights = null', context);
   assert.equal(JSON.stringify(vm.runInContext('rankWeightsFor("name")', context)), '[3,0.5,-0.3,-2,-2,0.5,2]');
+
+  // Beta ranker: trained starting weights, switched in the finish step, learning under its own key.
+  storage.delete('santas-workshop-ocr-weights-v1');
+  vm.runInContext('rankWeights = null', context);
+  const twoNames = [
+    { text: 'long', f: [1, 1, 1, 0, 0, 0, 0] },
+    { text: 'above', f: [0.1, 0.1, 1, 0, 0, 0, 1] },
+  ];
+  const ranker = vm.runInContext('({ ranked, learnChoice, rankWeightsFor })', context);
+  const topName = () => ranker.ranked('name', twoNames)[0].text;
+  assert.equal(topName(), 'long');
+  context.test.openEditor('gifts', null, null, true);
+  resetForm();
+  form.elements.url.value = '';
+  ocrText = orderText;
+  await context.test.readScreenshot(png);
+  assert.equal(infos.findLast(([msg]) => msg === 'Screenshot read')[1].ranker, 'standard');
+  assert.equal(element('ranker-beta-row').hidden, false, 'shown when trained weights exist');
+  assert.equal(element('ranker-beta').checked, false);
+  element('ranker-beta').listeners.change({ target: { checked: true } });
+  assert.equal(storage.get('santas-workshop-ranker-beta'), '1');
+  assert.equal(topName(), 'above');
+  assert.equal(
+    JSON.stringify(ranker.rankWeightsFor('price')),
+    '[2,-1.5,-0.5,-3,-1.5,0,-1]',
+    'untrained kinds keep the defaults'
+  );
+  // Options ranked before the switch don't teach the beta.
+  choose('pick-name-list', 1);
+  choose('pick-price-list', 0);
+  element('paid-none').checked = true;
+  element('review-details').onclick();
+  element('paid-none').checked = false;
+  element('pick-name-list').querySelector = element('pick-price-list').querySelector = () => ({});
+  assert.equal(storage.has('santas-workshop-ocr-weights-beta-v1'), false);
+  // Beta picks are saved under the beta key; the standard weights are never touched.
+  ranker.learnChoice('name', ranker.ranked('name', twoNames), 1);
+  assert.ok(storage.has('santas-workshop-ocr-weights-beta-v1'));
+  assert.equal(storage.has('santas-workshop-ocr-weights-v1'), false);
+  assert.equal(infos.at(-1)[1].ranker, 'trained');
+  // Switching off returns to the standard ranker exactly as it was.
+  element('ranker-beta').listeners.change({ target: { checked: false } });
+  assert.equal(storage.has('santas-workshop-ranker-beta'), false);
+  assert.equal(topName(), 'long');
+  assert.equal(JSON.stringify(ranker.rankWeightsFor('name')), '[3,0.5,-0.3,-2,-2,0.5,2]');
+  // Without trained weights (the repo's ranker.js as shipped) the switch is hidden and the beta stays off.
+  const plain = vm.createContext({ localStorage: { getItem: () => '1' }, console });
+  vm.runInContext(fs.readFileSync(__dirname + '/src/screenshot/ranker.js', 'utf8'), plain);
+  if (vm.runInContext('RANK_TRAINED', plain) === null)
+    assert.equal(vm.runInContext('hasTrainedWeights() || rankerBeta()', plain), false);
 
   // Cancelling while the image is read drops the late result.
   context.test.openEditor('gifts', null, null, true);
