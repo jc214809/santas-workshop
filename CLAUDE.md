@@ -64,7 +64,7 @@ Read the note before changing its area. Update it in the same PR.
 | `index.html` | Markup: header (`#connect`, and `#account-actions` with Open Google Sheet … Sign out), hero, stats, workspace, `#editor` dialog (with `#lookup-tracker`), `#settings` sign-in dialog (with `#workbook-choices` picker) |
 | `src/core/util.js` | `$`, `esc`, `validURL`, `validImage`, `money`, `clone` |
 | `src/core/model.js` | Statuses, `validate`, `totals`, `bought`, size and price limits |
-| `src/core/state.js` | Shared state (`state`, `view`, `session`, `busy`, `lookup`…), `notice`, `isConnected`, `lock` (sign-out) |
+| `src/core/state.js` | Shared state (`state`, `view`, `session`, `busy`, `lookup`, `remoteChanged`…), `notice`/`errorNotice` (toasts), `isConnected`, `lock` (sign-out) |
 | `src/list/render.js` | `render` and its parts: stats, gift cards (`giftHTML`, `priceText`), recipient sections, spending summary, `markView`, `isPhone` |
 | `src/editor/editor.js` | Editor dialog: `openEditor` and its field builders, `showWay`, `updateEditPhoto`, `saveEditor`, delete |
 | `src/editor/lookup.js` | `cleanProductURL`, product fetch (`fetchProductDetails`), lookup panel (`showLookupFields`, `startLookupPanel`) and finish step (`askFinish`, `finishChoices`) |
@@ -79,7 +79,7 @@ Read the note before changing its area. Update it in the same PR.
 | `src/main.js` | Load-time wiring (list buttons, tabs, import/export, refresh, sign-out) and the first `render()` |
 | `.prettierrc.json` | Prettier settings |
 | `styles.css` | Design tokens in `:root` (colour roles, spacing, radius, type scales; use them, no literals), one button system (`.primary`, `.danger`, `.text-button`, `.small`), shared dialog shape, CSS tree scene, lookup tracker |
-| `src/core/icons.js`, `src/core/dialog.js` | `icon(name)` inline SVGs (and `data-icon` slots in static HTML); `openDialog()` opens a dialog on its first field |
+| `src/core/icons.js`, `src/core/dialog.js` | `icon(name)` inline SVGs (and `data-icon` slots in static HTML); `openDialog()` opens a dialog on its first field; field-level validation errors |
 | `icon.svg`, `favicon-32.png`, `apple-touch-icon.png` | Brand mark: header logo and SVG favicon; PNG fallback and 180px iOS home-screen icon rendered from it. Re-render the PNGs if the SVG changes |
 | `tests.cjs` | Dependency-free app tests |
 | `tests/claude_md.test.cjs` | Keeps CLAUDE.md short and its pointers real |

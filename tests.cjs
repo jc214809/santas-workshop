@@ -251,7 +251,7 @@ assert.ok(scripts.length > 5, 'index.html lists the src/ scripts');
 for (const file of scripts)
   vm.runInContext(fs.readFileSync(__dirname + '/' + file, 'utf8'), context, { filename: file });
 vm.runInContext(
-  '\n globalThis.test={icon,openDialog,validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null},christmasCountdown,ringColor,advanceStatus,onEditorInput};',
+  '\n globalThis.test={icon,openDialog,validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null},christmasCountdown,ringColor,advanceStatus,onEditorInput,showFieldError,clearFieldError,currentState:()=>state};',
   context
 );
 
@@ -305,7 +305,7 @@ async function choicesShown() {
   // Every icon the page links to exists (header logo, favicons, Apple touch icon).
   const html = fs.readFileSync(__dirname + '/index.html', 'utf8');
   // Elements render() writes to must exist in the page (the fake DOM here would invent them).
-  for (const id of ['add-link-label', 'stats', 'spending-summary', 'status-chips', 'account-toggle']) assert.match(html, new RegExp(`id="${id}"`), id);
+  for (const id of ['add-link-label', 'stats', 'spending-summary', 'status-chips', 'account-toggle', 'person-field', 'person-select', 'sort-select', 'sync-now', 'share-list']) assert.match(html, new RegExp(`id="${id}"`), id);
   const icons = [
     ...html.matchAll(/<link rel="(?:icon|apple-touch-icon)" href="([^"]+)"/g),
     ...html.matchAll(/<img class="brand-icon" src="([^"]+)"/g),
@@ -451,6 +451,8 @@ async function choicesShown() {
 
   await signIn('alice', 'old-workbook-for-alice');
   assert.equal(element('workspace').hidden, false);
+  // A new list starts by asking for people.
+  assert.match(element('cards').innerHTML, /<h3>Add the people you’re shopping for<\/h3>[^]*data-add-person/);
   assert.equal(element('account-actions').hidden, false);
   assert.equal(await saveToSheet(list, 'Saved'), true);
   assert.match(element('cards').innerHTML, /A private test gift/);
@@ -586,15 +588,43 @@ async function choicesShown() {
     'var(--danger)',
     'var(--danger)',
   ]);
-  // Clicking a person's card filters the list to them; their chip clears it; status chips filter with counts.
-  assert.equal(element('person-filter').hidden, true);
+  // Clicking a person's card filters the list to them and sets the person dropdown; "Everyone" clears it.
+  assert.equal(element('person-select').value, '');
+  assert.match(element('person-select').innerHTML, /^<option value="" selected>Everyone<\/option><option value="mom">Mom<\/option>/);
+  assert.match(element('person-select').innerHTML, /<option value="up-for-grabs">Up for grabs<\/option>$/);
   chart.onclick({ target: { closest: () => ({ dataset: { filterPerson: 'mom' } }) } });
   assert.match(element('cards').innerHTML, /<h3>Mom<\/h3>/);
   assert.doesNotMatch(element('cards').innerHTML, /<h3>Dad<\/h3>|<h3>Up for grabs<\/h3>/);
-  assert.equal(element('person-filter').hidden, false);
-  assert.match(element('person-filter').innerHTML, /^Mom <svg/);
-  element('person-filter').onclick();
+  assert.equal(element('person-select').value, 'mom');
+  element('person-select').value = 'up-for-grabs';
+  element('person-select').onchange();
+  assert.match(element('cards').innerHTML, /<h3>Up for grabs<\/h3>/);
+  assert.doesNotMatch(element('cards').innerHTML, /<h3>Mom<\/h3>/);
+  element('person-select').value = '';
+  element('person-select').onchange();
   assert.match(element('cards').innerHTML, /<h3>Dad<\/h3>/);
+  // Sort reorders gifts inside each section: status puts Searching first; price puts the dearest first.
+  const liveSection = name => element('cards').innerHTML.split('<section').find(part => part.includes(`<h3>${name}</h3>`));
+  const momRows = () => [...liveSection('Mom').matchAll(/data-edit="(\w+)"/g)].map(m => m[1]);
+  assert.deepEqual(momRows(), ['tv', 'lego']);
+  element('sort-select').value = 'status';
+  element('sort-select').onchange();
+  assert.deepEqual(momRows(), ['lego', 'tv']);
+  element('sort-select').value = 'price';
+  element('sort-select').onchange();
+  assert.deepEqual(momRows(), ['tv', 'lego']);
+  element('sort-select').value = 'list';
+  element('sort-select').onchange();
+  // Edit person: "$" inside the budget field, and a summary of their gifts (their share of shared ones).
+  context.test.openEditor('recipient', 'mom');
+  assert.match(element('fields').innerHTML, /<span class="money"><span aria-hidden="true">\$<\/span><input name="budget"/);
+  assert.match(element('fields').innerHTML, /<p class="person-summary">2 gifts · 1 bought · \$60\.00 spent<\/p>/);
+  element('editor').open = false;
+  // The person dropdown is for the Christmas list only.
+  context.test.setView('personal');
+  assert.equal(element('person-field').hidden, true);
+  context.test.setView('christmas');
+  assert.equal(element('person-field').hidden, false);
   assert.match(element('status-chips').innerHTML, /data-status="all" aria-pressed="true">All <span>\d+<\/span>/);
   element('status-chips').onclick({ target: { closest: () => ({ dataset: { status: 'Searching' } }) } });
   assert.match(element('status-chips').innerHTML, /data-status="Searching" aria-pressed="true"/);
@@ -658,6 +688,33 @@ async function choicesShown() {
   const logos = element('cards').innerHTML.match(/class="store-logo" src="[^"]+"/g);
   assert.deepEqual(logos, ['class="store-logo" src="https://www.target.com/favicon.ico"']);
   assert.equal(await saveToSheet(list, 'Saved'), true);
+
+  // Changed elsewhere: coming back to the tab spots an edit made on another device, and saves are refused until Sync.
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  element('editor').open = false;
+  assert.equal(element('storage-state').textContent, '✓ Saved');
+  context.document.visibilityState = 'visible';
+  docListeners.visibilitychange();
+  await settle();
+  assert.equal(element('sync-now').hidden, true); // nothing changed yet
+  rows[0][1] = 'edited-elsewhere';
+  docListeners.visibilitychange();
+  await settle();
+  assert.equal(element('storage-state').textContent, 'Changed elsewhere');
+  assert.equal(element('sync-now').hidden, false);
+  assert.equal(await saveToSheet(list, 'Saved'), false);
+  assert.match(element('notice').textContent, /changed elsewhere\. Sync/);
+  await element('sync-now').onclick();
+  assert.equal(element('storage-state').textContent, '✓ Saved');
+  assert.equal(element('sync-now').hidden, true);
+  assert.equal(await saveToSheet(list, 'Saved'), true);
+  // A refused save also flags it, without the tab check.
+  rows[0][1] = 'edited-again';
+  assert.equal(await saveToSheet(list, 'Saved'), false);
+  assert.equal(element('sync-now').hidden, false);
+  await element('load-shared').onclick();
+  assert.equal(element('sync-now').hidden, true);
+  delete context.document.visibilityState;
 
   // Hero only when signed out; signed in, a slim strip counts the days to Christmas.
   assert.equal(element('hero').hidden, true);
@@ -863,16 +920,14 @@ async function choicesShown() {
   assert.match(element('cards').innerHTML, /A private test gift/);
   assert.equal(readKeys.includes('santas-workshop-v1'), false);
 
-  // Invite: copies a link to this workbook with a reminder about Google sharing.
-  assert.equal(element('invite').hidden, false);
+  // Share list: one dialog. Copy invite link puts a link to this workbook on the clipboard, with a reminder about Google sharing.
+  element('share-dialog').showModal = () => {};
+  element('share-list').onclick();
   await element('copy-invite').onclick();
   assert.equal(copied.at(-1), 'https://jc214809.github.io/santas-workshop/?sheet=old-workbook-for-alice');
-  assert.match(element('notice').textContent, /Invite link copied\. They also need edit access/);
+  assert.match(element('share-status').textContent, /Invite link copied\. They also need edit access/);
 
   // Add editor: uses the Drive access granted at sign-in (no second consent), shares as a writer with a Google email, then lists who has access.
-  assert.equal(element('add-editor').hidden, false);
-  element('share-dialog').showModal = () => {};
-  element('add-editor').onclick();
   element('share-email').value = 'not an email';
   await context.test.addEditor();
   assert.equal(element('share-status').textContent, 'Enter their Google email address.');
@@ -1073,6 +1128,66 @@ async function choicesShown() {
   element('delete-no').onclick();
   assert.equal(element('delete-confirm').hidden, true);
   assert.equal(element('edit-actions').hidden, false);
+  // People but no gifts: the list asks for a first gift.
+  assert.equal(await saveToSheet({ ...people, gifts: [] }, 'Saved'), true);
+  assert.match(element('cards').innerHTML, /<h3>Add your first gift<\/h3>[^]*data-add-for=""/);
+  // Deleting confirms in a toast with Undo, which puts the person back on the gifts they shared.
+  const withShared = JSON.parse(JSON.stringify(people));
+  withShared.gifts.push({ ...withShared.gifts[0], id: 'pair', name: 'Pair gift', recipientIds: ['mom', 'dad'] });
+  assert.equal(await saveToSheet(withShared, 'Saved'), true);
+  assert.doesNotMatch(element('cards').innerHTML, /empty-state/);
+  element('editor').open = false;
+  context.test.openEditor('recipient', 'mom');
+  await element('delete-yes').onclick();
+  const afterDelete = context.test.currentState();
+  assert.equal(afterDelete.recipients.some(person => person.id === 'mom'), false);
+  assert.deepEqual([...afterDelete.gifts.find(gift => gift.id === 'pair').recipientIds], ['dad']);
+  assert.equal(element('notice').textContent, 'Deleted “Mom”.');
+  assert.equal(element('toast').classList.contains('visible'), true);
+  assert.equal(element('toast-action').hidden, false);
+  assert.equal(element('toast-action').textContent, 'Undo');
+  await element('toast-action').onclick();
+  const restored = context.test.currentState();
+  assert.deepEqual([...restored.recipients.map(person => person.id)], ['mom', 'dad']);
+  assert.deepEqual([...restored.gifts.find(gift => gift.id === 'pair').recipientIds], ['dad', 'mom']);
+  assert.equal(element('notice').textContent, 'Restored “Mom”.');
+  assert.equal(element('toast-action').hidden, true);
+  // The ✕ dismisses a toast.
+  element('toast-close').onclick();
+  assert.equal(element('toast').classList.contains('visible'), false);
+  assert.equal(element('notice').textContent, '');
+  // A search with no results offers Clear filters.
+  element('search').value = 'nothing like this';
+  element('search').oninput();
+  assert.match(element('cards').innerHTML, /<h3>No matches<\/h3>[^]*data-clear-filters/);
+  element('cards').onclick({ target: { closest: () => ({ hasAttribute: name => name === 'data-clear-filters', dataset: {} }) } });
+  assert.equal(element('search').value, '');
+  assert.match(element('cards').innerHTML, /Pair gift/);
+  assert.equal(await saveToSheet(people, 'Saved'), true);
+  // Field errors show under the field instead of the browser's bubble, and clear on the next edit.
+  let bubbled = true;
+  const label = { after: node => (label.next = node) };
+  const badField = {
+    name: 'name',
+    validationMessage: 'Fill in this field.',
+    attrs: {},
+    closest: () => label,
+    setAttribute(key, value) { this.attrs[key] = value; },
+    getAttribute(key) { return this.attrs[key]; },
+    removeAttribute(key) { delete this.attrs[key]; },
+    focus() { this.focused = true; },
+  };
+  badField.form = { querySelector: () => badField };
+  context.test.showFieldError({ target: badField, preventDefault: () => (bubbled = false) });
+  assert.equal(bubbled, false);
+  assert.equal(element('error-name').textContent, 'Fill in this field.');
+  assert.deepEqual({ ...badField.attrs }, { 'aria-invalid': 'true', 'aria-errormessage': 'error-name' });
+  assert.equal(badField.focused, true);
+  let removed = false;
+  element('error-name').remove = () => (removed = true);
+  context.test.clearFieldError({ target: badField });
+  assert.equal(removed, true);
+  assert.deepEqual(badField.attrs, {});
   context.test.openEditor('gifts', null, null, true);
 
   // The link-first dialog offers two ways side by side; the screenshot panel starts hidden.

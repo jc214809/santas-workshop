@@ -104,23 +104,56 @@ function christmasCountdown(today = new Date()) {
   return `Christmas ${year} · ${days} ${days === 1 ? 'day' : 'days'} to go`;
 }
 
-function renderWatchlist(matches) {
-  const items =
-    state.watchlist
-      .filter(gift => matches(gift))
-      .map(gift => giftHTML(gift, true))
-      .join('') || '<p class="empty">No matching items. Add something you’re watching.</p>';
+// Gifts in a section keep their list order unless the toolbar asks for price (unknown last) or status order.
+const sortValue = gift => (bought(gift) ? gift.paid : gift.target);
+function sortGifts(gifts) {
+  if (sortOrder === 'price') return [...gifts].sort((a, b) => (sortValue(b) ?? -1) - (sortValue(a) ?? -1));
+  if (sortOrder === 'status') return [...gifts].sort((a, b) => statuses.indexOf(a.status) - statuses.indexOf(b.status));
+  return gifts;
+}
+
+// Empty states: what to do next, as a button, rather than a blank space.
+function emptyState(title, body, button) {
+  return `<div class="empty-state"><h3>${title}</h3><p>${body}</p>${button}</div>`;
+}
+const clearFiltersButton = '<button data-clear-filters>Clear filters</button>';
+const noMatches = () => emptyState('No matches', 'Nothing fits this search and filter.', clearFiltersButton);
+
+function renderWatchlist(matches, filtering) {
+  const items = sortGifts(state.watchlist.filter(gift => matches(gift))).map(gift => giftHTML(gift, true));
+  let empty = '<p class="empty">Nothing here yet. Add something you’re watching.</p>';
+  if (filtering) empty = `<p class="empty">No matching items. ${clearFiltersButton}</p>`;
   $('cards').innerHTML =
-    `<section class="recipient"><div class="recipient-head"><span class="avatar" aria-hidden="true">${icon('star')}</span><div class="recipient-name"><h3>Personal watchlist</h3><small>Things you’re tracking for yourself. Not counted in Christmas budgets.</small></div></div><div class="gift-list">${items}</div></section>`;
+    `<section class="recipient"><div class="recipient-head"><span class="avatar" aria-hidden="true">${icon('star')}</span><div class="recipient-name"><h3>Personal watchlist</h3><small>Things you’re tracking for yourself. Not counted in Christmas budgets.</small></div></div><div class="gift-list">${items.join('') || empty}</div></section>`;
 }
 
 const UP_FOR_GRABS = { id: null, name: 'Up for grabs', budget: null };
+// Names a section for folding and filtering; Up for grabs has no recipient id.
+const sectionKey = person => person.id ?? 'up-for-grabs';
 
+// filtering (a search or status) hides sections with no matches; the person filter picks sections, empty or not.
 function renderChristmasList(matches, filtering) {
   const everyone = [...state.recipients, UP_FOR_GRABS];
-  const people = personFilter ? everyone.filter(person => person.id === personFilter) : everyone;
-  const sections = people.map(person => recipientSection(person, matches, filtering));
-  $('cards').innerHTML = sections.join('') || '<p class="empty wide">No matches. Try another search or status.</p>';
+  const people = personFilter ? everyone.filter(person => sectionKey(person) === personFilter) : everyone;
+  const sections = people.map(person => recipientSection(person, matches, filtering)).join('');
+  $('cards').innerHTML = gettingStarted() + (sections || noMatches());
+}
+
+// A new list starts with people, then a first gift. Gifts already in Up for grabs count as a start.
+function gettingStarted() {
+  if (!state.recipients.length && !state.gifts.length)
+    return emptyState(
+      'Add the people you’re shopping for',
+      'Give each person a budget if you like, then add gifts for them.',
+      `<button class="primary" data-add-person>${icon('plus')} Add a person</button>`
+    );
+  if (!state.gifts.length)
+    return emptyState(
+      'Add your first gift',
+      'Paste a store link, use a screenshot, or type it in.',
+      `<button class="primary" data-add-for="">${icon('plus')} Add gift</button>`
+    );
+  return '';
 }
 
 const COLLAPSED_KEY = 'santas-workshop-collapsed';
@@ -156,7 +189,7 @@ function budgetBar(person, spent) {
 
 function recipientHead(person, gifts, folded) {
   const isPerson = person.id !== null;
-  const key = person.id ?? 'up-for-grabs';
+  const key = sectionKey(person);
   const avatar = isPerson ? esc(person.name.charAt(0).toUpperCase()) : '✧';
   const editButton = isPerson
     ? `<button class="icon-btn" data-person="${esc(person.id)}" aria-label="Edit ${esc(person.name)} recipient">${icon('pencil')}</button>`
@@ -172,9 +205,9 @@ function recipientSection(person, matches, filtering) {
   const gifts = state.gifts.filter(gift =>
     person.id !== null ? gift.recipientIds.includes(person.id) : !gift.recipientIds.length
   );
-  const shown = gifts.filter(gift => matches(gift, person.name));
+  const shown = sortGifts(gifts.filter(gift => matches(gift, person.name)));
   if (filtering && !shown.length) return '';
-  const folded = collapsedSections().has(person.id ?? 'up-for-grabs');
+  const folded = collapsedSections().has(sectionKey(person));
   const list =
     shown.map(gift => giftHTML(gift, false, person.id)).join('') ||
     '<p class="empty">A little magic starts with an idea. Add their first gift.</p>';
@@ -226,13 +259,15 @@ function render() {
   renderFilters(personal);
   // One entry point: the panel offers a store link, a screenshot, or typing it in.
   $('add-link-label').textContent = personal ? 'Add item' : 'Add gift';
-  if (personal) renderWatchlist(matches);
-  else renderChristmasList(matches, Boolean(query) || statusFilter !== 'all' || Boolean(personFilter));
+  $('fab').setAttribute('aria-label', personal ? 'Add item' : 'Add gift');
+  const filtering = Boolean(query) || statusFilter !== 'all';
+  if (personal) renderWatchlist(matches, filtering);
+  else renderChristmasList(matches, filtering);
   spendingSummary();
   renderSyncBar();
 }
 
-// Status chips with counts (over the current list), plus a chip for the person filter when one is set.
+// Status chips with counts (over the current list), the person filter (Christmas list only) and the sort.
 function renderFilters(personal) {
   const items = personal ? state.watchlist : state.gifts;
   const chip = (status, label) => {
@@ -240,14 +275,34 @@ function renderFilters(personal) {
     return `<button class="chip" data-status="${status}" aria-pressed="${status === statusFilter}">${label} <span>${count}</span></button>`;
   };
   $('status-chips').innerHTML = chip('all', 'All') + statuses.map(status => chip(status, status)).join('');
-  const person = personFilter && !personal ? state.recipients.find(entry => entry.id === personFilter) : null;
-  $('person-filter').hidden = !person;
-  if (person) $('person-filter').innerHTML = `${esc(person.name)} ${icon('close')}`;
+  renderPersonSelect(personal);
+  $('sort-select').value = sortOrder;
+}
+
+function renderPersonSelect(personal) {
+  const sections = [...state.recipients, UP_FOR_GRABS];
+  // A filter on someone who has since been deleted (here or elsewhere) falls back to everyone.
+  if (!sections.some(person => sectionKey(person) === personFilter)) personFilter = null;
+  const option = (value, label) =>
+    `<option value="${esc(value)}"${value === (personFilter ?? '') ? ' selected' : ''}>${esc(label)}</option>`;
+  const select = $('person-select');
+  $('person-field').hidden = personal;
+  select.innerHTML = option('', 'Everyone') + sections.map(person => option(sectionKey(person), person.name)).join('');
+  select.value = personFilter ?? '';
+}
+
+// "Changed elsewhere" comes from a refused save or the check when the tab comes back into view (sheets.js).
+function syncLabel() {
+  if (busy) return 'Saving…';
+  return remoteChanged ? 'Changed elsewhere' : '✓ Saved';
 }
 
 function renderSyncBar() {
-  $('storage-state').textContent = busy ? 'Saving…' : '✓ Saved';
-  for (const id of ['load-shared', 'disconnect', 'open-sheet', 'invite', 'add-editor']) $(id).hidden = false;
+  const label = syncLabel();
+  // Rewriting the same text would make some screen readers announce it again on every render.
+  if ($('storage-state').textContent !== label) $('storage-state').textContent = label;
+  $('storage-state').classList.toggle('stale', remoteChanged && !busy);
+  $('sync-now').hidden = !remoteChanged || busy;
   $('load-shared').disabled = busy;
   $('disconnect').disabled = busy;
   $('open-sheet').href = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(session.sheetId)}/edit`;

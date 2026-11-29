@@ -15,7 +15,16 @@ $('cards').onclick = event => {
   if (hit.hasAttribute('data-person')) openEditor('recipient', hit.dataset.person);
   if (hit.hasAttribute('data-collapse')) toggleSection(hit.dataset.collapse);
   if (hit.hasAttribute('data-add-for')) openEditor('gifts', null, hit.dataset.addFor || null, true);
+  if (hit.hasAttribute('data-add-person')) openEditor('recipient');
+  if (hit.hasAttribute('data-clear-filters')) clearFilters();
 };
+
+// "Clear filters" in an empty result: back to the whole list (the person filter stays; it isn't what hid things).
+function clearFilters() {
+  $('search').value = '';
+  statusFilter = 'all';
+  render();
+}
 // A focused row opens with Enter or Space, like a button.
 $('cards').onkeydown = event => {
   const row = event.target;
@@ -41,14 +50,18 @@ document.querySelectorAll('[data-view]').forEach(button => {
 });
 $('search').oninput = render;
 
-// Status chips, the person chip, and a person's spending card all filter the same list.
+// Status chips, the person dropdown, and a person's spending card all filter the same list.
 $('status-chips').onclick = event => {
   const chip = event.target.closest('[data-status]');
   if (!chip) return;
   statusFilter = chip.dataset.status;
   render();
 };
-$('person-filter').onclick = () => setPersonFilter(null);
+$('person-select').onchange = () => setPersonFilter($('person-select').value || null);
+$('sort-select').onchange = () => {
+  sortOrder = $('sort-select').value;
+  render();
+};
 $('spending-summary').onclick = event => {
   const card = event.target.closest('[data-filter-person]');
   if (card) setPersonFilter(card.dataset.filterPerson);
@@ -65,6 +78,7 @@ function setPersonFilter(id) {
 }
 
 $('fab').onclick = () => $('add-link').onclick();
+$('toast-close').onclick = () => notice('');
 
 // Account menu: a disclosure button; Esc, an outside click, or choosing an action closes it.
 function closeAccountMenu() {
@@ -114,17 +128,19 @@ $('import-file').onchange = async event => {
     if (confirm('Replace the list in your connected Google Sheet with this backup?'))
       await saveToSheet(next, 'Backup saved to Google Sheets.');
   } catch (error) {
-    if (current === session) notice(`Import failed: ${error.message}`);
+    if (current === session) errorNotice(`Import failed: ${error.message}`);
   } finally {
     event.target.value = '';
   }
 };
 
-$('load-shared').onclick = () =>
+// Sync: reload the list from the Google Sheet, from the menu or the header's "Changed elsewhere" button.
+$('load-shared').onclick = $('sync-now').onclick = () =>
   syncTask(async current => {
     const remote = await readRemote(current);
     state = remote.rows.length ? decodeRows(remote.rows) : emptyList();
     current.signature = remote.signature;
+    remoteChanged = false;
     notice('Synced with your Google Sheet.');
   });
 

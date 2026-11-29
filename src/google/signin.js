@@ -184,7 +184,7 @@ function scheduleExpiry(current) {
     () => {
       if (session === current) {
         lock();
-        notice('Your Google session expired. Sign in again to open your list.');
+        errorNotice('Your Google session expired. Sign in again to open your list.');
       }
     },
     Math.max(0, current.expiresAt - Date.now())
