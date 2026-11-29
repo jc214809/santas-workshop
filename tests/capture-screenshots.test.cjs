@@ -45,6 +45,13 @@ assert.equal(capture.pageVerdict({ errorText: 'net::ERR_NAME_NOT_RESOLVED' }).st
 assert.deepEqual(capture.pageVerdict({ ...page, status: 403 }), { status: 'blocked', detail: 'HTTP 403' });
 assert.equal(capture.pageVerdict({ ...page, title: 'Access Denied' }).status, 'blocked');
 assert.equal(capture.pageVerdict({ ...page, text: 'Press & Hold to confirm you are a human' }).status, 'blocked');
+assert.equal(
+  capture.pageVerdict({ ...page, text: 'LEGO Classic '.repeat(400) + 'Robot or human?', overlay: 'Robot or human? Activate and hold' })
+    .status,
+  'blocked',
+  'a captcha modal over a rendered product page'
+);
+assert.equal(capture.pageVerdict({ ...page, overlay: ' captcha' }).status, 'blocked');
 assert.deepEqual(
   capture.pageVerdict({ ...page, requested: 'https://shop.com/products/gone', landed: 'https://shop.com/' }),
   { status: 'check', detail: 'redirected to the home page' }

@@ -33,7 +33,7 @@ const DEVICES = {
   },
 };
 const BOT_WALL =
-  /access denied|captcha|are you (a )?(human|robot)|verify (that )?you are|unusual traffic|pardon our interruption|press (&|and) hold|request unsuccessful|security check|request blocked|you have been blocked|robot check/i;
+  /access denied|captcha|are you (a )?(human|robot)|robot or human|verify (that )?you are|unusual traffic|pardon our interruption|press (&|and) hold|request unsuccessful|security check|request blocked|you have been blocked|robot check/i;
 
 // RFC 4180-style CSV: quoted fields may hold commas, doubled quotes and newlines.
 function parseCsv(text) {
@@ -110,10 +110,12 @@ const NOT_FOUND =
   /page not found|page (you requested |you're looking for )?(could not|can't|cannot) be found|no longer available|404 error|error 404/i;
 
 // What the page looks like it is: ok, or a reason it probably isn't the product page.
-function pageVerdict({ status, title, text, errorText, requested, landed }) {
+// `overlay` is the text of open dialogs plus "captcha" when a PerimeterX box is present: Walmart's press-and-hold modal
+// sits over a fully rendered product page, past the start of the body text.
+function pageVerdict({ status, title, text, overlay, errorText, requested, landed }) {
   if (errorText) return { status: 'failed', detail: errorText };
   if (status >= 400) return { status: 'blocked', detail: `HTTP ${status}` };
-  const sample = `${title || ''} ${String(text || '').slice(0, 3000)}`;
+  const sample = `${title || ''} ${String(overlay || '').slice(0, 2000)} ${String(text || '').slice(0, 3000)}`;
   if (BOT_WALL.test(sample)) return { status: 'blocked', detail: sample.match(BOT_WALL)[0] };
   if (requested && landed && new URL(requested).pathname.length > 1 && new URL(landed).pathname === '/')
     return { status: 'check', detail: 'redirected to the home page' };
@@ -259,7 +261,9 @@ async function capture(devtools, device, url, file, desktopAgent) {
     await send('Runtime.evaluate', { expression: 'window.scrollTo(0, 0)' });
     const { result } = await send('Runtime.evaluate', {
       expression:
-        'JSON.stringify({ title: document.title, text: document.body ? document.body.innerText : "", landed: location.href })',
+        'JSON.stringify({ title: document.title, text: document.body ? document.body.innerText : "", landed: location.href, ' +
+        'overlay: [...document.querySelectorAll(\'[role="dialog"], [aria-modal="true"], dialog[open]\')].map(box => box.innerText).join(" ") + ' +
+        '(document.querySelector(\'[id^="px-captcha"]\') ? " captcha" : "") })',
       returnByValue: true,
     });
     const page = JSON.parse(result.value || '{}');
