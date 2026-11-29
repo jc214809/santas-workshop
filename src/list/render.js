@@ -220,13 +220,15 @@ function recipientSection(person, matches, filtering) {
 }
 
 // The footer only warns: the header's budget bar already shows spend against budget.
+// Over budget is a red chip; unknown prices a gold one (like the overview's warning).
 function recipientWarnings(person, gifts) {
   const spend = totals(gifts, person.id);
-  const warnings = [];
+  const chip = (kind, text) => `<span class="alert-chip ${kind}">${icon('warning')} ${text}</span>`;
+  let warnings = '';
   if (person.id !== null && person.budget !== null && spend.spent > person.budget)
-    warnings.push(`${icon('warning')} ${money(spend.spent - person.budget)} over budget`);
-  if (spend.unknown) warnings.push(`${plural(spend.unknown, 'price')} unknown`);
-  return warnings.join(' · ');
+    warnings += chip('alert-danger', `${money(spend.spent - person.budget)} over budget`);
+  if (spend.unknown) warnings += chip('alert-warning', `${plural(spend.unknown, 'price')} unknown`);
+  return warnings;
 }
 
 function render() {

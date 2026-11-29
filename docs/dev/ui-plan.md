@@ -81,8 +81,8 @@ Phase 1 notes: the tree illustration keeps its literal pixel geometry (colours a
 ## List (phase 3)
 
 - ✅ **Person sections:**
-  - The header is a soft red band (`--accent-soft`, name in `--accent`) with the avatar, name, a small budget bar ("$137 / $150"), and "3 Gifts · 3 Bought" (Title Case).
-  - The footer is slim and neutral (white, thin top border): "+ Add gift", plus a warning only when the person is over budget or has paid prices missing. Spend against budget lives in the header's bar, so the footer doesn't repeat it.
+  - The header is a pine band (`--primary`, name in `--on-primary`, counts and budget text in `--on-primary-muted`, white budget bar; red was tried and read as an error) with the avatar, name, a small budget bar ("$137 / $150"), and "3 Gifts · 3 Bought" (Title Case).
+  - The footer is a light pine strip (`--primary-soft`, thin top border): "+ Add gift", plus alert chips only when needed: red (`--danger-soft`/`--danger`) for over budget, gold (`--warning-soft`/`--warning-strong`) for missing paid prices. The warning icon takes the chip's colour. On the pine header the budget bar is white, gold once over budget. Spend against budget lives in the header's bar, so the footer doesn't repeat it.
   - Edit person moves to a ✎ icon button.
   - Sections can be collapsed, and that choice is remembered per browser in `localStorage`, with reads and writes guarded by try/catch.
   - Desktop shows one column of compact rows instead of the uneven two-column card grid.
