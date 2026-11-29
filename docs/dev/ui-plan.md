@@ -81,8 +81,8 @@ Phase 1 notes: the tree illustration keeps its literal pixel geometry (colours a
 ## List (phase 3)
 
 - ✅ **Person sections:**
-  - The header is a pine band (`--primary`, name in `--on-primary`, counts and budget text in `--on-primary-muted`, white budget bar; red was tried and read as an error) with the avatar, name, a small budget bar ("$137 / $150"), and "3 Gifts · 3 Bought" (Title Case).
-  - The footer is a light pine strip (`--primary-soft`, thin top border): "+ Add gift", plus alert chips only when needed: red (`--danger-soft`/`--danger`) for over budget, gold (`--warning-soft`/`--warning-strong`) for missing paid prices. The warning icon takes the chip's colour. On the pine header the budget bar is white, gold once over budget. Spend against budget lives in the header's bar, so the footer doesn't repeat it.
+  - The header is a pine band (`--primary`, name in `--on-primary`, counts and budget text in `--on-primary-muted`, budget bar white well under budget, gold within $10 either side (`BUDGET_NEAR`), light red `--danger-on-primary` beyond; a red header was tried and read as an error) with the avatar, name, a small budget bar ("$137 / $150"), and "3 Gifts · 3 Bought" (Title Case).
+  - The footer is a light pine strip (`--primary-soft`, thin top border): "+ Add gift", plus alert chips only when needed: red (`--danger-soft`/`--danger`) for over budget, gold (`--warning-soft`/`--warning-strong`) for missing paid prices. The warning icon takes the chip's colour. On the pine header the budget bar is white well under budget, gold within $10 either side, light red more than $10 over. Spend against budget lives in the header's bar, so the footer doesn't repeat it.
   - Edit person moves to a ✎ icon button.
   - Sections can be collapsed, and that choice is remembered per browser in `localStorage`, with reads and writes guarded by try/catch.
   - Desktop shows one column of compact rows instead of the uneven two-column card grid.
@@ -95,6 +95,7 @@ Phase 1 notes: the tree illustration keeps its literal pixel geometry (colours a
   - Notes on one line, cut off with an ellipsis.
   - Shared gifts shown as small avatar chips instead of the "Shared with… · split N ways" sentence. The share price stays.
   - Photo always a 64 px square, with an emoji or icon tile when there's none.
+  - The editor has no Icon / emoji field (never used); saving keeps a gift's existing emoji, new gifts get 🎁.
 - ✅ **Watchlist:** the same row. The jargon "historical quotes only" becomes "Things you're tracking for yourself. Not counted in Christmas budgets."
 
 ## Add and edit (phase 4)

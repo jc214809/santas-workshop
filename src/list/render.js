@@ -181,13 +181,24 @@ function toggleSection(key) {
   render();
 }
 
-// "$137 / $150" with a bar that turns red when the person's share is over budget.
+// How close a person's spend is to their budget before the header bar turns gold (either side of it).
+const BUDGET_NEAR = 10;
+
+// "$137 / $150" with a bar: white while well under budget, gold within $10 either side, red beyond that.
 function budgetBar(person, spent) {
   if (person.budget === null || person.id === null) return '';
   const percent = person.budget > 0 ? Math.min(100, (spent / person.budget) * 100) : spent > 0 ? 100 : 0;
-  const over = spent > person.budget;
-  const label = `${money(spent)} of ${money(person.budget)} budget${over ? ', over budget' : ''}`;
-  return `<span class="budget-bar${over ? ' over' : ''}" role="img" aria-label="${esc(label)}"><span class="budget-track"><span style="width:${percent.toFixed(1)}%"></span></span><small>${wholeMoney(spent)} / ${wholeMoney(person.budget)}</small></span>`;
+  const tone = budgetTone(spent, person.budget);
+  const words = { near: ', close to budget', over: ', over budget' };
+  const label = `${money(spent)} of ${money(person.budget)} budget${words[tone] || ''}`;
+  return `<span class="budget-bar${tone ? ` ${tone}` : ''}" role="img" aria-label="${esc(label)}"><span class="budget-track"><span style="width:${percent.toFixed(1)}%"></span></span><small>${wholeMoney(spent)} / ${wholeMoney(person.budget)}</small></span>`;
+}
+
+// '' well under budget, 'near' within BUDGET_NEAR either side, 'over' beyond it. Cents avoid float edges.
+function budgetTone(spent, budget) {
+  const gap = Math.round(spent * 100) - Math.round(budget * 100);
+  if (Math.abs(gap) <= BUDGET_NEAR * 100) return 'near';
+  return gap > 0 ? 'over' : '';
 }
 
 function recipientHead(person, gifts, folded) {
