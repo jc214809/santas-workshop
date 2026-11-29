@@ -38,7 +38,7 @@ Deploy:
 - `santas-workshop-*.json` exports or any `--backup` output from `fetch_product.py`
 - `.wrangler/`, `.dev.vars`, or any Cloudflare credential
 - `.claude/settings.local.json`
-- Screenshots used for labeling, or `ranker-labels*.json` from `tools/label-screenshots.html` (only the trained weights in `RANK_TRAINED` get committed)
+- Screenshots used for labeling, or `ranker-labels*.json` / `ranker-misses*.json` from `tools/label-screenshots.html` (only the trained weights in `RANK_TRAINED` get committed)
 
 ## Cross-cutting gotchas
 
@@ -88,7 +88,7 @@ Read the note before changing its area. Update it in the same PR.
 | `tests.cjs` | Dependency-free app tests |
 | `tests/claude_md.test.cjs` | Keeps CLAUDE.md short and its pointers real |
 | `tools/capture-screenshots.cjs` | Local-only: desktop and iPhone 17 Pro screenshots of each URL in a retailers CSV, via headless Chrome (DevTools protocol, no packages); output must be outside the repo |
-| `tools/label-screenshots.html`, `tools/train-ranker.cjs` | Local-only ranker training: label screenshots in the browser, then train and `--write` `RANK_TRAINED` |
+| `tools/serve-labels.cjs`, `tools/label-screenshots.html`, `tools/train-ranker.cjs` | Local-only ranker training: serve the shots folder to the labeling page, label in the browser, then train and `--write` `RANK_TRAINED` |
 | `tests/train-ranker.test.cjs`, `tests/capture-screenshots.test.cjs` | Trainer tests on synthetic labels; capture script tests without Chrome |
 | `tests/worker.test.cjs`, `tests/fixtures/` | Worker tests; fixtures are trimmed real store pages |
 | `api/worker.js` | Cloudflare Worker: `GET /fetch?url=` product metadata, `GET /health` |

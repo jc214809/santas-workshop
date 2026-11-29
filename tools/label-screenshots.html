@@ -28,6 +28,11 @@
         gap: var(--space-2);
         align-items: center;
       }
+      .labeler-truth {
+        display: grid;
+        gap: var(--space-1);
+        margin-top: var(--space-2);
+      }
       .pick-photo {
         width: 64px;
         height: 64px;
@@ -39,14 +44,17 @@
     <main class="labeler">
       <h1>Label screenshots for the ranker</h1>
       <p class="help">
-        Local tool for the beta ranker. Choose screenshots, pick the right name, price and photo for each, then download
+        Local tool for the beta ranker. Start it with <code>node tools/serve-labels.cjs &lt;shots folder&gt;</code> and
+        the captured screenshots load by themselves (or choose files). Pick the right name, price and photo for each, then download
         the labels and run <code>node tools/train-ranker.cjs &lt;labels.json&gt;</code>. Everything stays on this
-        computer. The download holds only feature numbers and which option you picked, never text or images. Still,
-        never commit it.
+        computer. The labels download holds only feature numbers and which option you picked, never text or images.
+        A typed correct value that matches no option is saved as a miss; <strong>Download misses</strong> gives those
+        with the text the screenshot reader saw, for fixing the reader. Never commit either file.
       </p>
       <div class="labeler-actions">
         <label>Screenshots <input id="label-files" type="file" accept="image/*" multiple /></label>
         <button id="label-download" type="button" disabled>Download labels</button>
+        <button id="label-misses" type="button" disabled>Download misses</button>
         <button id="label-clear" type="button" class="danger" disabled>Clear labels</button>
       </div>
       <p id="label-status" role="status">No labels yet.</p>
@@ -55,10 +63,20 @@
         <fieldset class="choice-group">
           <legend>Product name</legend>
           <div id="label-name" class="choice-cards"></div>
+          <label class="labeler-truth">
+            Correct name (optional: picks the match, or notes a miss)
+            <input id="label-name-truth" type="text" autocomplete="off" />
+            <span id="label-name-hint" class="help" aria-live="polite"></span>
+          </label>
         </fieldset>
         <fieldset class="choice-group">
           <legend>Item price</legend>
           <div id="label-price" class="choice-chips"></div>
+          <label class="labeler-truth">
+            Correct price (optional)
+            <input id="label-price-truth" type="text" inputmode="decimal" autocomplete="off" />
+            <span id="label-price-hint" class="help" aria-live="polite"></span>
+          </label>
         </fieldset>
         <fieldset class="choice-group">
           <legend>Photo</legend>

@@ -1,4 +1,6 @@
 // tools/capture-screenshots.cjs without Chrome: CSV reading, file names, page verdicts and the outside-the-repo rule.
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const capture = require('../tools/capture-screenshots.cjs');
@@ -75,6 +77,20 @@ assert.deepEqual(capture.pageVerdict({ ...page, text: 'Loading' }), {
   detail: 'almost no text on the page',
 });
 assert.deepEqual(capture.pageVerdict(page), { status: 'ok', detail: '' });
+
+// Re-runs: a kept file keeps its blocked/failed/check verdict from the last report.
+const reportDir = fs.mkdtempSync(path.join(os.tmpdir(), 'capture-report-'));
+const reportFile = path.join(reportDir, 'capture-report.csv');
+fs.writeFileSync(
+  reportFile,
+  'rank,retailer,device,status,detail,file,url\n1,A,iphone,blocked,HTTP 403,/s/iphone/a.png,https://a.com/p\n2,B,iphone,ok,,/s/iphone/b.png,https://b.com/p\n'
+);
+const earlier = capture.previousVerdicts(reportFile);
+assert.deepEqual(capture.keptVerdict(earlier.get('/s/iphone/a.png')), { status: 'blocked', detail: 'HTTP 403' });
+assert.deepEqual(capture.keptVerdict(earlier.get('/s/iphone/b.png')), { status: 'kept', detail: 'already captured' });
+assert.deepEqual(capture.keptVerdict(undefined), { status: 'kept', detail: 'already captured' });
+assert.equal(capture.previousVerdicts(path.join(reportDir, 'none.csv')).size, 0);
+fs.rmSync(reportDir, { recursive: true, force: true });
 
 // Options: output defaults to the CSV's folder and is refused inside the repo.
 const repo = path.resolve(__dirname, '..');

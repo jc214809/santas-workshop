@@ -321,6 +321,23 @@ async function capture(devtools, device, url, file, desktopAgent) {
   }
 }
 
+// Each file's verdict from the last run's report, so a re-run doesn't turn a kept bot-wall shot into a usable one.
+function previousVerdicts(reportFile) {
+  const verdicts = new Map();
+  if (!fs.existsSync(reportFile)) return verdicts;
+  const [header = [], ...rows] = parseCsv(fs.readFileSync(reportFile, 'utf8'));
+  const column = name => header.indexOf(name);
+  for (const row of rows)
+    if (row[column('file')]) verdicts.set(row[column('file')], { status: row[column('status')], detail: row[column('detail')] });
+  return verdicts;
+}
+
+// A kept file keeps a blocked, failed or check status from before; anything else is just "kept".
+function keptVerdict(previous) {
+  if (previous && /^(blocked|failed|check)$/.test(previous.status)) return previous;
+  return { status: 'kept', detail: 'already captured' };
+}
+
 async function main(args) {
   let options;
   try {
@@ -342,12 +359,13 @@ async function main(args) {
   const report = [['rank', 'retailer', 'device', 'status', 'detail', 'file', 'url']];
   const reportFile = path.join(options.out, 'capture-report.csv');
   const counts = {};
+  const earlier = previousVerdicts(reportFile);
   try {
     const { userAgent } = await devtools.send('Browser.getVersion');
     const desktopAgent = userAgent.replace('HeadlessChrome', 'Chrome');
     for (const [i, { target, device, file }] of jobs.entries()) {
       let verdict;
-      if (!options.force && fs.existsSync(file)) verdict = { status: 'kept', detail: 'already captured' };
+      if (!options.force && fs.existsSync(file)) verdict = keptVerdict(earlier.get(file));
       else
         verdict = await capture(devtools, device, target.url, file, desktopAgent).catch(error => ({
           status: 'failed',
@@ -382,4 +400,4 @@ if (require.main === module)
     }
   );
 
-module.exports = { parseCsv, csvField, readTargets, shotPath, insideRepo, pageVerdict, clearPopups, parseArgs, DEVICES };
+module.exports = { previousVerdicts, keptVerdict, parseCsv, csvField, readTargets, shotPath, insideRepo, pageVerdict, clearPopups, parseArgs, DEVICES };

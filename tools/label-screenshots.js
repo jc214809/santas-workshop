@@ -3,10 +3,18 @@
 // name, price and photo are right, and downloads the labels (feature numbers and picked index only).
 
 const LABELS_STORE = 'santas-workshop-ranker-labels';
+// Names of served screenshots already labeled or skipped, so a reload carries on where it stopped. Never downloaded.
+const DONE_STORE = 'santas-workshop-ranker-done';
 const LABEL_PHOTOS = 12; // more than the app shows, so training sees the right photo when it ranks low
 const LABEL_KINDS = { name: 'label-name', price: 'label-price', photo: 'label-photo' };
+// Typed correct values (names and prices only). A match picks that option; no match is kept as a reader miss.
+const TRUTH_KINDS = { name: 'label-name-truth', price: 'label-price-truth' };
+// Misses hold screenshot text, so they're kept apart from labels and downloaded separately.
+const MISSES_STORE = 'santas-workshop-ranker-misses';
 
 let labels = loadLabels();
+let done = loadDone();
+let misses = loadMisses();
 let queue = [];
 let current = null;
 
@@ -19,6 +27,97 @@ function loadLabels() {
     console.warn('Saved labels ignored', error);
     return [];
   }
+}
+
+function loadMisses() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(MISSES_STORE) || '[]');
+    return Array.isArray(saved) ? saved : [];
+  } catch (error) {
+    console.warn('Saved misses ignored', error);
+    return [];
+  }
+}
+
+function saveMisses() {
+  try {
+    localStorage.setItem(MISSES_STORE, JSON.stringify(misses));
+  } catch (error) {
+    console.warn('Couldn’t keep misses across reloads; download them before closing', error);
+  }
+  $('label-misses').disabled = !misses.length;
+}
+
+// Lowercase words only, so "LEGO® Classic – Suitcase" and "lego classic suitcase" compare equal.
+const squash = text =>
+  String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+// Index of the option a typed value means, or -1. Prices compare to the cent; names match whole, or one holds the
+// other when both are long enough to be specific (OCR often adds or drops a few words).
+function matchingOption(kind, typed, options) {
+  if (kind === 'price') {
+    const value = Number(String(typed).replace(/[^0-9.]/g, ''));
+    if (!value) return -1;
+    return options.findIndex(option => Math.abs(option.value - value) < 0.005);
+  }
+  const want = squash(typed);
+  if (want.length < 3) return -1;
+  return options.findIndex(option => {
+    const have = squash(option.text);
+    if (have === want) return true;
+    return want.length >= 10 && have.length >= 10 && (have.includes(want) || want.includes(have));
+  });
+}
+
+// Typing picks the matching radio, or "None of these" when nothing matches, and says which.
+function onTruthInput(kind) {
+  if (!current) return;
+  const typed = $(TRUTH_KINDS[kind]).value.trim();
+  const options = kind === 'name' ? current.names : current.prices;
+  const hint = $(`${LABEL_KINDS[kind]}-hint`);
+  if (!typed) {
+    hint.textContent = '';
+    return;
+  }
+  const index = matchingOption(kind, typed, options);
+  const value = index >= 0 ? String(index) : 'none';
+  const radio = $('label-form').querySelector(`input[name="${LABEL_KINDS[kind]}-pick"][value="${value}"]`);
+  if (radio) radio.checked = true;
+  hint.textContent =
+    index >= 0 ? `Matches option ${index + 1}; picked it.` : 'Not in the list: “None of these” picked, saved as a miss.';
+}
+
+function loadDone() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(DONE_STORE) || '[]');
+    return new Set(Array.isArray(saved) ? saved : []);
+  } catch (error) {
+    console.warn('Saved progress ignored', error);
+    return new Set();
+  }
+}
+
+// Served screenshots (from tools/serve-labels.cjs) are remembered by name; chosen files aren't.
+function markDone(shot) {
+  if (!shot?.url) return;
+  done.add(shot.name);
+  try {
+    localStorage.setItem(DONE_STORE, JSON.stringify([...done]));
+  } catch (error) {
+    console.warn('Couldn’t keep progress across reloads', error);
+  }
+}
+
+// A served screenshot as a File, so it goes through the same OCR path as a chosen one.
+async function shotFile(shot) {
+  if (!shot.url) return shot;
+  const response = await fetch(shot.url);
+  if (!response.ok) throw Error(`HTTP ${response.status}`);
+  const blob = await response.blob();
+  return new File([blob], shot.name, { type: blob.type || 'image/png' });
 }
 
 function saveLabels() {
@@ -48,18 +147,23 @@ function showOptions(id, options, label) {
 async function readNext() {
   current = null;
   $('label-form').hidden = true;
-  const file = queue.shift();
-  if (!file) {
+  const shot = queue.shift();
+  if (!shot) {
     setStatus('Done. Download the labels, or choose more screenshots.');
     return;
   }
-  setStatus(`Reading ${file.name} (${queue.length} more after this)…`);
+  setStatus(`Reading ${shot.name} (${queue.length} more after this)…`);
   try {
+    const file = await shotFile(shot);
     const worker = await ocrReady();
     const { canvas, result } = await recognizeScreenshot(worker, file, () => true);
     const options = screenshotOptions(result?.data?.text, { all: true });
     const photos = screenshotPhotos(canvas, LABEL_PHOTOS);
-    current = { names: options.names, prices: options.prices, photos };
+    current = { shot, text: result?.data?.text || '', names: options.names, prices: options.prices, photos };
+    for (const kind of Object.keys(TRUTH_KINDS)) {
+      $(TRUTH_KINDS[kind]).value = '';
+      $(`${LABEL_KINDS[kind]}-hint`).textContent = '';
+    }
     URL.revokeObjectURL($('label-shot').src);
     $('label-shot').src = URL.createObjectURL(file);
     showOptions(LABEL_KINDS.name, current.names, option => `<span>${esc(option.text)}</span>`);
@@ -75,7 +179,7 @@ async function readNext() {
     $('label-form').querySelector('input')?.focus();
   } catch (error) {
     console.warn('Screenshot couldn’t be read', error);
-    setStatus(`Couldn’t read ${file.name}: ${error.message}. Moving on.`);
+    setStatus(`Couldn’t read ${shot.name}: ${error.message}. Moving on.`);
     setTimeout(readNext, 1500);
   }
 }
@@ -103,10 +207,41 @@ $('label-form').addEventListener('submit', event => {
     photo: labelFor('photo', current.photos),
   });
   saveLabels();
+  recordMisses();
+  markDone(current.shot);
   readNext();
 });
 
-$('label-skip').addEventListener('click', readNext);
+// A typed value with "None of these" picked means the reader didn't offer the right one.
+function recordMisses() {
+  const found = [];
+  for (const kind of Object.keys(TRUTH_KINDS)) {
+    const typed = $(TRUTH_KINDS[kind]).value.trim();
+    const picked = $('label-form').querySelector(`input[name="${LABEL_KINDS[kind]}-pick"]:checked`)?.value;
+    if (!typed || picked !== 'none') continue;
+    const options = kind === 'name' ? current.names : current.prices;
+    found.push({ kind, typed, offered: options.map(option => (kind === 'name' ? option.text : option.value)) });
+  }
+  if (!found.length) return;
+  misses.push({ shot: current.shot.name, misses: found, text: current.text });
+  saveMisses();
+}
+
+for (const kind of Object.keys(TRUTH_KINDS)) $(TRUTH_KINDS[kind]).addEventListener('input', () => onTruthInput(kind));
+
+$('label-misses').addEventListener('click', () => {
+  const file = { format: 'santas-workshop-ranker-misses', version: 1, misses };
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(file, null, 1)], { type: 'application/json' }));
+  link.download = `ranker-misses-${new Date().toISOString().slice(0, 10)}.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+});
+
+$('label-skip').addEventListener('click', () => {
+  markDone(current?.shot);
+  readNext();
+});
 
 $('label-download').addEventListener('click', () => {
   const file = { format: 'santas-workshop-ranker-labels', version: 1, screens: labels };
@@ -118,11 +253,45 @@ $('label-download').addEventListener('click', () => {
 });
 
 $('label-clear').addEventListener('click', () => {
-  if (!confirm(`Delete all ${labels.length} labels from this browser? Download them first if you need them.`)) return;
+  if (!confirm(`Delete all ${labels.length} labels, ${misses.length} misses and the done list from this browser? Download them first if you need them.`)) return;
   labels = [];
   saveLabels();
+  misses = [];
+  saveMisses();
+  done = new Set();
+  try {
+    localStorage.removeItem(DONE_STORE);
+  } catch (error) {
+    console.warn('Couldn’t clear saved progress', error);
+  }
   setStatus('Cleared.');
 });
 
+// Under tools/serve-labels.cjs the screenshots load by themselves; under a plain file server this 404s and the
+// file picker is the way in.
+async function loadServedShots() {
+  let list;
+  try {
+    const response = await fetch('/shots/list.json', { cache: 'no-store' });
+    if (!response.ok) return false;
+    list = await response.json();
+  } catch (error) {
+    console.info('No screenshot server; choose files instead', error);
+    return false;
+  }
+  const shots = Array.isArray(list?.shots) ? list.shots.filter(shot => shot?.name && shot?.url) : [];
+  queue = shots.filter(shot => !done.has(shot.name));
+  const left = list.skipped ? ` ${list.skipped} blocked or failed left out.` : '';
+  if (!queue.length) {
+    setStatus(`All ${shots.length} screenshots in ${list.folder} are done.${left} Download the labels.`);
+    return true;
+  }
+  setStatus(`Loaded ${queue.length} of ${shots.length} screenshots from ${list.folder}.${left}`);
+  readNext();
+  return true;
+}
+
 saveLabels();
+saveMisses();
 setStatus(labels.length ? 'Choose more screenshots, or download.' : 'Choose screenshots to start.');
+loadServedShots();

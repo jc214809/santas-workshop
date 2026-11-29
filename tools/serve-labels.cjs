@@ -1,0 +1,157 @@
+// Local server for the labeling page that also hands it the captured screenshots, so nobody has to pick files.
+//
+//   node /path/to/tools/serve-labels.cjs /Users/you/ranker-shots [--port 8765]
+//
+// Serves this repo's files (read-only) plus GET /shots/list.json and /shots/<folder>/<file>.png from the shots folder's
+// desktop/, iphone/ and iphone-real/ subfolders. Screenshots the capture report marked blocked or failed are left out
+// of the list (they're bot walls, not product pages). Listens on 127.0.0.1 only. Uses only Node's built-ins.
+'use strict';
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const { parseCsv } = require('./capture-screenshots.cjs');
+
+const REPO = path.resolve(__dirname, '..');
+// Real phone screenshots first: they're closest to what the app reads.
+const SHOT_FOLDERS = ['iphone-real', 'iphone', 'desktop'];
+const IMAGE = /\.(png|jpe?g|webp)$/i;
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+};
+
+// Full paths of screenshots the capture report marked blocked or failed. No report means nothing is left out.
+function unusableShots(shots) {
+  const report = path.join(shots, 'capture-report.csv');
+  if (!fs.existsSync(report)) return new Set();
+  const [header = [], ...rows] = parseCsv(fs.readFileSync(report, 'utf8'));
+  const status = header.indexOf('status');
+  const file = header.indexOf('file');
+  if (status < 0 || file < 0) return new Set();
+  return new Set(rows.filter(row => /^(blocked|failed)$/.test(row[status])).map(row => path.resolve(row[file])));
+}
+
+// Every usable screenshot as { name: "iphone/001-walmart.com.png", url }, real phone shots first.
+function listShots(shots) {
+  const skip = unusableShots(shots);
+  const list = [];
+  let skipped = 0;
+  for (const folder of SHOT_FOLDERS) {
+    const dir = path.join(shots, folder);
+    if (!fs.existsSync(dir)) continue;
+    for (const file of fs.readdirSync(dir).filter(name => IMAGE.test(name)).sort()) {
+      if (skip.has(path.join(dir, file))) skipped++;
+      else list.push({ name: `${folder}/${file}`, url: `/shots/${folder}/${encodeURIComponent(file)}` });
+    }
+  }
+  return { folder: shots, skipped, shots: list };
+}
+
+// The file a request may read, or null: repo files, or images in the shot folders. Nothing outside either.
+function resolveRequest(shots, urlPath) {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(urlPath);
+  } catch {
+    return null;
+  }
+  if (decoded.includes('\0')) return null;
+  const shot = decoded.match(/^\/shots\/([^/]+)\/([^/]+)$/);
+  if (shot) {
+    if (!SHOT_FOLDERS.includes(shot[1]) || !IMAGE.test(shot[2]) || shot[2].startsWith('.')) return null;
+    return path.join(shots, shot[1], shot[2]);
+  }
+  const file = path.resolve(REPO, '.' + path.posix.normalize(decoded));
+  const relative = path.relative(REPO, file);
+  if (relative.startsWith('..') || path.isAbsolute(relative)) return null;
+  // Dot folders (.git, .wrangler, .claude) may hold history or credentials.
+  if (relative.split(path.sep).some(part => part.startsWith('.'))) return null;
+  return file;
+}
+
+function createServer(shots) {
+  return http.createServer((request, response) => {
+    const send = (code, body, type = 'text/plain; charset=utf-8') => {
+      response.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+      response.end(body);
+    };
+    if (request.method !== 'GET' && request.method !== 'HEAD') return send(405, 'Only GET.');
+    const urlPath = new URL(request.url, 'http://localhost').pathname;
+    if (urlPath === '/') {
+      response.writeHead(302, { Location: '/tools/label-screenshots.html' });
+      return response.end();
+    }
+    if (urlPath === '/shots/list.json') {
+      try {
+        return send(200, JSON.stringify(listShots(shots)), TYPES['.json']);
+      } catch (error) {
+        console.error('Couldn’t list screenshots', error);
+        return send(500, `Couldn’t list screenshots: ${error.message}`);
+      }
+    }
+    let file = resolveRequest(shots, urlPath);
+    if (file && fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
+    if (!file || !fs.existsSync(file)) return send(404, 'Not found.');
+    response.writeHead(200, {
+      'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream',
+      'Cache-Control': 'no-store',
+    });
+    if (request.method === 'HEAD') return response.end();
+    fs.createReadStream(file)
+      .on('error', error => {
+        console.error('Couldn’t read', file, error.message);
+        response.destroy(error);
+      })
+      .pipe(response);
+  });
+}
+
+function parseArgs(args) {
+  const options = { shots: null, port: 8765 };
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--port') options.port = Number(args[++i]);
+    else if (!options.shots) options.shots = path.resolve(args[i]);
+    else throw Error(`Unexpected argument: ${args[i]}`);
+  }
+  if (!options.shots) throw Error('Give the screenshots folder, e.g. /Users/you/ranker-shots');
+  if (!Number.isInteger(options.port) || options.port < 1 || options.port > 65535) throw Error('--port needs a number.');
+  if (!fs.existsSync(options.shots)) throw Error(`No such folder: ${options.shots}`);
+  return options;
+}
+
+function main(args) {
+  let options;
+  try {
+    options = parseArgs(args);
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+    return;
+  }
+  const server = createServer(options.shots);
+  server.on('error', error => {
+    console.error(
+      error.code === 'EADDRINUSE'
+        ? `Port ${options.port} is in use (another preview server?). Stop it, or add --port 8766.`
+        : error.message
+    );
+    process.exitCode = 1;
+  });
+  server.listen(options.port, '127.0.0.1', () => {
+    const { shots, skipped } = listShots(options.shots);
+    console.log(`${shots.length} screenshots ready (${skipped} blocked or failed left out) from ${options.shots}`);
+    console.log(`Open http://localhost:${options.port}/tools/label-screenshots.html  (Ctrl+C to stop)`);
+  });
+}
+
+if (require.main === module) main(process.argv.slice(2));
+
+module.exports = { listShots, resolveRequest, createServer, parseArgs, unusableShots };
