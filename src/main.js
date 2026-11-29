@@ -41,14 +41,18 @@ document.querySelectorAll('[data-view]').forEach(button => {
 });
 $('search').oninput = render;
 
-// Status chips, the person chip, and a person's spending card all filter the same list.
+// Status chips, the person dropdown, and a person's spending card all filter the same list.
 $('status-chips').onclick = event => {
   const chip = event.target.closest('[data-status]');
   if (!chip) return;
   statusFilter = chip.dataset.status;
   render();
 };
-$('person-filter').onclick = () => setPersonFilter(null);
+$('person-select').onchange = () => setPersonFilter($('person-select').value || null);
+$('sort-select').onchange = () => {
+  sortOrder = $('sort-select').value;
+  render();
+};
 $('spending-summary').onclick = event => {
   const card = event.target.closest('[data-filter-person]');
   if (card) setPersonFilter(card.dataset.filterPerson);
@@ -120,11 +124,13 @@ $('import-file').onchange = async event => {
   }
 };
 
-$('load-shared').onclick = () =>
+// Sync: reload the list from the Google Sheet, from the menu or the header's "Changed elsewhere" button.
+$('load-shared').onclick = $('sync-now').onclick = () =>
   syncTask(async current => {
     const remote = await readRemote(current);
     state = remote.rows.length ? decodeRows(remote.rows) : emptyList();
     current.signature = remote.signature;
+    remoteChanged = false;
     notice('Synced with your Google Sheet.');
   });
 

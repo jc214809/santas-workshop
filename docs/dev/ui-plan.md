@@ -46,6 +46,8 @@ A review of every screen (November 2026, sample data, desktop 1280 px and phone 
   - "Refresh from Sheets" becomes "Sync", and "Fetch details" becomes "Get details".
   - Short field labels ("Paid", "Target", "Budget") with the hint below the field, not inside the label.
 
+Header notes: "Changed elsewhere" shows when a save is refused because the Sheet changed, or when one read on returning to the tab (`visibilitychange`, never a poll) finds different rows. A Sync button sits beside it, also on phones. The menu reads Open in Google Sheets · Share list · Sync · Back up and restore (Download backup, Restore from backup…) · Sign out.
+
 Phase 1 notes: the tree illustration keeps its literal pixel geometry (colours are `--scene-*` tokens); the lookup panel's dismiss button keeps its context labels ("Cancel lookup", "Try another link", "Back to form") because it isn't a dialog footer. The remaining "workbook" wording in error messages and the workbook picker is untouched.
 
 ## Layout (phase 2)
@@ -62,7 +64,7 @@ Phase 1 notes: the tree illustration keeps its literal pixel geometry (colours a
   - Still to find.
   - Unknown prices only when there are any, shown as a warning chip.
   - Drop "N over / N not started".
-- ✅ **Spending:** (done except the sticky sidebar and phone tab, which still use the old placement)
+- ✅ **Spending:** a sticky sidebar beside the list above 900 px (CSS `:has()`), above the list from 601 to 900 px, its own tab on phones.
   - **Rings:** green under 80%, gold (warning) from 80 to 100%, red over 100%.
   - **Amounts:** whole dollars when round.
   - **Filtering:** clicking a person's card filters the list to that person.
@@ -71,7 +73,7 @@ Phase 1 notes: the tree illustration keeps its literal pixel geometry (colours a
 - ✅ **Navigation:**
   - **Phone:** a bottom tab bar (Gifts · Watchlist · Spending) plus a floating ＋ button.
   - **Desktop:** a segmented control for Gifts and Watchlist.
-- ✅ **List toolbar:** (done except the person and sort dropdowns; person filtering is via spending cards)
+- ✅ **List toolbar:** person dropdown (Everyone, each person, Up for grabs; a spending card sets it) and sort. Gifts always stay grouped by person, so sort orders rows inside each section: list order, price high to low (unknown last), or status.
   - Directly above the list, and stays visible on scroll.
   - Contains search, status filter chips with counts (All · Searching · Purchased · Wrapped · Delivered), a person filter, and sort (person, price, status).
   - The decorative "THE NICE LIST / A little something for everyone." heading goes or shrinks to a small label.
@@ -110,7 +112,7 @@ Phase 1 notes: the tree illustration keeps its literal pixel geometry (colours a
   - **Status and price:** status as a 4-option segmented control; Paid and Target side by side, with "$" inside the field.
   - **More** (collapsed): notes, icon, image link.
   - Photo about 160 px, with Change and Remove.
-- **Edit person:** "$" inside the budget field and a short summary of their gifts.
+- ✅ **Edit person:** "$" inside the budget field and a short summary of their gifts.
 - ✅ **Delete:** an in-app confirm or an Undo toast instead of `confirm()`, including saying what happens to shared gifts.
 - ✅ **Sign-in:** a standard "Sign in with Google" button, with the existing-sheet link field behind "Open a different list…". The workbook picker stays.
 - ✅ **Share list:** Invite and Add editor merge into one dialog: an email field, "Copy invite link", and the list of people with access.

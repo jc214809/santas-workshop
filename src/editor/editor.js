@@ -48,15 +48,19 @@ function openEditor(kind, id = null, recipientId = null, linkMode = false) {
 function recipientFields(person) {
   return (
     input('Name', 'name', person?.name ?? '', 'text', 'required maxlength="200"') +
-    input(
-      'Budget',
-      'budget',
-      person?.budget,
-      'number',
-      PRICE_LIMITS,
-      'For Christmas, in dollars. Leave blank if unknown.'
-    )
+    moneyInput('Budget', 'budget', person?.budget, 'For Christmas. Leave blank if unknown.') +
+    (person ? personSummary(person) : '')
   );
+}
+
+// "3 gifts · 2 bought · $137.00 spent of $150": their share of shared gifts, as on the spending card.
+function personSummary(person) {
+  const gifts = state.gifts.filter(gift => gift.recipientIds.includes(person.id));
+  if (!gifts.length) return '<p class="help person-summary">No gifts for them yet.</p>';
+  const { spent, hasBudget } = spendingRow(person);
+  const budget = hasBudget ? ` of ${wholeMoney(person.budget)}` : '';
+  const counts = `${plural(gifts.length, 'gift')} · ${gifts.filter(bought).length} bought`;
+  return `<p class="person-summary">${counts} · ${money(spent)} spent${budget}</p>`;
 }
 
 // The link field and its Get details button read as one control.

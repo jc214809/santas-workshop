@@ -104,10 +104,17 @@ function christmasCountdown(today = new Date()) {
   return `Christmas ${year} · ${days} ${days === 1 ? 'day' : 'days'} to go`;
 }
 
+// Gifts in a section keep their list order unless the toolbar asks for price (unknown last) or status order.
+const sortValue = gift => (bought(gift) ? gift.paid : gift.target);
+function sortGifts(gifts) {
+  if (sortOrder === 'price') return [...gifts].sort((a, b) => (sortValue(b) ?? -1) - (sortValue(a) ?? -1));
+  if (sortOrder === 'status') return [...gifts].sort((a, b) => statuses.indexOf(a.status) - statuses.indexOf(b.status));
+  return gifts;
+}
+
 function renderWatchlist(matches) {
   const items =
-    state.watchlist
-      .filter(gift => matches(gift))
+    sortGifts(state.watchlist.filter(gift => matches(gift)))
       .map(gift => giftHTML(gift, true))
       .join('') || '<p class="empty">No matching items. Add something you’re watching.</p>';
   $('cards').innerHTML =
@@ -115,10 +122,13 @@ function renderWatchlist(matches) {
 }
 
 const UP_FOR_GRABS = { id: null, name: 'Up for grabs', budget: null };
+// Names a section for folding and filtering; Up for grabs has no recipient id.
+const sectionKey = person => person.id ?? 'up-for-grabs';
 
+// filtering (a search or status) hides sections with no matches; the person filter picks sections, empty or not.
 function renderChristmasList(matches, filtering) {
   const everyone = [...state.recipients, UP_FOR_GRABS];
-  const people = personFilter ? everyone.filter(person => person.id === personFilter) : everyone;
+  const people = personFilter ? everyone.filter(person => sectionKey(person) === personFilter) : everyone;
   const sections = people.map(person => recipientSection(person, matches, filtering));
   $('cards').innerHTML = sections.join('') || '<p class="empty wide">No matches. Try another search or status.</p>';
 }
@@ -156,7 +166,7 @@ function budgetBar(person, spent) {
 
 function recipientHead(person, gifts, folded) {
   const isPerson = person.id !== null;
-  const key = person.id ?? 'up-for-grabs';
+  const key = sectionKey(person);
   const avatar = isPerson ? esc(person.name.charAt(0).toUpperCase()) : '✧';
   const editButton = isPerson
     ? `<button class="icon-btn" data-person="${esc(person.id)}" aria-label="Edit ${esc(person.name)} recipient">${icon('pencil')}</button>`
@@ -172,9 +182,9 @@ function recipientSection(person, matches, filtering) {
   const gifts = state.gifts.filter(gift =>
     person.id !== null ? gift.recipientIds.includes(person.id) : !gift.recipientIds.length
   );
-  const shown = gifts.filter(gift => matches(gift, person.name));
+  const shown = sortGifts(gifts.filter(gift => matches(gift, person.name)));
   if (filtering && !shown.length) return '';
-  const folded = collapsedSections().has(person.id ?? 'up-for-grabs');
+  const folded = collapsedSections().has(sectionKey(person));
   const list =
     shown.map(gift => giftHTML(gift, false, person.id)).join('') ||
     '<p class="empty">A little magic starts with an idea. Add their first gift.</p>';
@@ -227,12 +237,12 @@ function render() {
   // One entry point: the panel offers a store link, a screenshot, or typing it in.
   $('add-link-label').textContent = personal ? 'Add item' : 'Add gift';
   if (personal) renderWatchlist(matches);
-  else renderChristmasList(matches, Boolean(query) || statusFilter !== 'all' || Boolean(personFilter));
+  else renderChristmasList(matches, Boolean(query) || statusFilter !== 'all');
   spendingSummary();
   renderSyncBar();
 }
 
-// Status chips with counts (over the current list), plus a chip for the person filter when one is set.
+// Status chips with counts (over the current list), the person filter (Christmas list only) and the sort.
 function renderFilters(personal) {
   const items = personal ? state.watchlist : state.gifts;
   const chip = (status, label) => {
@@ -240,14 +250,34 @@ function renderFilters(personal) {
     return `<button class="chip" data-status="${status}" aria-pressed="${status === statusFilter}">${label} <span>${count}</span></button>`;
   };
   $('status-chips').innerHTML = chip('all', 'All') + statuses.map(status => chip(status, status)).join('');
-  const person = personFilter && !personal ? state.recipients.find(entry => entry.id === personFilter) : null;
-  $('person-filter').hidden = !person;
-  if (person) $('person-filter').innerHTML = `${esc(person.name)} ${icon('close')}`;
+  renderPersonSelect(personal);
+  $('sort-select').value = sortOrder;
+}
+
+function renderPersonSelect(personal) {
+  const sections = [...state.recipients, UP_FOR_GRABS];
+  // A filter on someone who has since been deleted (here or elsewhere) falls back to everyone.
+  if (!sections.some(person => sectionKey(person) === personFilter)) personFilter = null;
+  const option = (value, label) =>
+    `<option value="${esc(value)}"${value === (personFilter ?? '') ? ' selected' : ''}>${esc(label)}</option>`;
+  const select = $('person-select');
+  $('person-field').hidden = personal;
+  select.innerHTML = option('', 'Everyone') + sections.map(person => option(sectionKey(person), person.name)).join('');
+  select.value = personFilter ?? '';
+}
+
+// "Changed elsewhere" comes from a refused save or the check when the tab comes back into view (sheets.js).
+function syncLabel() {
+  if (busy) return 'Saving…';
+  return remoteChanged ? 'Changed elsewhere' : '✓ Saved';
 }
 
 function renderSyncBar() {
-  $('storage-state').textContent = busy ? 'Saving…' : '✓ Saved';
-  for (const id of ['load-shared', 'disconnect', 'open-sheet', 'invite', 'add-editor']) $(id).hidden = false;
+  const label = syncLabel();
+  // Rewriting the same text would make some screen readers announce it again on every render.
+  if ($('storage-state').textContent !== label) $('storage-state').textContent = label;
+  $('storage-state').classList.toggle('stale', remoteChanged && !busy);
+  $('sync-now').hidden = !remoteChanged || busy;
   $('load-shared').disabled = busy;
   $('disconnect').disabled = busy;
   $('open-sheet').href = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(session.sheetId)}/edit`;

@@ -109,8 +109,10 @@ async function saveToSheet(next, message) {
     else notice('Saving to Google Sheets…');
     const snapshot = validate(next);
     const remote = await readRemote(current);
-    if (remote.signature !== current.signature)
+    if (remote.signature !== current.signature) {
+      remoteChanged = true;
       throw Error('Your Google Sheet changed elsewhere. Sync, then reapply your changes.');
+    }
     const rows = encodeRows(snapshot);
     // Rows past the new list's end are cleared (written empty) when the old list was longer.
     const count = Math.max(rows.length, remote.rows.length);
@@ -120,10 +122,31 @@ async function saveToSheet(next, message) {
     await sheets(current, ':batchUpdate', { method: 'POST', body: JSON.stringify({ requests }) });
     if (current !== session) return;
     current.signature = JSON.stringify(rows);
+    remoteChanged = false;
     state = snapshot;
     notice(message);
   });
 }
+
+// When the tab comes back into view, one read spots edits made elsewhere (another device, or the Sheet itself) so the
+// header can say "Changed elsewhere" before a save is refused. It never changes the list; Sync does that.
+async function checkForRemoteChanges() {
+  if (!isConnected() || busy || remoteChanged) return;
+  const current = session;
+  const signature = current.signature;
+  try {
+    const remote = await readRemote(current);
+    // Skip if a save or sync moved the signature on while this read was in flight.
+    if (current !== session || current.signature !== signature || remote.signature === signature) return;
+    remoteChanged = true;
+    render();
+  } catch (error) {
+    console.warn('Couldn’t check the Google Sheet for changes:', error.message);
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') checkForRemoteChanges();
+});
 
 // Adds the SantaWorkshop tab with its own sheet ID, distinct from the default first tab. Returns that ID.
 async function addWorkbookTab(current, count) {

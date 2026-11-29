@@ -37,17 +37,19 @@
         ><img class="brand-icon" src="icon.svg" alt="" width="34" height="34" /> SANTA’S WORKSHOP</a
       ><span class="season">CHRISTMAS 2026</span><button id="connect" class="primary small">Sign in with Google</button>
       <div id="account-actions" class="account-actions" hidden>
-        <span id="storage-state" class="sync-status" role="status"></span>
+        <span id="storage-state" class="sync-status" role="status"></span
+        ><button id="sync-now" class="small" hidden>Sync</button>
         <div class="account-menu">
           <button id="account-toggle" aria-haspopup="true" aria-expanded="false" aria-controls="account-panel">
             Account ▾
           </button>
           <div id="account-panel" class="account-panel" hidden>
-            <a id="open-sheet" class="sheet-link" hidden target="_blank" rel="noopener noreferrer">Open Google Sheet</a
-            ><button id="invite" hidden>Invite</button><button id="add-editor" hidden>Add editor</button
-            ><button id="load-shared" hidden>Sync</button><button id="export">Export JSON</button
-            ><button id="import">Import JSON</button
-            ><input id="import-file" type="file" accept="application/json,.json" hidden /><button id="disconnect" hidden>
+            <a id="open-sheet" class="sheet-link" target="_blank" rel="noopener noreferrer">Open in Google Sheets</a
+            ><button id="share-list">Share list</button><button id="load-shared">Sync</button>
+            <p class="menu-label" id="backup-label">Back up and restore</p>
+            <button id="export" aria-describedby="backup-label">Download backup</button
+            ><button id="import" aria-describedby="backup-label">Restore from backup…</button
+            ><input id="import-file" type="file" accept="application/json,.json" hidden /><button id="disconnect">
               Sign out
             </button>
           </div>
@@ -101,7 +103,15 @@
             ><input type="search" id="search" placeholder="Search your list…"
           /></label>
           <div id="status-chips" class="chips" role="group" aria-label="Filter by status"></div>
-          <button id="person-filter" class="chip" hidden aria-label="Show everyone"></button>
+          <label class="toolbar-select" id="person-field"
+            >Person<select id="person-select"></select></label
+          ><label class="toolbar-select"
+            >Sort<select id="sort-select">
+              <option value="list">List order</option>
+              <option value="price">Price, high to low</option>
+              <option value="status">Status</option>
+            </select></label
+          >
         </div>
         <div id="cards" class="cards"></div>
       </section>

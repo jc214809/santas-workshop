@@ -17,17 +17,17 @@ function inviteLink(sheetId) {
   return `${location.origin}${location.pathname}?sheet=${encodeURIComponent(sheetId)}`;
 }
 
-// The Share list dialog's "Copy invite link" button.
+// The Share list dialog's "Copy invite link" button. Its messages show in the dialog, which covers the page.
 $('copy-invite').onclick = async () => {
   if (!isConnected()) return;
   const link = inviteLink(session.sheetId);
   const reminder =
-    'They also need edit access: Open Google Sheet → Share in Google Sheets. They’ll see every gift on this list.';
+    'They also need edit access: Open in Google Sheets → Share in Google Sheets. They’ll see every gift on this list.';
   // Phones get the share sheet; computers get the clipboard.
   if (navigator.share && window.matchMedia?.('(pointer: coarse)').matches) {
     try {
       await navigator.share({ title: 'Santa’s Workshop', text: 'Join our Christmas list', url: link });
-      notice(`Invite sent. ${reminder}`);
+      $('share-status').textContent = `Invite sent. ${reminder}`;
       return;
     } catch (error) {
       if (error.name === 'AbortError') return;
@@ -35,8 +35,8 @@ $('copy-invite').onclick = async () => {
   }
   try {
     await navigator.clipboard.writeText(link);
-    notice(`Invite link copied. ${reminder}`);
+    $('share-status').textContent = `Invite link copied. ${reminder}`;
   } catch {
-    notice(`Send them this link: ${link} — ${reminder}`);
+    $('share-status').textContent = `Send them this link: ${link} — ${reminder}`;
   }
 };
