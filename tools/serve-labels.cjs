@@ -28,26 +28,36 @@ const TYPES = {
   '.ico': 'image/x-icon',
 };
 
-// Shot names ("iphone/012-x.com.png") marked by hand on the labeling page as a bot check the capture didn't catch.
-const BLOCKED_BY_HAND = 'blocked-by-hand.txt';
+// Shots marked unusable by hand on the labeling page, one "name<TAB>reason" line each ("iphone/012-x.com.png\tbot").
+// Each needs retaking: bot checks and pages that didn't load on the iPhone; pop-ups show what clearPopups() missed.
+const BAD_SHOTS = 'bad-shots.txt';
+const BAD_REASONS = ['bot', 'not-loaded', 'popup'];
+// Earlier name for the file, bot checks only, one name per line. Still read so no mark is lost.
+const OLD_BLOCKED = 'blocked-by-hand.txt';
 
-function blockedByHand(shots) {
-  const file = path.join(shots, BLOCKED_BY_HAND);
-  if (!fs.existsSync(file)) return new Set();
-  return new Set(
-    fs
-      .readFileSync(file, 'utf8')
-      .split('\n')
-      .map(line => line.trim())
-      .filter(Boolean)
-  );
+// Shot name -> reason, from both files.
+function badShots(shots) {
+  const marks = new Map();
+  for (const [name, fallback] of [
+    [OLD_BLOCKED, 'bot'],
+    [BAD_SHOTS, 'bot'],
+  ]) {
+    const file = path.join(shots, name);
+    if (!fs.existsSync(file)) continue;
+    for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+      const [shot, reason] = line.trim().split('\t');
+      if (shot) marks.set(shot, BAD_REASONS.includes(reason) ? reason : fallback);
+    }
+  }
+  return marks;
 }
 
-// Adds a listed shot to the by-hand file. Only names currently in the list are accepted, so a request can't write
-// anything else. Returns false for an unknown name.
-function markBlocked(shots, name) {
+// Adds a listed shot with a known reason. Only names currently in the list are accepted, so a request can't write
+// anything else. Returns false for an unknown name or reason.
+function markBad(shots, name, reason) {
+  if (!BAD_REASONS.includes(reason)) return false;
   if (typeof name !== 'string' || !listShots(shots).shots.some(shot => shot.name === name)) return false;
-  fs.appendFileSync(path.join(shots, BLOCKED_BY_HAND), name + '\n');
+  fs.appendFileSync(path.join(shots, BAD_SHOTS), `${name}\t${reason}\n`);
   return true;
 }
 
@@ -89,7 +99,7 @@ function retailerRows(shots) {
 // phone shots first. Captured shots get their retailers.csv row; real phone shots have none.
 function listShots(shots) {
   const skip = unusableShots(shots);
-  const byHand = blockedByHand(shots);
+  const byHand = badShots(shots);
   const retailers = retailerRows(shots);
   const list = [];
   let skipped = 0;
@@ -133,9 +143,9 @@ function resolveRequest(shots, urlPath) {
   return file;
 }
 
-// POST /shots/blocked {"name": "iphone/012-x.com.png"}. JSON only: a JSON body from another site needs a CORS
+// POST /shots/bad {"name": "iphone/012-x.com.png", "reason": "bot" | "not-loaded" | "popup"}. JSON only: a JSON body from another site needs a CORS
 // preflight, which this server never answers, so other pages can't post here.
-function receiveBlocked(shots, request, send) {
+function receiveBad(shots, request, send) {
   if (!/^application\/json\b/i.test(request.headers['content-type'] || '')) return send(415, 'JSON only.');
   let body = '';
   request.setEncoding('utf8');
@@ -144,15 +154,16 @@ function receiveBlocked(shots, request, send) {
     if (body.length > 2000) request.destroy();
   });
   request.on('end', () => {
-    let name;
+    let mark;
     try {
-      name = JSON.parse(body).name;
+      mark = JSON.parse(body) || {};
     } catch {
       return send(400, 'Bad JSON.');
     }
+    if (!BAD_REASONS.includes(mark.reason)) return send(400, `Reason must be one of: ${BAD_REASONS.join(', ')}.`);
     try {
-      if (!markBlocked(shots, name)) return send(404, 'No such screenshot in the list.');
-      console.log('Marked blocked by hand:', name);
+      if (!markBad(shots, mark.name, mark.reason)) return send(404, 'No such screenshot in the list.');
+      console.log(`Marked ${mark.reason}:`, mark.name);
       return send(200, JSON.stringify({ ok: true }), TYPES['.json']);
     } catch (error) {
       console.error('Couldn’t save the blocked mark', error);
@@ -168,7 +179,7 @@ function createServer(shots) {
       response.end(body);
     };
     const urlPath = new URL(request.url, 'http://localhost').pathname;
-    if (request.method === 'POST' && urlPath === '/shots/blocked') return receiveBlocked(shots, request, send);
+    if (request.method === 'POST' && urlPath === '/shots/bad') return receiveBad(shots, request, send);
     if (request.method !== 'GET' && request.method !== 'HEAD') return send(405, 'Only GET.');
     if (urlPath === '/') {
       response.writeHead(302, { Location: '/tools/label-screenshots.html' });
@@ -239,4 +250,4 @@ function main(args) {
 
 if (require.main === module) main(process.argv.slice(2));
 
-module.exports = { blockedByHand, markBlocked, retailerRows, listShots, resolveRequest, createServer, parseArgs, unusableShots };
+module.exports = { BAD_REASONS, badShots, markBad, retailerRows, listShots, resolveRequest, createServer, parseArgs, unusableShots };
