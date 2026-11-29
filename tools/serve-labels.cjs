@@ -39,9 +39,34 @@ function unusableShots(shots) {
   return new Set(rows.filter(row => /^(blocked|failed)$/.test(row[status])).map(row => path.resolve(row[file])));
 }
 
-// Every usable screenshot as { name: "iphone/001-walmart.com.png", url }, real phone shots first.
+// The retailers CSV rows by rank, for linking a captured shot ("001-walmart.com.png") back to its product page so it
+// can be checked. Rows with a non-http(s) link are left out. No CSV means no links.
+function retailerRows(shots) {
+  const csv = path.join(shots, 'retailers.csv');
+  const rows = new Map();
+  if (!fs.existsSync(csv)) return rows;
+  const [header = [], ...lines] = parseCsv(fs.readFileSync(csv, 'utf8'));
+  const columns = header.map(name => name.trim().toLowerCase());
+  const cell = (line, name) => (columns.indexOf(name) < 0 ? '' : (line[columns.indexOf(name)] || '').trim());
+  for (const line of lines) {
+    const rank = Number(cell(line, 'rank'));
+    const link = cell(line, 'product_url');
+    if (!Number.isInteger(rank) || !/^https?:\/\//i.test(link)) continue;
+    rows.set(rank, {
+      link,
+      retailer: cell(line, 'retailer'),
+      product: cell(line, 'product_name'),
+      price: cell(line, 'listed_price'),
+    });
+  }
+  return rows;
+}
+
+// Every usable screenshot as { name: "iphone/001-walmart.com.png", url, link?, retailer?, product?, price? }, real
+// phone shots first. Captured shots get their retailers.csv row; real phone shots have none.
 function listShots(shots) {
   const skip = unusableShots(shots);
+  const retailers = retailerRows(shots);
   const list = [];
   let skipped = 0;
   for (const folder of SHOT_FOLDERS) {
@@ -49,7 +74,14 @@ function listShots(shots) {
     if (!fs.existsSync(dir)) continue;
     for (const file of fs.readdirSync(dir).filter(name => IMAGE.test(name)).sort()) {
       if (skip.has(path.join(dir, file))) skipped++;
-      else list.push({ name: `${folder}/${file}`, url: `/shots/${folder}/${encodeURIComponent(file)}` });
+      else {
+        const rank = folder === 'iphone-real' ? null : Number((file.match(/^(\d+)-/) || [])[1]);
+        list.push({
+          name: `${folder}/${file}`,
+          url: `/shots/${folder}/${encodeURIComponent(file)}`,
+          ...(retailers.get(rank) || {}),
+        });
+      }
     }
   }
   return { folder: shots, skipped, shots: list };
@@ -154,4 +186,4 @@ function main(args) {
 
 if (require.main === module) main(process.argv.slice(2));
 
-module.exports = { listShots, resolveRequest, createServer, parseArgs, unusableShots };
+module.exports = { retailerRows, listShots, resolveRequest, createServer, parseArgs, unusableShots };

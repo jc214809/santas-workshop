@@ -21,6 +21,13 @@ fs.writeFileSync(
     `24,Nordstrom,iphone,blocked,unusual activity,${path.join(shots, 'iphone', '024-nordstrom.com.png')},https://n.com/s/1\n`
 );
 
+fs.writeFileSync(
+  path.join(shots, 'retailers.csv'),
+  'rank,retailer,domain,product_url,product_name,listed_price,verified\n' +
+    '1,Walmart,walmart.com,https://www.walmart.com/ip/1,"LEGO Suitcase, 10713",11.80,yes\n' +
+    '2,Bad,bad.com,javascript:alert(1),X,1,yes\n'
+);
+
 // List: real phone shots first, blocked and non-image files left out.
 const list = serve.listShots(shots);
 assert.deepEqual(
@@ -29,6 +36,16 @@ assert.deepEqual(
 );
 assert.equal(list.skipped, 1);
 assert.equal(list.shots[0].url, '/shots/iphone-real/tiktok%20order.jpg');
+assert.equal(list.shots[0].link, undefined, 'real phone shots have no product link');
+const { name: _name, url: _url, ...walmart } = list.shots[1];
+assert.deepEqual(walmart, {
+  link: 'https://www.walmart.com/ip/1',
+  retailer: 'Walmart',
+  product: 'LEGO Suitcase, 10713',
+  price: '11.80',
+});
+assert.equal(serve.retailerRows(shots).has(2), false, 'non-http links are dropped');
+assert.equal(serve.retailerRows(path.join(shots, 'missing')).size, 0);
 assert.equal(serve.unusableShots(path.join(shots, 'missing')).size, 0, 'no report: nothing left out');
 
 // Paths: shot images and repo files only.

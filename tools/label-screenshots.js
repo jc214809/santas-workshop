@@ -144,6 +144,18 @@ function showOptions(id, options, label) {
   $(id).innerHTML = options.length ? radios.join('') : '<p class="help">Nothing found.</p>';
 }
 
+// Link back to the store page (from retailers.csv via serve-labels.cjs) so a shot can be checked against the real page,
+// plus the name and price noted when the link was picked. Prices may have changed since.
+function showSource(shot) {
+  const link = validURL(shot.link || '');
+  $('label-source').hidden = !link;
+  if (!link) return;
+  $('label-link').href = link;
+  $('label-link').textContent = `Open the ${shot.retailer || 'product'} page`;
+  const noted = [shot.product, shot.price && `$${shot.price}`].filter(Boolean).join(', ');
+  $('label-expected').textContent = noted ? ` (noted when the link was picked: ${noted})` : '';
+}
+
 async function readNext() {
   current = null;
   $('label-form').hidden = true;
@@ -164,6 +176,7 @@ async function readNext() {
       $(TRUTH_KINDS[kind]).value = '';
       $(`${LABEL_KINDS[kind]}-hint`).textContent = '';
     }
+    showSource(shot);
     URL.revokeObjectURL($('label-shot').src);
     $('label-shot').src = URL.createObjectURL(file);
     showOptions(LABEL_KINDS.name, current.names, option => `<span>${esc(option.text)}</span>`);
