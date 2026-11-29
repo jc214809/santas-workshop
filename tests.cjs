@@ -750,6 +750,8 @@ async function choicesShown() {
   assert.equal(await saveToSheet(withLink, 'Saved'), true);
   const logos = element('cards').innerHTML.match(/class="store-logo" src="[^"]+"/g);
   assert.deepEqual(logos, ['class="store-logo" src="https://www.target.com/favicon.ico"']);
+  // A store without /favicon.ico (Frost Buddy) falls back to Google's favicon service for its domain.
+  assert.match(element('cards').innerHTML, /data-fallback="https:\/\/www\.google\.com\/s2\/favicons\?sz=32&amp;domain=www\.target\.com"/);
   assert.equal(await saveToSheet(list, 'Saved'), true);
 
   // Changed elsewhere: coming back to the tab spots an edit made on another device, and saves are refused until Sync.
@@ -1182,6 +1184,10 @@ async function choicesShown() {
   context.test.onEditorInput({ target: { name: 'url', value: 'https://www.target.com/p/toy/-/A-123' }, inputType: 'insertFromPaste' });
   assert.equal(element('lookup-tracker').hidden, false);
   context.test.openEditor('gifts', null, null, true);
+  // Editing a gift (the full form): a pasted link waits for Get details.
+  context.test.openEditor('gifts', 'tv');
+  context.test.onEditorInput({ target: { name: 'url', value: 'https://www.target.com/p/toy/-/A-123' }, inputType: 'insertFromPaste' });
+  assert.equal(element('lookup-tracker').hidden, true);
   // Delete asks inline in the dialog footer instead of confirm(), and explains shared gifts for a person.
   context.test.openEditor('recipient', 'mom');
   element('delete-item').onclick();
