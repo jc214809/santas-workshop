@@ -49,7 +49,7 @@ function saveMisses() {
 }
 
 // Lowercase plain words, accents dropped, so "BLÅHAJ® Soft – toy" and "blahaj soft toy" compare equal.
-const words = text =>
+const labelWords = text =>
   String(text || '')
     .toLowerCase()
     .normalize('NFD')
@@ -59,7 +59,7 @@ const words = text =>
     .filter(Boolean);
 
 // Share of `from`'s words that are also in `to`.
-const overlap = (from, to) => from.filter(word => to.includes(word)).length / from.length;
+const wordOverlap = (from, to) => from.filter(word => to.includes(word)).length / from.length;
 
 // Index of the option a typed value means, or -1. Prices compare the first amount typed ("$34.95 - $139.80" means
 // 34.95) to the cent. Names match when most typed words are in the option and most of the option's words were typed,
@@ -70,15 +70,15 @@ function matchingOption(kind, typed, options) {
     if (!value) return -1;
     return options.findIndex(option => Math.abs(option.value - value) < 0.005);
   }
-  const want = words(typed);
+  const want = labelWords(typed);
   if (!want.length) return -1;
   let best = -1;
   let bestScore = 0;
   options.forEach((option, index) => {
-    const have = words(option.text);
+    const have = labelWords(option.text);
     if (!have.length) return;
-    const typedFound = overlap(want, have);
-    const optionFound = overlap(have, want);
+    const typedFound = wordOverlap(want, have);
+    const optionFound = wordOverlap(have, want);
     const score = typedFound + optionFound;
     if (typedFound >= 0.75 && optionFound >= 0.6 && score > bestScore) {
       best = index;

@@ -15,6 +15,8 @@ node tests.cjs                       # app tests (vm sandbox, fake DOM, mocked G
 node tests/worker.test.cjs           # Worker lookups against tests/fixtures/ store pages
 node tests/train-ranker.test.cjs     # offline ranker training on synthetic labels
 node tests/capture-screenshots.test.cjs  # screenshot capture script (no Chrome needed)
+node tests/serve-labels.test.cjs     # labeling server (screenshot list, marks, refused paths)
+node tests/label-page.test.cjs       # label page scripts share one scope: no name declared twice
 node tests/claude_md.test.cjs        # this file's size and pointers
 python3 -m py_compile fetch_product.py
 ```
@@ -89,7 +91,7 @@ Read the note before changing its area. Update it in the same PR.
 | `tests/claude_md.test.cjs` | Keeps CLAUDE.md short and its pointers real |
 | `tools/capture-screenshots.cjs` | Local-only: desktop and iPhone 17 Pro screenshots of each URL in a retailers CSV, via headless Chrome (DevTools protocol, no packages); output must be outside the repo |
 | `tools/serve-labels.cjs`, `tools/label-screenshots.html`, `tools/train-ranker.cjs` | Local-only ranker training: serve the shots folder to the labeling page, label in the browser, then train and `--write` `RANK_TRAINED` |
-| `tests/train-ranker.test.cjs`, `tests/capture-screenshots.test.cjs` | Trainer tests on synthetic labels; capture script tests without Chrome |
+| `tests/train-ranker.test.cjs`, `tests/capture-screenshots.test.cjs`, `tests/serve-labels.test.cjs`, `tests/label-page.test.cjs` | Trainer tests on synthetic labels; capture script tests without Chrome; labeling server; label page scripts never repeat a top-level name |
 | `tests/worker.test.cjs`, `tests/fixtures/` | Worker tests; fixtures are trimmed real store pages |
 | `api/worker.js` | Cloudflare Worker: `GET /fetch?url=` product metadata, `GET /health` |
 | `api/wrangler.toml` | Worker config, including the `BROWSER` (Browser Rendering) binding |
