@@ -81,7 +81,8 @@ Phase 1 notes: the tree illustration keeps its literal pixel geometry (colours a
 ## List (phase 3)
 
 - ✅ **Person sections:**
-  - The header has the avatar, name, a small budget bar ("$137 / $150"), and "3 gifts · 3 bought".
+  - The header is a soft red band (`--accent-soft`, name in `--accent`) with the avatar, name, a small budget bar ("$137 / $150"), and "3 Gifts · 3 Bought" (Title Case).
+  - The footer is slim and neutral (white, thin top border): "+ Add gift", plus a warning only when the person is over budget or has paid prices missing. Spend against budget lives in the header's bar, so the footer doesn't repeat it.
   - Edit person moves to a ✎ icon button.
   - Sections can be collapsed, and that choice is remembered per browser in `localStorage`, with reads and writes guarded by try/catch.
   - Desktop shows one column of compact rows instead of the uneven two-column card grid.
@@ -89,8 +90,8 @@ Phase 1 notes: the tree illustration keeps its literal pixel geometry (colours a
   - Clicking or tapping anywhere on the row opens the editor; Enter does the same when it has focus.
   - Status pill: a distinct colour per status. Searching amber, Purchased blue, Wrapped gold, Delivered green, each with enough contrast.
   - Changing status in one step from the pill (for example "Mark wrapped") saves through the normal `saveToSheet` path.
-  - Price as "Paid $68 · target $75", with the saving shown when paid is below target.
-  - "↗ Store" icon button for the product link.
+  - Price: "Paid $68" once bought (no target or saving), "Target $149" while still searching.
+  - The store name in the meta line, beside the photo, is the product link. There's no separate store button beside the pill.
   - Notes on one line, cut off with an ellipsis.
   - Shared gifts shown as small avatar chips instead of the "Shared with… · split N ways" sentence. The share price stays.
   - Photo always a 64 px square, with an emoji or icon tile when there's none.
