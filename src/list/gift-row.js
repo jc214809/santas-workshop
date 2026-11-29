@@ -4,11 +4,19 @@
 // Where a gift goes when its status pill is pressed (Delivered is the end).
 const nextStatus = gift => statuses[statuses.indexOf(gift.status) + 1] || null;
 
+// The store's own /favicon.ico first. Stores that keep their icon elsewhere (Shopify shops like Frost Buddy put it on
+// their CDN, named only in the page's <link rel="icon">) fall back to Google's favicon service, which reads that tag.
+// Only the store's domain goes to Google, and only when /favicon.ico fails. If both fail, the logo is removed.
+const FAVICON_SERVICE = 'https://www.google.com/s2/favicons?sz=32&domain=';
+
 function storeLogo(url) {
   const link = validURL(url);
   if (!link) return '';
+  const { hostname } = new URL(link);
   const icon = new URL('/favicon.ico', link).href;
-  return `<img class="store-logo" src="${esc(icon)}" alt="" width="16" height="16" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`;
+  const fallback = FAVICON_SERVICE + encodeURIComponent(hostname);
+  const onError = "if(this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback=''}else this.remove()";
+  return `<img class="store-logo" src="${esc(icon)}" data-fallback="${esc(fallback)}" alt="" width="16" height="16" loading="lazy" referrerpolicy="no-referrer" onerror="${onError}">`;
 }
 
 // Shared gifts show the other recipients as initial chips; the sentence stays for screen readers.

@@ -92,6 +92,7 @@ Phase 1 notes: the tree illustration keeps its literal pixel geometry (colours a
   - Changing status in one step from the pill (for example "Mark wrapped") saves through the normal `saveToSheet` path.
   - Price: "Paid $68" once bought (no target or saving), "Target $149" while still searching.
   - The store name in the meta line, beside the photo, is the product link. There's no separate store button beside the pill.
+  - A 16px store logo leads the meta line (`storeLogo`): the store's `/favicon.ico`, then Google's favicon service (`FAVICON_SERVICE`, sent only the store's domain) for stores that keep their icon elsewhere (Frost Buddy's Shopify CDN), then nothing.
   - Notes on one line, cut off with an ellipsis.
   - Shared gifts shown as small avatar chips instead of the "Shared with… · split N ways" sentence. The share price stays.
   - Photo always a 64 px square, with an emoji or icon tile when there's none.
@@ -102,7 +103,7 @@ Phase 1 notes: the tree illustration keeps its literal pixel geometry (colours a
 
 - ✅ **Add gift:** three equal tabs: **Link · Screenshot · Type it**. "Type it" replaces the "Enter details manually" footnote link.
   - **Get details** is attached to the link field as one input-plus-button.
-  - Pasting a link starts the lookup.
+  - Pasting a link starts the lookup (on the Link tab only; in the full edit form it waits for Get details).
 - ✅ **Lookup and screenshot results:** shown as step 2 inside the same dialog, not a card floating over it.
   - No 🍕.
   - "What we found" becomes one preview card (photo, name, store, price), with only missing items flagged. Drop the Currency row and the row-by-row "Found" badges.

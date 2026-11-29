@@ -191,11 +191,13 @@ function updateEditPhoto() {
     ? `<img src="${esc(src)}" alt="Product photo" referrerpolicy="no-referrer" onerror="this.parentNode.hidden=true">`
     : '';
 }
-// Pasting a link into the link field starts the lookup; typing one doesn't.
+// Pasting a link starts the lookup only on the add-by-link panel, where the link is the whole form. In the full form
+// (editing a gift, or "Type it") a pasted link just sits there until Get details, so it can't overwrite typed fields.
 function onEditorInput(event) {
   const target = event.target;
   if (target?.name === 'imageUrl') updateEditPhoto();
-  if (target?.name === 'url' && event.inputType === 'insertFromPaste' && validURL(target.value.trim()))
+  const linkOnly = $('edit-form').classList.contains('link-only');
+  if (target?.name === 'url' && linkOnly && event.inputType === 'insertFromPaste' && validURL(target.value.trim()))
     fetchProductDetails();
 }
 $('edit-form').addEventListener('input', onEditorInput);
