@@ -88,7 +88,7 @@ Phase 1 notes: the tree illustration keeps its literal pixel geometry (colours a
   - Desktop shows one column of compact rows instead of the uneven two-column card grid.
 - ✅ **Gift row:** one component for gifts and the watchlist.
   - Clicking or tapping anywhere on the row opens the editor; Enter does the same when it has focus.
-  - Status pill: a distinct colour per status. Searching amber, Purchased blue, Delivered green, Wrapped gold, each with enough contrast.
+  - Status pill: a distinct colour per status. Searching amber, Purchased blue, Delivered gold, Wrapped green (the last step gets the "done" green), each with enough contrast.
   - Changing status in one step from the pill (for example "Mark wrapped") saves through the normal `saveToSheet` path.
   - Price: "Paid $68" once bought (no target or saving), "Target $149" while still searching.
   - The store name in the meta line, beside the photo, is the product link. There's no separate store button beside the pill.

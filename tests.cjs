@@ -679,9 +679,10 @@ async function choicesShown() {
   element('sort-select').value = 'status';
   element('sort-select').onchange();
   assert.deepEqual(momRows(), ['lego', 'tv']);
-  // Status sort follows the status order: Delivered before Wrapped.
+  // Status sort (still chosen above) follows the status order: Delivered before Wrapped.
   const byStatus = ['Wrapped', 'Delivered', 'Searching', 'Purchased'].map(status => ({ status }));
-  assert.equal(context.test.sortGifts(byStatus).map(gift => gift.status).join(), 'Searching,Purchased,Delivered,Wrapped');
+  const statusOrder = context.test.sortGifts(byStatus).map(gift => gift.status);
+  assert.equal(statusOrder.join(), 'Searching,Purchased,Delivered,Wrapped');
   element('sort-select').value = 'price';
   element('sort-select').onchange();
   assert.deepEqual(momRows(), ['tv', 'lego']);
@@ -727,7 +728,10 @@ async function choicesShown() {
   };
   context.test.openEditor('gifts', 'tv');
   assert.match(element('fields').innerHTML, /name="recipientIds" value="mom" checked/);
-  assert.match(element('fields').innerHTML, /value="Searching"[^]*value="Purchased"[^]*value="Delivered"[^]*value="Wrapped"/);
+  assert.match(
+    element('fields').innerHTML,
+    /value="Searching"[^]*value="Purchased"[^]*value="Delivered"[^]*value="Wrapped"/
+  );
   assert.match(element('fields').innerHTML, /name="recipientIds" value="dad" checked/);
   context.test.openEditor('gifts', null, 'dad');
   assert.match(element('fields').innerHTML, /value="mom" ><span>Mom/);
