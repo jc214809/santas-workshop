@@ -82,10 +82,10 @@
   --status-searching-fg: #6b4a07;
   --status-purchased-bg: #dcebfa;
   --status-purchased-fg: #164b7e;
-  --status-wrapped-bg: #f3e2b3;
-  --status-wrapped-fg: #5e4504;
-  --status-delivered-bg: #d8efe0;
-  --status-delivered-fg: #145a35;
+  --status-delivered-bg: #f3e2b3;
+  --status-delivered-fg: #5e4504;
+  --status-wrapped-bg: #d8efe0;
+  --status-wrapped-fg: #145a35;
   --row-art: 64px;
 }
 
@@ -2331,14 +2331,14 @@ button.pill {
   color: var(--status-purchased-fg);
 }
 
-.pill-wrapped {
-  background: var(--status-wrapped-bg);
-  color: var(--status-wrapped-fg);
-}
-
 .pill-delivered {
   background: var(--status-delivered-bg);
   color: var(--status-delivered-fg);
+}
+
+.pill-wrapped {
+  background: var(--status-wrapped-bg);
+  color: var(--status-wrapped-fg);
 }
 
 /* The store name in the meta line, when the gift has a link. */

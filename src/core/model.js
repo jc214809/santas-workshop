@@ -1,7 +1,7 @@
 'use strict';
 // The list data model: statuses, validation and budget totals.
 
-const statuses = ['Searching', 'Purchased', 'Wrapped', 'Delivered'];
+const statuses = ['Searching', 'Purchased', 'Delivered', 'Wrapped'];
 const emptyList = () => ({ version: 1, recipients: [], gifts: [], watchlist: [] });
 // Anything past "Searching" has been bought.
 const bought = gift => gift.status !== 'Searching';

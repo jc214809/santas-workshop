@@ -251,7 +251,7 @@ assert.ok(scripts.length > 5, 'index.html lists the src/ scripts');
 for (const file of scripts)
   vm.runInContext(fs.readFileSync(__dirname + '/' + file, 'utf8'), context, { filename: file });
 vm.runInContext(
-  '\n globalThis.test={icon,openDialog,validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null},christmasCountdown,ringColor,advanceStatus,priceText,giftHTML,budgetBar,saveEditor,onEditorInput,showFieldError,clearFieldError,currentState:()=>state};',
+  '\n globalThis.test={icon,openDialog,validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null},christmasCountdown,ringColor,advanceStatus,priceText,giftHTML,sortGifts,budgetBar,saveEditor,onEditorInput,showFieldError,clearFieldError,currentState:()=>state};',
   context
 );
 
@@ -588,9 +588,15 @@ async function choicesShown() {
   assert.equal(element('editor').open, true);
   assert.equal(prevented, 1);
   element('editor').open = false;
-  // The pill moves a gift to the next status through the normal save; Delivered and unknown ids do nothing.
+  // The pill moves a gift to the next status through the normal save; Wrapped and unknown ids do nothing.
   assert.equal(await context.test.advanceStatus('lego', false), true);
   assert.match(element('cards').innerHTML, /pill-purchased" data-status="lego"/);
+  // Delivered comes before Wrapped: gifts arrive, then get wrapped.
+  assert.equal(await context.test.advanceStatus('lego', false), true);
+  assert.match(element('cards').innerHTML, /pill-delivered" data-status="lego"[^>]*title="Mark wrapped"/);
+  assert.equal(await context.test.advanceStatus('lego', false), true);
+  assert.match(element('cards').innerHTML, /<span class="pill pill-wrapped">Wrapped<\/span>/);
+  assert.equal(await context.test.advanceStatus('lego', false), false);
   assert.equal(await context.test.advanceStatus('missing', false), false);
   // Folding a person is remembered in localStorage, and broken stored data falls back to everything open.
   element('cards').onclick(target('data-collapse', { collapse: 'mom' }));
@@ -673,6 +679,10 @@ async function choicesShown() {
   element('sort-select').value = 'status';
   element('sort-select').onchange();
   assert.deepEqual(momRows(), ['lego', 'tv']);
+  // Status sort (still chosen above) follows the status order: Delivered before Wrapped.
+  const byStatus = ['Wrapped', 'Delivered', 'Searching', 'Purchased'].map(status => ({ status }));
+  const statusOrder = context.test.sortGifts(byStatus).map(gift => gift.status);
+  assert.equal(statusOrder.join(), 'Searching,Purchased,Delivered,Wrapped');
   element('sort-select').value = 'price';
   element('sort-select').onchange();
   assert.deepEqual(momRows(), ['tv', 'lego']);
@@ -689,6 +699,7 @@ async function choicesShown() {
   context.test.setView('christmas');
   assert.equal(element('person-field').hidden, false);
   assert.match(element('status-chips').innerHTML, /data-status="all" aria-pressed="true">All <span>\d+<\/span>/);
+  assert.match(element('status-chips').innerHTML, /"Searching"[^]*"Purchased"[^]*"Delivered"[^]*"Wrapped"/);
   element('status-chips').onclick({ target: { closest: () => ({ dataset: { status: 'Searching' } }) } });
   assert.match(element('status-chips').innerHTML, /data-status="Searching" aria-pressed="true"/);
   assert.doesNotMatch(element('cards').innerHTML, /Shared TV/); // purchased, so hidden by the Searching filter
@@ -717,6 +728,10 @@ async function choicesShown() {
   };
   context.test.openEditor('gifts', 'tv');
   assert.match(element('fields').innerHTML, /name="recipientIds" value="mom" checked/);
+  assert.match(
+    element('fields').innerHTML,
+    /value="Searching"[^]*value="Purchased"[^]*value="Delivered"[^]*value="Wrapped"/
+  );
   assert.match(element('fields').innerHTML, /name="recipientIds" value="dad" checked/);
   context.test.openEditor('gifts', null, 'dad');
   assert.match(element('fields').innerHTML, /value="mom" ><span>Mom/);

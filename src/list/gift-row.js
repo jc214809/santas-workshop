@@ -1,7 +1,7 @@
 'use strict';
 // One gift row, used for the Christmas list and the watchlist: photo, name, status pill, price and notes.
 
-// Where a gift goes when its status pill is pressed (Delivered is the end).
+// Where a gift goes when its status pill is pressed (Wrapped is the end).
 const nextStatus = gift => statuses[statuses.indexOf(gift.status) + 1] || null;
 
 // The store's own /favicon.ico first. Stores that keep their icon elsewhere (Shopify shops like Frost Buddy put it on
@@ -49,7 +49,7 @@ function giftPicture(gift) {
   return `<img class="gift-photo" src="${esc(validImage(gift.imageUrl))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true">`;
 }
 
-// A pill coloured by status. Pressing it moves the gift to the next status; Delivered has nowhere to go.
+// A pill coloured by status. Pressing it moves the gift to the next status; Wrapped has nowhere to go.
 function statusPill(gift, personal) {
   const cls = `pill pill-${gift.status.toLowerCase()}`;
   const next = nextStatus(gift);
