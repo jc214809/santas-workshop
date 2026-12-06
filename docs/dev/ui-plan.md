@@ -75,7 +75,7 @@ Phase 1 notes: the tree illustration keeps its literal pixel geometry (colours a
   - **Desktop:** a segmented control for Gifts and Watchlist.
 - ✅ **List toolbar:** person dropdown (Everyone, each person, Up for grabs; a spending card sets it) and sort. Gifts always stay grouped by person, so sort orders rows inside each section: list order, price high to low (unknown last), or status.
   - Directly above the list, and stays visible on scroll.
-  - Contains search, status filter chips with counts (All · Searching · Purchased · Wrapped · Delivered), a person filter, and sort (person, price, status).
+  - Contains search, status filter chips with counts (All · Searching · Purchased · Delivered · Wrapped), a person filter, and sort (person, price, status).
   - The decorative "THE NICE LIST / A little something for everyone." heading goes or shrinks to a small label.
 
 ## List (phase 3)
@@ -88,7 +88,7 @@ Phase 1 notes: the tree illustration keeps its literal pixel geometry (colours a
   - Desktop shows one column of compact rows instead of the uneven two-column card grid.
 - ✅ **Gift row:** one component for gifts and the watchlist.
   - Clicking or tapping anywhere on the row opens the editor; Enter does the same when it has focus.
-  - Status pill: a distinct colour per status. Searching amber, Purchased blue, Wrapped gold, Delivered green, each with enough contrast.
+  - Status pill: a distinct colour per status. Searching amber, Purchased blue, Delivered green, Wrapped gold, each with enough contrast.
   - Changing status in one step from the pill (for example "Mark wrapped") saves through the normal `saveToSheet` path.
   - Price: "Paid $68" once bought (no target or saving), "Target $149" while still searching.
   - The store name in the meta line, beside the photo, is the product link. There's no separate store button beside the pill.
