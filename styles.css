@@ -1578,6 +1578,12 @@ input.paid-other {
      `.toolbar-select select`. */
   :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
     font-size: var(--text-md);
+    min-height: var(--tap-target);
+  }
+
+  /* Checkbox and radio rows: the whole label is the tap target. */
+  label.pick {
+    min-height: var(--tap-target);
   }
 
   .topbar {
@@ -2660,5 +2666,15 @@ body:has(#season-strip:not([hidden])) .season {
     justify-content: flex-end;
     gap: var(--space-2);
     text-align: right;
+  }
+
+  /* Person and status chips: the span is what you see and tap, so it carries the 44px. This block comes after
+     the chip rules so display wins. */
+  .person-chip span,
+  .segment span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--tap-target);
   }
 }
