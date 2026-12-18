@@ -1993,7 +1993,41 @@ input.paid-other {
 }
 
 @media (max-width: 600px) {
+  /* The toolbar scrolls away with the page: stuck, it covered a third of a phone screen. */
+  .section-heading {
+    position: static;
+    flex-direction: row;
+  }
+
+  .section-heading > label:first-child {
+    flex: 1 1 100%;
+  }
+
+  /* One sideways-scrolling row of chips, with no scrollbar. */
+  #status-chips {
+    flex: 1 1 100%;
+    min-width: 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  #status-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  #status-chips .chip {
+    flex: none;
+  }
+
+  /* Person and Sort share a row, half width each. */
+  .toolbar-select {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
   .toolbar-select select {
+    min-width: 0;
     min-height: var(--tap-target);
   }
 }
