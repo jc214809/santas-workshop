@@ -95,6 +95,9 @@
 
 body {
   margin: 0;
+  /* viewport-fit=cover lets the page run under the notch in landscape; keep content beside it. 0 everywhere else. */
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
   background: var(--surface-page);
   color: var(--text);
   font: 16px/1.6 'DM Sans', system-ui, sans-serif;
@@ -2034,13 +2037,17 @@ input.paid-other {
     justify-self: start;
   }
 
-  /* One sideways-scrolling row of chips, with no scrollbar. */
+  /* One sideways-scrolling row of chips, with no scrollbar. The scroller clips what's outside it, so padding (taken
+     back by the negative margin) leaves room for the 3px focus outline and its 3px offset. */
   #status-chips {
-    flex: 1 1 100%;
+    /* Full width plus the 12px the margins take back, so the row still fills its line on its own. */
+    flex: 1 1 calc(100% + 12px);
     min-width: 0;
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
+    padding: 6px;
+    margin: -6px;
   }
 
   #status-chips::-webkit-scrollbar {
@@ -2101,12 +2108,6 @@ input.paid-other {
     display: none;
   }
 
-  /* Signed in, the page ends with room for the tab bar and the + button, so neither covers the last section or the
-     footer. It goes under the footer (the page's last thing), not the list, which left a gap above the footer. */
-  body:has(#fab:not([hidden])) footer {
-    padding-bottom: calc(3 * var(--space-7) + env(safe-area-inset-bottom));
-  }
-
   .workspace-head nav {
     position: fixed;
     left: 0;
@@ -2149,8 +2150,9 @@ input.paid-other {
     box-shadow: 0 8px 20px var(--shadow-ink-strong);
   }
 
+  /* Room at the end of the page for the tab bar and the + button, plus the home indicator in a Home Screen app. */
   main {
-    padding-bottom: 140px;
+    padding-bottom: calc(140px + env(safe-area-inset-bottom));
   }
 
   .season-strip .hero-actions {
