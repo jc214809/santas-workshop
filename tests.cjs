@@ -345,6 +345,7 @@ async function choicesShown() {
   const html = fs.readFileSync(__dirname + '/index.html', 'utf8');
   // Elements render() writes to must exist in the page (the fake DOM here would invent them).
   for (const id of ['add-link-label', 'stats', 'spending-summary', 'status-chips', 'account-toggle', 'person-field', 'person-select', 'sort-select', 'sync-now', 'share-list']) assert.match(html, new RegExp(`id="${id}"`), id);
+  assert.match(html, /name="viewport" content="[^"]*viewport-fit=cover/, 'viewport-fit=cover so env(safe-area-inset-*) works on iPhone');
   const icons = [
     ...html.matchAll(/<link rel="(?:icon|apple-touch-icon)" href="([^"]+)"/g),
     ...html.matchAll(/<img class="brand-icon" src="([^"]+)"/g),
@@ -1879,6 +1880,9 @@ async function choicesShown() {
   assert.doesNotMatch(secretText, /Kid bike/);
   assert.match(element('cards').innerHTML, /<h3>Wife<\/h3><small>🔒 Only You · /);
   assert.match(element('cards').innerHTML, /Secret necklace/);
+  assert.match(element('spending-summary').innerHTML, /<h4>🔒 Wife<\/h4>/, 'a hidden person is marked on their Spending card');
+  assert.match(element('spending-summary').innerHTML, /only you can see Wife/);
+  assert.match(element('spending-summary').innerHTML, /<h4>Kid<\/h4>/, 'others are not');
   // An unchanged private half isn't rewritten on the next save.
   const privateWrites = JSON.stringify(privateBooks[privateId]);
   privateBooks[privateId] = JSON.parse(privateWrites);

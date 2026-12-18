@@ -95,6 +95,9 @@
 
 body {
   margin: 0;
+  /* viewport-fit=cover lets the page run under the notch in landscape; keep content beside it. 0 everywhere else. */
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
   background: var(--surface-page);
   color: var(--text);
   font: 16px/1.6 'DM Sans', system-ui, sans-serif;
@@ -1561,8 +1564,14 @@ input.paid-other {
     flex-direction: column;
   }
 
+  /* Home Screen app (viewport-fit=cover): keep headers below the notch and footers above the home indicator. */
+  dialog>form {
+    padding-top: max(var(--space-5), env(safe-area-inset-top));
+  }
+
   .dialog-actions {
     margin-top: auto;
+    padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
   }
 
   :root {
@@ -1574,8 +1583,20 @@ input.paid-other {
     min-height: var(--tap-target);
   }
 
+  /* iOS Safari zooms the page when a field under 16px gets focus. :is() keeps this above rules like
+     `.toolbar-select select`. */
+  :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+    font-size: var(--text-md);
+    min-height: var(--tap-target);
+  }
+
+  /* Checkbox and radio rows: the whole label is the tap target. */
+  label.pick {
+    min-height: var(--tap-target);
+  }
+
   .topbar {
-    padding: var(--space-4) var(--space-4);
+    padding: max(var(--space-4), env(safe-area-inset-top)) var(--space-4) var(--space-4);
     gap: var(--space-2);
     flex-wrap: wrap;
   }
@@ -1593,9 +1614,11 @@ input.paid-other {
     margin-left: auto;
   }
 
+  /* Account sits at the right of the brand's row, so its menu opens inside the screen. */
   .topbar .account-actions {
-    width: 100%;
-    justify-content: flex-start;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-left: auto;
   }
 
   main {
@@ -1808,6 +1831,7 @@ input.paid-other {
   z-index: 20;
   display: grid;
   min-width: 200px;
+  max-width: calc(100vw - 2 * var(--space-4));
   padding: 6px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -1973,7 +1997,7 @@ input.paid-other {
 }
 
 .person-summary {
-  margin: 0;
+  margin: var(--space-3) 0 0;
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
@@ -1990,7 +2014,58 @@ input.paid-other {
 }
 
 @media (max-width: 600px) {
+  /* The toolbar scrolls away with the page: stuck, it covered a third of a phone screen. */
+  .section-heading {
+    position: static;
+    flex-direction: row;
+  }
+
+  .section-heading > label:first-child {
+    flex: 1 1 100%;
+  }
+
+  /* A clean 2x2 overview. The flex rule above (.stats) comes after the earlier phone rule and beat it, which
+     wrapped the four numbers 3 + 1. */
+  .stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-3) var(--space-4);
+  }
+
+  .stats .stat-warning {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  /* One sideways-scrolling row of chips, with no scrollbar. The scroller clips what's outside it, so padding (taken
+     back by the negative margin) leaves room for the 3px focus outline and its 3px offset. */
+  #status-chips {
+    /* Full width plus the 12px the margins take back, so the row still fills its line on its own. */
+    flex: 1 1 calc(100% + 12px);
+    min-width: 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 6px;
+    margin: -6px;
+  }
+
+  #status-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  #status-chips .chip {
+    flex: none;
+  }
+
+  /* Person and Sort share a row, half width each. */
+  .toolbar-select {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
   .toolbar-select select {
+    min-width: 0;
     min-height: var(--tap-target);
   }
 }
@@ -2075,8 +2150,9 @@ input.paid-other {
     box-shadow: 0 8px 20px var(--shadow-ink-strong);
   }
 
+  /* Room at the end of the page for the tab bar and the + button, plus the home indicator in a Home Screen app. */
   main {
-    padding-bottom: 140px;
+    padding-bottom: calc(140px + env(safe-area-inset-bottom));
   }
 
   .season-strip .hero-actions {
@@ -2617,5 +2693,22 @@ body:has(#season-strip:not([hidden])) .season {
     justify-content: flex-end;
     gap: var(--space-2);
     text-align: right;
+  }
+
+  /* Person and status chips: the span is what you see and tap, so it carries the 44px. This block comes after
+     the chip rules so display wins. */
+  .person-chip span,
+  .segment span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--tap-target);
+  }
+
+  /* The lookup panel (step 2) clears the notch and home indicator in a Home Screen app. It's here, after the
+     .lookup-tracker rule that sets its padding, so it isn't overridden. */
+  .lookup-tracker {
+    padding-top: max(var(--space-5), env(safe-area-inset-top));
+    padding-bottom: max(var(--space-5), env(safe-area-inset-bottom));
   }
 }
