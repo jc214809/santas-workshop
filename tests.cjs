@@ -1879,6 +1879,9 @@ async function choicesShown() {
   assert.doesNotMatch(secretText, /Kid bike/);
   assert.match(element('cards').innerHTML, /<h3>Wife<\/h3><small>🔒 Only You · /);
   assert.match(element('cards').innerHTML, /Secret necklace/);
+  assert.match(element('spending-summary').innerHTML, /<h4>🔒 Wife<\/h4>/, 'a hidden person is marked on their Spending card');
+  assert.match(element('spending-summary').innerHTML, /only you can see Wife/);
+  assert.match(element('spending-summary').innerHTML, /<h4>Kid<\/h4>/, 'others are not');
   // An unchanged private half isn't rewritten on the next save.
   const privateWrites = JSON.stringify(privateBooks[privateId]);
   privateBooks[privateId] = JSON.parse(privateWrites);

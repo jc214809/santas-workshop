@@ -74,7 +74,9 @@ function spendingCard({ person, spent, hasBudget, percent, over }) {
   }
   const tooltip = `${person.name}: ${money(spent)} spent${hasBudget ? ` of ${money(person.budget)} budget` : ', no budget set'}`;
   const ring = `<span class="spend-ring" aria-hidden="true" style="background:conic-gradient(${fill} ${degrees.toFixed(1)}deg,var(--border) 0)"><span>${label}</span></span>`;
-  const pick = `<button class="spend-pick" data-filter-person="${esc(person.id)}" aria-label="Show only ${esc(person.name)}’s gifts">${ring}<div><h4>${esc(person.name)}</h4>${detail}</div></button>`;
+  const lock = person.hidden ? '🔒 ' : '';
+  const note = person.hidden ? ` (only you can see ${esc(person.name)})` : '';
+  const pick = `<button class="spend-pick" data-filter-person="${esc(person.id)}" aria-label="Show only ${esc(person.name)}’s gifts${note}">${ring}<div><h4>${lock}${esc(person.name)}</h4>${detail}</div></button>`;
   return `<li class="spend-card${over ? ' over' : ''}" title="${esc(tooltip)}">${pick}</li>`;
 }
 
