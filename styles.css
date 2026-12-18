@@ -2095,6 +2095,11 @@ input.paid-other {
     display: none;
   }
 
+  /* Room under the last section for the tab bar and the + button, so neither covers its Add gift button. */
+  #cards {
+    padding-bottom: calc(3 * var(--space-7) + env(safe-area-inset-bottom));
+  }
+
   .workspace-head nav {
     position: fixed;
     left: 0;
