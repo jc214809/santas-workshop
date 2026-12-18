@@ -10,6 +10,11 @@ const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const WORKBOOK_KEY = 'santas-workshop-workbook-v2:';
 const WORKBOOK_ID = /^[\w-]{15,}$/;
 const DEFAULT_TOKEN_SECONDS = 3600;
+// Remembered sign-in (as in Disney Planning): the account's sub and, for its ~1 hour life, the access token and its scopes, so reopening
+// the app signs in without a click. Sign out forgets it all; a token Google rejects is forgotten but the account kept.
+const SIGN_IN_KEY = 'santas-workshop-sign-in-v1';
+// A kept token with less left than this isn't reused: it would run out moments after the list opens.
+const TOKEN_REUSE_MARGIN_MS = 5 * 60 * 1000;
 
 $('connect').onclick = () => {
   $('sheet-id').value = invitedSheet;
@@ -76,11 +81,13 @@ $('settings-form').onsubmit = event => {
 };
 
 // Which workbook opens: a pasted link, else the one remembered for this account, else a Drive search
-// (findWorkbook), else a new one, created only when the user chooses to.
-async function onSignInToken(result, requested) {
+// (findWorkbook), else a new one, created only when the user chooses to. auto is a page-load sign-in (autoSignIn):
+// it fails quietly, and a kept token that fails falls back once to Google's silent request.
+async function onSignInToken(result, requested, auto = null) {
   if (!signingIn) return;
   if (result.error || !result.access_token) {
-    failSignIn('Google sign-in did not finish. Please try again.');
+    if (auto) failSignIn('');
+    else failSignIn('Google sign-in did not finish. Please try again.');
     return;
   }
   const current = {
@@ -110,15 +117,93 @@ async function onSignInToken(result, requested) {
     }
     if (!current.sheetId) current.sheetId = await createWorkbook(current);
     if (!remote) remote = await readRemote(current);
-    state = remote.rows.length ? decodeRows(remote.rows) : emptyList();
     current.signature = remote.signature;
+    state = await loadLists(current, remote);
     rememberWorkbook(key, current.sheetId);
+    keepSignIn(current, result.scope);
     scheduleExpiry(current);
     finishSignIn(current);
   } catch (error) {
     if (session === current) lock();
-    failSignIn(error.message);
+    if (!auto) failSignIn(error.message);
+    else if (auto === 'kept') {
+      console.warn(`Kept Google token not accepted (${error.message}); asking Google again.`);
+      forgetToken();
+      failSignIn('');
+      autoSignIn();
+    } else {
+      console.warn(`Automatic sign-in failed: ${error.message}`);
+      failSignIn('');
+    }
   }
+}
+
+function keptSignIn() {
+  try {
+    const kept = JSON.parse(localStorage.getItem(SIGN_IN_KEY) || 'null');
+    return kept && typeof kept.sub === 'string' && kept.sub ? kept : null;
+  } catch {
+    return null; // storage blocked or bad JSON: nothing kept
+  }
+}
+function keepSignIn(current, scope) {
+  try {
+    const entry = { sub: current.sub, token: current.token, expiresAt: current.expiresAt, scope: scope || '' };
+    localStorage.setItem(SIGN_IN_KEY, JSON.stringify(entry));
+  } catch {
+    // Storage unavailable: the next visit needs a click.
+  }
+}
+// Google rejected the token (or it was revoked): drop it, keep the account for a silent request next time.
+function forgetToken() {
+  const kept = keptSignIn();
+  try {
+    if (kept) localStorage.setItem(SIGN_IN_KEY, JSON.stringify({ sub: kept.sub }));
+  } catch {
+    // Storage unavailable: nothing kept.
+  }
+}
+// Sign out: no automatic sign-in until the next manual one.
+function forgetSignIn() {
+  try {
+    localStorage.removeItem(SIGN_IN_KEY);
+  } catch {
+    // Storage unavailable: nothing kept.
+  }
+}
+
+// On page load: reopen the remembered account's list without a click. The kept token is used while it has a while to run (no
+// request to Google, so no pop-up on iPhone Safari); otherwise Google is asked silently (prompt none) using the browser's Google
+// session. Skipped for an invite link, or when this account has no remembered workbook, since those need the sign-in dialog.
+function autoSignIn() {
+  const kept = keptSignIn();
+  if (!kept || session || signingIn || invitedSheet || !storedWorkbook(WORKBOOK_KEY + kept.sub)) return;
+  if (!window.google?.accounts?.oauth2) return;
+  signingIn = true;
+  const left = (kept.expiresAt || 0) - Date.now();
+  if (kept.token && left >= TOKEN_REUSE_MARGIN_MS) {
+    return onSignInToken({ access_token: kept.token, expires_in: left / 1000, scope: kept.scope }, '', 'kept');
+  }
+  try {
+    const client = google.accounts.oauth2.initTokenClient({
+      client_id: DEFAULT_CLIENT,
+      scope: `openid ${SHEETS_SCOPE} ${DRIVE_SCOPE}`,
+      include_granted_scopes: false,
+      error_callback: () => failSignIn(''),
+      callback: result => onSignInToken(result, '', 'silent'),
+    });
+    client.requestAccessToken({ prompt: 'none', login_hint: kept.sub });
+  } catch (error) {
+    console.warn(`Automatic sign-in unavailable: ${error.message}`);
+    failSignIn('');
+  }
+}
+
+// The Google sign-in script loads async, possibly after this app's scripts: wait for it (up to GOOGLE_WAIT_MS) before autoSignIn.
+const GOOGLE_WAIT_MS = 10000;
+function whenGoogleReady(run, waited = 0) {
+  if (window.google?.accounts?.oauth2) run();
+  else if (waited < GOOGLE_WAIT_MS) setTimeout(() => whenGoogleReady(run, waited + 100), 100);
 }
 
 // Each Google account on a browser gets its own remembered workbook, keyed by its stable "sub".
@@ -212,5 +297,7 @@ function finishSignIn(current) {
     }
   }
   render();
-  notice('');
+  const warning = privateWarning(current);
+  if (warning) errorNotice(warning);
+  else notice('');
 }

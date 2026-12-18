@@ -25,7 +25,13 @@
     - 404 or `appNotAuthorizedToFile`/`insufficientFilePermissions` → "can only share workbooks it created". `drive.file` only covers files this OAuth client created.
     - 401 → the token is cleared, retry.
   - Needs the Drive API enabled and the `drive.file` scope added in the shared Google Cloud project (README step 8).
-- The token and the list live only in memory (`session`, `state`). `lock()` clears both on sign-out, on a 401, or when the token expires (a timer set from `expires_in`).
+- The list lives only in memory (`state`). `lock()` clears it and `session` on sign-out, on a 401, when the token expires (a timer set from `expires_in`), and on `pagehide`.
+- **Remembered sign-in (`autoSignIn`, as in Disney Planning):** a successful sign-in keeps `{ sub, token, expiresAt, scope }` in `localStorage` under `santas-workshop-sign-in-v1`. On page load (`whenGoogleReady` waits for the async GIS script), if that account has a remembered workbook and there's no invite link, the app signs in without a click:
+  - The kept token, while more than `TOKEN_REUSE_MARGIN_MS` (5 min) is left. No request goes to Google, so there's no pop-up on iPhone Safari. The kept `scope` decides whether Drive was granted.
+  - Otherwise a token request with `prompt: 'none'` and `login_hint` = the sub, which uses the browser's Google session.
+  - Failures are quiet: the app just stays signed out. A kept token that fails is dropped, then the silent request is tried once.
+  - A 401 drops the token but keeps the account (`forgetToken`). **Sign out** forgets both (`forgetSignIn`), so automatic sign-in stops until the next manual one. `pagehide` keeps them.
+  - Trade-off: the token sits in `localStorage` for up to an hour, readable by any script on the page, so `esc()`/`validURL()` matter even more. Anyone using the same browser profile is signed in as you, hidden people included, until you Sign out.
 - The old browser-only key `santas-workshop-v1` must never be read. `tests.cjs` asserts this.
 
 ## Workbook format (`SantaWorkshop!A:B`)
@@ -48,8 +54,19 @@
 - `state` updates only after the write succeeds.
 - Two saves at the same moment can still overlap, because Sheets has no compare-and-set.
 
+## People only you see (`src/google/private.js`)
+
+- A shared workbook can't hide rows from its editors: they can open the Sheet itself. So a recipient with `hidden: true`, and **every gift whose `recipientIds` includes one**, is saved to a second spreadsheet, "Santa’s Workshop – private (only you)", in the signed-in user's Drive. It is never shared. `state` in memory is the merge of both workbooks.
+- **Finding it:** after the shared workbook is read, `loadPrivate` runs a Drive `files.list` for spreadsheets the user owns (`'me' in owners`) with `appProperties` `santasWorkshopPrivateFor` = the shared workbook's ID. This works on any device, because `drive.file` sees files this client created. The name doesn't match the workbook search, so the private file is never offered as a list to open.
+- `current.private` is `{ ready: true, id, signature, ids, body }`, where `id` is `''` until the first hide, or `{ ready: false, reason }` when Drive wasn't granted or the read failed. When it isn't ready, hidden people aren't shown, the editor's "Only I can see this person" box is disabled with the reason, and `savePrivate` **refuses** to save a hidden record. It never writes one to the shared workbook instead. A failed read (Drive granted) shows a sticky warning after sign-in or Sync (`privateWarning`).
+- **Format:** the same as the shared tab, but only `recipients` and `gifts` rows. The private gifts may point at shared people, so `readPrivateRows` doesn't validate them; `mergeLists` validates the merged list. A private gift's link to a shared person who has since been deleted is dropped.
+- **Saving (`saveToSheet`):** `splitList` splits the merged list. The shared half is always written, the private half only when its rows changed (`body`), and the private workbook is created (Drive `files.create`, then the tab is added) on the first hide. Each workbook checks its own signature. Whichever side gains records is written first, so a save cut off between the two leaves a duplicate. `mergeLists` treats a record found in both as private, so nothing is lost and nothing hidden is shown.
+- Every person does this for themselves: a co-editor can hide people in their own private workbook too.
+- **Limits:** gifts saved to the shared workbook before someone was hidden stay in that Sheet's version history, which editors can open (the help text says so). A gift for a hidden person and a shared person shows only in the owner's view, so the shared person's totals differ between views. The JSON export includes hidden people. The watchlist is never private. `checkForRemoteChanges` only watches the shared workbook.
+
 ## Validation (`validate`)
 
+- Recipients keep `hidden: true` only when it's set (see above).
 - `version: 1`, at most 500 recipients, and at most 5,000 gifts + watchlist items. IDs must be unique.
 - Prices are `null` or a finite number from 0 to 1e9. `null` means unknown, and `0` is a real zero.
 - Gifts store `recipientIds`, a de-duplicated list of recipient IDs. An empty list means **Up for grabs**. Every ID must reference a recipient. Rows from before shared gifts have a single `recipientId` (`null` or an ID). `validate()` converts them on load, and the next save writes `recipientIds`. Watchlist items have neither.

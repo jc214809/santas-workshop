@@ -49,8 +49,21 @@ function recipientFields(person) {
   return (
     input('Name', 'name', person?.name ?? '', 'text', 'required maxlength="200"') +
     moneyInput('Budget', 'budget', person?.budget, 'For Christmas. Leave blank if unknown.') +
+    hiddenField(person) +
     (person ? personSummary(person) : '')
   );
+}
+
+// "Only I can see this person": saved to your private workbook (src/google/private.js), so people you share the
+// list with never get it. Off, with the reason, when the private workbook couldn't be checked at sign-in.
+function hiddenField(person) {
+  const status = session.private;
+  const checked = person?.hidden ? ' checked' : '';
+  const disabled = status?.ready ? '' : ' disabled';
+  const help = status?.ready
+    ? 'They and their gifts are saved to a separate Google Sheet in your Drive that isn’t shared, so people you share this list with won’t see them. A gift that includes them is hidden too, even if it’s also for someone else. Gifts saved before you hide someone can still show in the shared Sheet’s version history.'
+    : `${esc(status?.reason || 'Your private workbook isn’t available.')} Sign in again and allow Google Drive to hide people.`;
+  return `<div class="field"><label class="pick"><input type="checkbox" name="hidden" value="yes" aria-describedby="hint-hidden"${checked}${disabled}> Only I can see this person</label><p id="hint-hidden" class="help">${help}</p></div>`;
 }
 
 // "3 gifts · 2 bought · $137.00 spent of $150": their share of shared gifts, as on the spending card.
@@ -95,7 +108,7 @@ function personChips(name, selectedIds) {
   const chips = state.recipients
     .map(
       person =>
-        `<label class="person-chip"><input type="checkbox" name="${name}" value="${esc(person.id)}" ${selectedIds.includes(person.id) ? 'checked' : ''}><span>${esc(person.name)}</span></label>`
+        `<label class="person-chip"><input type="checkbox" name="${name}" value="${esc(person.id)}" ${selectedIds.includes(person.id) ? 'checked' : ''}><span>${person.hidden ? '🔒 ' : ''}${esc(person.name)}</span></label>`
     )
     .join('');
   return `<div class="person-chips">${chips}</div>`;
@@ -212,8 +225,11 @@ async function saveEditor(overrides = {}) {
   const { kind, id } = editing;
   item.id = id || crypto.randomUUID();
   const numberOrNull = key => (item[key] === '' ? null : Number(item[key]));
-  if (kind === 'recipient') item.budget = numberOrNull('budget');
-  else {
+  if (kind === 'recipient') {
+    item.budget = numberOrNull('budget');
+    if (data.getAll('hidden').includes('yes')) item.hidden = true;
+    else delete item.hidden;
+  } else {
     item.paid = numberOrNull('paid');
     item.target = numberOrNull('target');
     // The form has no icon field: keep the gift's existing emoji (rows without a photo show it), else 🎁.

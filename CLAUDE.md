@@ -54,7 +54,7 @@ Read the note before changing its area. Update it in the same PR.
 | Area | Note |
 | --- | --- |
 | Product link lookup: Worker, allowlist, extraction, Target rendered price, client tracker, add from screenshot (Tesseract.js) | `docs/dev/product-lookup.md` |
-| Google sign-in, finding the workbook in Drive, workbook format, save/conflict flow | `docs/dev/sheets-storage.md` |
+| Google sign-in, finding the workbook in Drive, workbook format, save/conflict flow, hidden people (private workbook) | `docs/dev/sheets-storage.md` |
 | UI refresh: design tokens, buttons, dialogs, layout, list rows, add/edit flows (phased plan) | `docs/dev/ui-plan.md` |
 
 ## File map
@@ -73,6 +73,7 @@ Read the note before changing its area. Update it in the same PR.
 | `src/screenshot/photo-finder.js` | Product photos in a screenshot (`findPhotoBoxes`, `cropPhotos`) |
 | `src/screenshot/reader.js` | Tesseract loading, `readScreenshot`, screenshot choices, paste/drop |
 | `src/google/sheets.js` | `googleRequest`, `readRemote`, `decodeRows`, `syncTask`, `saveToSheet` |
+| `src/google/private.js` | People only you see: the never-shared private workbook (`loadLists`, `splitList`, `mergeLists`, `savePrivate`) |
 | `src/google/signin.js` | Connect dialog and token flow (`onSignInToken`); scopes and `DEFAULT_CLIENT` |
 | `src/google/invite.js`, `src/google/workbook-search.js` | Invite links; finding the workbook in Drive (`findWorkbook`, `chooseWorkbook`) |
 | `src/google/sharing.js` | Add editor (`addEditor`, `driveRequest`) |
