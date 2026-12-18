@@ -80,23 +80,39 @@ function spendingCard({ person, spent, hasBudget, percent, over }) {
   return `<li class="spend-card${over ? ' over' : ''}" title="${esc(tooltip)}">${pick}</li>`;
 }
 
-// One overview row: money first, then progress. Unknown prices show only when there are some.
+// The overview card: money first (spent and what's left), a bar for spent against the total budget, then the gift
+// counts. Unknown prices show only when there are some.
 function renderStats() {
   const overall = totals(state.gifts);
   const purchased = state.gifts.filter(bought).length;
   const budgeted = spendingRows().filter(row => row.hasBudget);
   const budget = budgeted.reduce((sum, row) => sum + row.person.budget, 0);
   const left = budgeted.reduce((sum, row) => sum + Math.max(0, row.person.budget - row.spent), 0);
-  const stat = (value, label) => `<div class="stat"><strong>${value}</strong><small>${label}</small></div>`;
+  const stat = (value, label, kind) =>
+    `<div class="stat stat-${kind}"><strong>${value}</strong><small>${label}</small></div>`;
   const unknown = overall.unknown
     ? `<p class="stat-warning">⚠ ${plural(overall.unknown, 'paid price')} unknown</p>`
     : '';
   $('stats').innerHTML =
-    stat(money(overall.spent), budgeted.length ? `Spent of ${wholeMoney(budget)} budget` : 'Spent') +
-    stat(budgeted.length ? money(left) : '—', 'Left to spend') +
-    stat(`${purchased} of ${state.gifts.length}`, 'Gifts bought') +
-    stat(state.gifts.length - purchased, 'Still to find') +
+    '<div class="stats-money">' +
+    stat(money(overall.spent), budgeted.length ? `Spent of ${wholeMoney(budget)} budget` : 'Spent', 'spent') +
+    stat(budgeted.length ? money(left) : '—', 'Left to spend', 'left') +
+    '</div>' +
+    overviewBar(overall.spent, budget) +
+    '<div class="stats-counts">' +
+    stat(`${purchased} of ${state.gifts.length}`, 'Gifts bought', 'count') +
+    stat(state.gifts.length - purchased, 'Still to find', 'count') +
+    '</div>' +
     unknown;
+}
+
+// Spent against the whole budget. Past 100% the bar fills and turns red, and the label says so in words.
+function overviewBar(spent, budget) {
+  if (!budget) return '';
+  const used = Math.round((spent / budget) * 100);
+  const over = spent > budget;
+  const label = over ? `${used}% of budget used · over budget` : `${used}% of budget used`;
+  return `<div class="stats-bar${over ? ' over' : ''}" role="img" aria-label="${label}"><span style="width:${Math.min(100, used)}%"></span></div>`;
 }
 
 // "Christmas 2026 · 27 days to go"; after Dec 25 it counts down to next year's.

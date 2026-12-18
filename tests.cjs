@@ -290,7 +290,7 @@ assert.ok(scripts.length > 5, 'index.html lists the src/ scripts');
 for (const file of scripts)
   vm.runInContext(fs.readFileSync(__dirname + '/' + file, 'utf8'), context, { filename: file });
 vm.runInContext(
-  '\n globalThis.test={icon,openDialog,validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null},christmasCountdown,ringColor,advanceStatus,priceText,giftHTML,sortGifts,budgetBar,saveEditor,onEditorInput,showFieldError,clearFieldError,mergeLists,autoSignIn,currentState:()=>state,currentSession:()=>session};',
+  '\n globalThis.test={icon,openDialog,validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null},christmasCountdown,ringColor,advanceStatus,priceText,giftHTML,sortGifts,budgetBar,saveEditor,onEditorInput,showFieldError,clearFieldError,overviewBar,mergeLists,autoSignIn,currentState:()=>state,currentSession:()=>session};',
   context
 );
 
@@ -658,6 +658,11 @@ async function choicesShown() {
   assert.match(element('stats').innerHTML, /<strong>\$120\.00<\/strong><small>Spent of \$180 budget<\/small>/);
   assert.match(element('stats').innerHTML, /<strong>\$60\.00<\/strong><small>Left to spend<\/small>/);
   assert.match(element('stats').innerHTML, /<strong>\d+ of \d+<\/strong><small>Gifts bought<\/small>/);
+  // The overview card: money on top, then a bar for spent against the whole budget, then the counts.
+  assert.match(
+    element('stats').innerHTML,
+    /^<div class="stats-money">[^]*<\/div><div class="stats-bar" role="img" aria-label="67% of budget used"><span style="width:67%"><\/span><\/div><div class="stats-counts">/
+  );
   assert.match(
     cardOf('Mom'),
     /conic-gradient\(var\(--success\) 216\.0deg[^]*<span>60%<\/span>[^]*\$60\.00 of \$100<\/p><p>\$40\.00 left/
@@ -685,6 +690,12 @@ async function choicesShown() {
   assert.equal(await saveToSheet(noBudgets, 'Saved'), true);
   assert.equal(chart.hidden, false);
   assert.match(element('stats').innerHTML, /<strong>—<\/strong><small>Left to spend<\/small>/);
+  assert.doesNotMatch(element('stats').innerHTML, /stats-bar/, 'no budgets, no bar');
+  // Over the whole budget: the bar fills, turns red, and says so in words.
+  assert.equal(
+    context.test.overviewBar(200, 150),
+    '<div class="stats-bar over" role="img" aria-label="133% of budget used · over budget"><span style="width:100%"></span></div>'
+  );
   assert.match(cardOf('Mom'), /\$60\.00 spent · no budget/);
   assert.doesNotMatch(chart.innerHTML, /left<\/p>/);
   // Ring colours: green under 80%, gold from 80 to 100%, red over 100%.
