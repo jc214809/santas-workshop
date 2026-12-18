@@ -2015,6 +2015,19 @@ input.paid-other {
     flex: 1 1 100%;
   }
 
+  /* A clean 2x2 overview. The flex rule above (.stats) comes after the earlier phone rule and beat it, which
+     wrapped the four numbers 3 + 1. */
+  .stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-3) var(--space-4);
+  }
+
+  .stats .stat-warning {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
   /* One sideways-scrolling row of chips, with no scrollbar. */
   #status-chips {
     flex: 1 1 100%;
