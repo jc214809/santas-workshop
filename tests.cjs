@@ -345,6 +345,7 @@ async function choicesShown() {
   const html = fs.readFileSync(__dirname + '/index.html', 'utf8');
   // Elements render() writes to must exist in the page (the fake DOM here would invent them).
   for (const id of ['add-link-label', 'stats', 'spending-summary', 'status-chips', 'account-toggle', 'person-field', 'person-select', 'sort-select', 'sync-now', 'share-list']) assert.match(html, new RegExp(`id="${id}"`), id);
+  assert.match(html, /name="viewport" content="[^"]*viewport-fit=cover/, 'viewport-fit=cover so env(safe-area-inset-*) works on iPhone');
   const icons = [
     ...html.matchAll(/<link rel="(?:icon|apple-touch-icon)" href="([^"]+)"/g),
     ...html.matchAll(/<img class="brand-icon" src="([^"]+)"/g),
