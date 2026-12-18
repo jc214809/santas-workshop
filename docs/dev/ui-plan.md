@@ -64,6 +64,7 @@ Phase 1 notes: the tree illustration keeps its literal pixel geometry (colours a
   - Still to find.
   - Unknown prices only when there are any, shown as a warning chip.
   - Drop "N over / N not started".
+  - **Overview card** (`renderStats`, `overviewBar`): one white card, the same at every width. Spent and Left to spend are on top, with Left right-aligned. Below them, a bar shows spent against the total of the set budgets. Past 100% it fills and turns `--danger`, and its label says "over budget". There's no bar when nobody has a budget. Gifts bought and Still to find sit on a quieter row under a divider.
 - ✅ **Spending:** a sticky sidebar beside the list above 900 px (CSS `:has()`), above the list from 601 to 900 px, its own tab on phones.
   - **Rings:** green under 80%, gold (warning) from 80 to 100%, red over 100%.
   - **Amounts:** whole dollars when round.
@@ -141,7 +142,7 @@ A review at iPhone 14 Pro (393 px) and 17 Pro (402 px) widths led to these chang
 - **Header on one row.** Account sits at the right of the brand's row (not full width), so its menu opens inside the screen. "Changed elsewhere" plus Sync may wrap to a second row rather than clip.
 - **Toolbar doesn't stick.** `.section-heading` is static on phones. Status chips are one row that scrolls sideways (no scrollbar), and Person and Sort share a row.
 - **16px fields and 44px targets.** Inputs, selects and textareas are 16px (iOS Safari zooms smaller ones on focus) and at least 44px tall. Checkbox rows, person chips and status segments are 44px tall. The rules use `:is()` so they beat `.toolbar-select select`.
-- **2x2 overview.** A later `.stats` flex rule had overridden the phone grid; the phone block now restores it.
+- **2x2 overview.** Replaced by the overview card (see Overview above). The old `.stats`/`.stat` rules and their phone overrides are gone.
 - **FAB clearance.** `main`'s phone bottom padding (140px, which already cleared the tab bar and + button) now adds `env(safe-area-inset-bottom)`.
 - **Safe areas.** `viewport-fit=cover` is in the viewport meta, so `env(safe-area-inset-*)` is real on iPhone. The top bar, full-screen dialogs and the lookup panel clear the notch, and `.dialog-actions` clears the home indicator. `body` pads by the left/right insets so landscape content stays beside the notch. Code-only: the desktop preview frame can't show insets (see ROADMAP "Live UI on a phone").
 - **Everywhere:** a gap above the person summary in the person editor, and a lock on a hidden person's Spending card.
