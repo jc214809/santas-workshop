@@ -1593,9 +1593,11 @@ input.paid-other {
     margin-left: auto;
   }
 
+  /* Account sits at the right of the brand's row, so its menu opens inside the screen. */
   .topbar .account-actions {
-    width: 100%;
-    justify-content: flex-start;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-left: auto;
   }
 
   main {
@@ -1808,6 +1810,7 @@ input.paid-other {
   z-index: 20;
   display: grid;
   min-width: 200px;
+  max-width: calc(100vw - 2 * var(--space-4));
   padding: 6px;
   background: var(--surface);
   border: 1px solid var(--border);
