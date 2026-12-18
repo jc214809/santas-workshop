@@ -46,6 +46,8 @@ function validate(data) {
     id: uniqueId(person.id),
     name: text(person.name, 200),
     budget: price(person.budget),
+    // Only you see a hidden person: they and their gifts are saved to your private workbook (src/google/private.js).
+    ...(person.hidden === true ? { hidden: true } : {}),
   }));
   const recipientIdSet = new Set(recipients.map(person => person.id));
 

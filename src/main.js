@@ -24,6 +24,7 @@ function clearFilters() {
   $('search').value = '';
   statusFilter = 'all';
   render();
+  whenGoogleReady(autoSignIn);
 }
 // A focused row opens with Enter or Space, like a button.
 $('cards').onkeydown = event => {
@@ -36,6 +37,7 @@ $('cards').onkeydown = event => {
 // Crossing the phone width moves the spending summary between its own tab and the top of the list.
 window.matchMedia?.('(max-width: 600px)').addEventListener?.('change', () => {
   if (isConnected()) render();
+  whenGoogleReady(autoSignIn);
 });
 
 document.querySelectorAll('[data-view]').forEach(button => {
@@ -46,6 +48,7 @@ document.querySelectorAll('[data-view]').forEach(button => {
     personFilter = null;
     $('search').value = '';
     render();
+    whenGoogleReady(autoSignIn);
   };
 });
 $('search').oninput = render;
@@ -56,11 +59,13 @@ $('status-chips').onclick = event => {
   if (!chip) return;
   statusFilter = chip.dataset.status;
   render();
+  whenGoogleReady(autoSignIn);
 };
 $('person-select').onchange = () => setPersonFilter($('person-select').value || null);
 $('sort-select').onchange = () => {
   sortOrder = $('sort-select').value;
   render();
+  whenGoogleReady(autoSignIn);
 };
 $('spending-summary').onclick = event => {
   const card = event.target.closest('[data-filter-person]');
@@ -75,6 +80,7 @@ function setPersonFilter(id) {
     markView();
   }
   render();
+  whenGoogleReady(autoSignIn);
 }
 
 $('fab').onclick = () => $('add-link').onclick();
@@ -138,14 +144,19 @@ $('import-file').onchange = async event => {
 $('load-shared').onclick = $('sync-now').onclick = () =>
   syncTask(async current => {
     const remote = await readRemote(current);
-    state = remote.rows.length ? decodeRows(remote.rows) : emptyList();
+    const next = await loadLists(current, remote);
+    if (current !== session) return;
     current.signature = remote.signature;
+    state = next;
     remoteChanged = false;
-    notice('Synced with your Google Sheet.');
+    const warning = privateWarning(current);
+    if (warning) errorNotice(warning);
+    else notice('Synced with your Google Sheet.');
   });
 
 $('disconnect').onclick = () => {
   if (!busy) {
+    forgetSignIn();
     lock();
     notice('');
   }
@@ -161,3 +172,4 @@ window.addEventListener('pagehide', () => {
 });
 
 render();
+whenGoogleReady(autoSignIn);

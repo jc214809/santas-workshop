@@ -24,6 +24,7 @@ async function googleRequest(current, url, options = {}) {
   });
   if (current !== session) throw Error('Your Google session ended.');
   if (response.status === 401 || Date.now() >= current.expiresAt) {
+    if (response.status === 401) forgetToken();
     lock();
     throw Error('Your Google session expired. Sign in again to open your list.');
   }
@@ -37,17 +38,23 @@ async function googleRequest(current, url, options = {}) {
 }
 
 // A Sheets API call on the session's workbook (or the spreadsheets collection when there's no workbook yet).
-function sheets(current, path, options) {
-  const id = current.sheetId ? '/' + encodeURIComponent(current.sheetId) : '';
+// sheetId defaults to the shared workbook; the private workbook passes its own.
+function sheets(current, path, options, sheetId = current.sheetId) {
+  const id = sheetId ? '/' + encodeURIComponent(sheetId) : '';
   return googleRequest(current, 'https://sheets.googleapis.com/v4/spreadsheets' + id + path, options);
 }
 
 // The SantaWorkshop tab's properties and rows; signature is the rows as JSON, for spotting changes made elsewhere.
-async function readRemote(current) {
-  const meta = await sheets(current, '?fields=sheets.properties(title,sheetId,gridProperties(rowCount))');
+async function readRemote(current, sheetId = current.sheetId) {
+  const meta = await sheets(
+    current,
+    '?fields=sheets.properties(title,sheetId,gridProperties(rowCount))',
+    undefined,
+    sheetId
+  );
   const tab = meta.sheets?.find(sheet => sheet.properties.title === 'SantaWorkshop')?.properties;
   if (!tab) return { tab: null, rows: [], signature: '' };
-  const data = await sheets(current, '/values/' + encodeURIComponent("'SantaWorkshop'!A:B"));
+  const data = await sheets(current, '/values/' + encodeURIComponent("'SantaWorkshop'!A:B"), undefined, sheetId);
   const rows = data.values || [];
   return { tab, rows, signature: JSON.stringify(rows) };
 }
@@ -101,31 +108,56 @@ async function syncTask(task) {
   }
 }
 
-// Writes the whole list, but only if the tab still holds what was last read (Sheets has no compare-and-set,
-// so two saves at the same moment can still overlap). The open list changes only after the write succeeds.
+// Writes the whole list, but only if each workbook still holds what was last read (Sheets has no compare-and-set,
+// so two saves at the same moment can still overlap). The open list changes only after the writes succeed.
+// Hidden people and their gifts go to the private workbook (src/google/private.js), the rest to the shared one.
+// Whichever side gains records is written first, so a save cut off between the two writes leaves a duplicate
+// (which mergeLists resolves as private) rather than losing anything or showing a hidden gift to others.
 // The header shows "Saving…" meanwhile; the toast confirms, with an optional action (Undo after a delete).
 async function saveToSheet(next, message, action = null) {
   return syncTask(async current => {
     if ($('editor').open) $('edit-status').textContent = 'Saving to Google Sheets…';
     const snapshot = validate(next);
+    const { shared, mine } = splitList(snapshot);
     const remote = await readRemote(current);
     if (remote.signature !== current.signature) {
       remoteChanged = true;
       throw Error('Your Google Sheet changed elsewhere. Sync, then reapply your changes.');
     }
-    const rows = encodeRows(snapshot);
-    // Rows past the new list's end are cleared (written empty) when the old list was longer.
-    const count = Math.max(rows.length, remote.rows.length);
-    const requests = remote.tab
-      ? updateTabRequests(remote.tab, rows, count)
-      : [writeRows(await addWorkbookTab(current, count), rows, count)];
-    await sheets(current, ':batchUpdate', { method: 'POST', body: JSON.stringify({ requests }) });
+    const rows = encodeRows(shared);
+    const saveShared = () =>
+      writeWorkbook(current, current.sheetId, rows, remote, () => {
+        current.signature = '[]';
+      });
+    const known = current.private?.ids || new Set();
+    const privateGains = [...recordIds(mine)].some(id => !known.has(id));
+    if (privateGains) {
+      await savePrivate(current, mine);
+      await saveShared();
+    } else {
+      await saveShared();
+      await savePrivate(current, mine);
+    }
     if (current !== session) return;
     current.signature = JSON.stringify(rows);
     remoteChanged = false;
     state = snapshot;
     notice(message, { action });
   });
+}
+
+// Rewrites one workbook's tab, adding the tab first if it's missing (onTabAdded records its empty signature).
+// Rows past the new list's end are cleared (written empty) when the old list was longer.
+async function writeWorkbook(current, sheetId, rows, remote, onTabAdded) {
+  const count = Math.max(rows.length, remote.rows.length);
+  let requests;
+  if (remote.tab) requests = updateTabRequests(remote.tab, rows, count);
+  else {
+    const tabId = await addWorkbookTab(current, count, sheetId);
+    onTabAdded();
+    requests = [writeRows(tabId, rows, count)];
+  }
+  await sheets(current, ':batchUpdate', { method: 'POST', body: JSON.stringify({ requests }) }, sheetId);
 }
 
 // When the tab comes back into view, one read spots edits made elsewhere (another device, or the Sheet itself) so the
@@ -149,13 +181,14 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // Adds the SantaWorkshop tab with its own sheet ID, distinct from the default first tab. Returns that ID.
-async function addWorkbookTab(current, count) {
+async function addWorkbookTab(current, count, sheetId) {
   const tab = { title: 'SantaWorkshop', gridProperties: { rowCount: Math.max(MIN_TAB_ROWS, count), columnCount: 2 } };
-  const added = await sheets(current, ':batchUpdate', {
-    method: 'POST',
-    body: JSON.stringify({ requests: [{ addSheet: { properties: tab } }] }),
-  });
-  current.signature = '[]';
+  const added = await sheets(
+    current,
+    ':batchUpdate',
+    { method: 'POST', body: JSON.stringify({ requests: [{ addSheet: { properties: tab } }] }) },
+    sheetId
+  );
   return added.replies[0].addSheet.properties.sheetId;
 }
 

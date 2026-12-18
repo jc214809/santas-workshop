@@ -211,7 +211,9 @@ function recipientHead(person, gifts, folded) {
   const toggle = `<button class="icon-btn" data-collapse="${esc(key)}" aria-expanded="${!folded}" aria-label="${folded ? 'Show' : 'Hide'} ${esc(person.name)}’s gifts">${folded ? '▸' : '▾'}</button>`;
   const counts = titleCase(`${plural(gifts.length, 'gift')} · ${gifts.filter(bought).length} bought`);
   const bar = budgetBar(person, totals(gifts, person.id).spent);
-  return `<div class="recipient-head"><span class="avatar" aria-hidden="true">${avatar}</span><div class="recipient-name"><h3>${esc(person.name)}</h3><small>${counts}</small></div>${bar}${editButton}${toggle}</div>`;
+  // Hidden people come from your private workbook; nobody you share the list with sees this section.
+  const only = person.hidden ? '🔒 Only You · ' : '';
+  return `<div class="recipient-head"><span class="avatar" aria-hidden="true">${avatar}</span><div class="recipient-name"><h3>${esc(person.name)}</h3><small>${only}${counts}</small></div>${bar}${editButton}${toggle}</div>`;
 }
 
 // One person's section (or "Up for grabs" for gifts with no one), or '' when a search/filter hides all their gifts.

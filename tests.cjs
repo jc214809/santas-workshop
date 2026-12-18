@@ -71,6 +71,12 @@ let ocrText = '';
 let ocrGate = null;
 let ocrWorkers = 0;
 let ocrLoadFails = false;
+// Private workbooks (people only you see): id → rows; `${account}:${sharedId}` → id; Drive searches for them.
+const tokenRequests = [];
+const privateBooks = {};
+const privateLinks = {};
+const privateSearches = [];
+let privateSearchFailure = null;
 const warnings = [];
 const infos = [];
 const docListeners = {};
@@ -189,7 +195,36 @@ const context = vm.createContext({
     let data;
     const workbook = parsed.pathname.split('/')[3];
     if (parsed.hostname === 'openidconnect.googleapis.com') data = { sub: account };
-    else if (goneWorkbooks.has(workbook))
+    else if (parsed.pathname === '/drive/v3/files' && options.method === 'POST') {
+      // Creating the private workbook: an untitled spreadsheet tagged with the shared workbook's ID.
+      const body = JSON.parse(options.body);
+      const id = `private-book-${account}-${Object.keys(privateBooks).length + 1}`;
+      privateLinks[`${account}:${body.appProperties.santasWorkshopPrivateFor}`] = id;
+      privateBooks[id] = [];
+      data = { id, created: body };
+      driveCalls.push({ method: 'POST', path: parsed.pathname, body });
+    } else if (parsed.pathname === '/drive/v3/files' && /appProperties/.test(parsed.searchParams.get('q'))) {
+      const q = parsed.searchParams.get('q');
+      privateSearches.push({ account, q });
+      if (privateSearchFailure)
+        return { ok: false, status: 500, json: async () => ({ error: { message: 'Backend Error' } }) };
+      const id = privateLinks[`${account}:${q.match(/value='([^']+)'/)[1]}`];
+      data = { files: id ? [{ id }] : [] };
+    } else if (workbook?.startsWith('private-book-')) {
+      const book = workbook.split(':')[0];
+      if (parsed.pathname.includes('/values/')) data = { values: privateBooks[book] };
+      else if (parsed.pathname.endsWith(':batchUpdate')) {
+        const { updateCells, addSheet } = JSON.parse(options.body).requests.at(-1);
+        // A new private workbook gets its SantaWorkshop tab first.
+        if (addSheet)
+          return { ok: true, json: async () => ({ replies: [{ addSheet: { properties: { sheetId: 7 } } }] }) };
+        privateBooks[book] = updateCells.rows
+          .map(row => row.values.map(cell => cell.userEnteredValue.stringValue))
+          .filter(row => row.some(Boolean));
+        data = {};
+      } else
+        data = { sheets: [{ properties: { title: 'SantaWorkshop', sheetId: 7, gridProperties: { rowCount: 1000 } } }] };
+    } else if (goneWorkbooks.has(workbook))
       return { ok: false, status: 404, json: async () => ({ error: { message: 'Requested entity was not found.' } }) };
     else if (parsed.pathname === '/drive/v3/files') {
       driveSearches.push({ account, ...Object.fromEntries(parsed.searchParams) });
@@ -237,7 +272,11 @@ context.window.google = context.google = {
             },
           };
         callback = config.callback;
-        return { requestAccessToken() {} };
+        return {
+          requestAccessToken(options) {
+            tokenRequests.push(options || {});
+          },
+        };
       },
       hasGrantedAllScopes: (result, scope) => (result.scope || '').split(' ').includes(scope),
     },
@@ -251,7 +290,7 @@ assert.ok(scripts.length > 5, 'index.html lists the src/ scripts');
 for (const file of scripts)
   vm.runInContext(fs.readFileSync(__dirname + '/' + file, 'utf8'), context, { filename: file });
 vm.runInContext(
-  '\n globalThis.test={icon,openDialog,validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null},christmasCountdown,ringColor,advanceStatus,priceText,giftHTML,sortGifts,budgetBar,saveEditor,onEditorInput,showFieldError,clearFieldError,currentState:()=>state};',
+  '\n globalThis.test={icon,openDialog,validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null},christmasCountdown,ringColor,advanceStatus,priceText,giftHTML,sortGifts,budgetBar,saveEditor,onEditorInput,showFieldError,clearFieldError,mergeLists,autoSignIn,currentState:()=>state,currentSession:()=>session};',
   context
 );
 
@@ -1793,8 +1832,176 @@ async function choicesShown() {
   ocrGate = null;
   assert.equal(form.elements.name.value, 'A private test gift');
   assert.equal(element('lookup-tracker').hidden, true);
+  // People only you see: hidden people and their gifts go to a private workbook that's never shared.
+  element('editor').open = false;
+  element('disconnect').onclick();
+  await signIn('alice', 'old-workbook-for-alice');
+  assert.equal(context.test.currentSession().private.ready, true);
+  assert.equal(context.test.currentSession().private.id, '');
+  const hiddenGift = (id, name, recipientIds) => ({
+    id,
+    name,
+    recipientIds,
+    status: 'Searching',
+    store: '',
+    paid: null,
+    target: 20,
+    url: '',
+    imageUrl: '',
+    notes: '',
+    icon: '🎁',
+  });
+  const family = {
+    version: 1,
+    recipients: [
+      { id: 'kid', name: 'Kid', budget: 50 },
+      { id: 'wife', name: 'Wife', budget: 200, hidden: true },
+    ],
+    gifts: [
+      hiddenGift('g-kid', 'Kid bike', ['kid']),
+      hiddenGift('g-wife', 'Secret necklace', ['wife']),
+      hiddenGift('g-both', 'Secret trip', ['wife', 'kid']),
+    ],
+    watchlist: [],
+  };
+  assert.equal(await saveToSheet(family, 'Saved'), true);
+  const sharedText = JSON.stringify(rows);
+  assert.doesNotMatch(sharedText, /wife|Wife|Secret/, 'nothing hidden reaches the shared workbook');
+  assert.match(sharedText, /Kid bike/);
+  const privateId = privateLinks['alice:old-workbook-for-alice'];
+  assert.ok(privateId, 'a private workbook was created, tagged with the shared workbook');
+  const privateCreate = driveCalls.find(call => call.method === 'POST' && call.path === '/drive/v3/files');
+  assert.equal(privateCreate.body.mimeType, 'application/vnd.google-apps.spreadsheet');
+  assert.match(privateCreate.body.name, /private/);
+  const secretText = JSON.stringify(privateBooks[privateId]);
+  assert.match(secretText, /Secret necklace/);
+  assert.match(secretText, /Secret trip/, 'a gift that includes a hidden person is hidden too');
+  assert.doesNotMatch(secretText, /Kid bike/);
+  assert.match(element('cards').innerHTML, /<h3>Wife<\/h3><small>🔒 Only You · /);
+  assert.match(element('cards').innerHTML, /Secret necklace/);
+  // An unchanged private half isn't rewritten on the next save.
+  const privateWrites = JSON.stringify(privateBooks[privateId]);
+  privateBooks[privateId] = JSON.parse(privateWrites);
+  const unchanged = JSON.parse(JSON.stringify(context.test.currentState()));
+  unchanged.gifts[0].name = 'Kid scooter';
+  assert.equal(await saveToSheet(unchanged, 'Saved'), true);
+  assert.equal(JSON.stringify(privateBooks[privateId]), privateWrites);
+
+  // Someone else signed in to the shared workbook never sees the hidden person or their gifts.
+  element('disconnect').onclick();
+  await signIn('wifey', 'old-workbook-for-alice');
+  assert.doesNotMatch(element('cards').innerHTML, /Wife|Secret/);
+  assert.match(element('cards').innerHTML, /Kid scooter/);
+  assert.deepEqual([...context.test.currentState().recipients.map(person => person.id)], ['kid']);
+
+  // Back as the owner on any device: the private workbook is found through Drive and merged in.
+  element('disconnect').onclick();
+  await signIn('alice', 'old-workbook-for-alice');
+  assert.equal(context.test.currentSession().private.id, privateId);
+  assert.match(element('cards').innerHTML, /Secret trip/);
+  assert.equal(context.test.currentState().recipients.find(person => person.id === 'wife').hidden, true);
+
+  // The person editor offers the switch, and the gift picker marks hidden people.
+  context.test.openEditor('recipient', 'wife');
+  assert.match(element('fields').innerHTML, /name="hidden" value="yes" aria-describedby="hint-hidden" checked>/);
+  assert.match(element('fields').innerHTML, /version history/);
+  element('editor').open = false;
+  context.test.openEditor('gifts', 'g-kid');
+  assert.match(element('fields').innerHTML, /<span>🔒 Wife<\/span>/);
+  element('editor').open = false;
+
+  // Unhiding from the editor moves them back to the shared workbook (written first, so nothing is lost).
+  context.test.openEditor('recipient', 'wife');
+  form.elements = { name: field('Wife'), budget: field('200') };
+  assert.equal(await context.test.saveEditor(), true);
+  assert.match(JSON.stringify(rows), /Secret necklace/);
+  assert.doesNotMatch(JSON.stringify(privateBooks[privateId]), /Secret/);
+  assert.equal('hidden' in context.test.currentState().recipients.find(person => person.id === 'wife'), false);
+  // …and hiding again from the editor moves them out.
+  context.test.openEditor('recipient', 'wife');
+  form.elements = { name: field('Wife'), budget: field('200'), hidden: field('yes') };
+  assert.equal(await context.test.saveEditor(), true);
+  assert.doesNotMatch(JSON.stringify(rows), /Secret|"wife"/);
+  assert.match(JSON.stringify(privateBooks[privateId]), /Secret necklace/);
+
+  // A save cut off between the two writes leaves a record in both; it counts as private.
+  const inBoth = context.test.mergeLists(
+    {
+      version: 1,
+      recipients: [{ id: 'wife', name: 'Wife', budget: null }],
+      gifts: [hiddenGift('g', 'Dup', ['wife'])],
+      watchlist: [],
+    },
+    {
+      version: 1,
+      recipients: [{ id: 'wife', name: 'Wife', budget: null }],
+      gifts: [hiddenGift('g', 'Dup', ['wife', 'gone'])],
+      watchlist: [],
+    }
+  );
+  assert.equal(inBoth.recipients.length, 1);
+  assert.equal(inBoth.recipients[0].hidden, true);
+  assert.deepEqual([...inBoth.gifts[0].recipientIds], ['wife'], 'a link to a deleted shared person is dropped');
+
+  // The private workbook can't be read: the shared list still opens, with a warning, hiding is off, and a
+  // hidden person is never written to the shared workbook instead.
+  privateSearchFailure = true;
+  element('disconnect').onclick();
+  await signIn('alice', 'old-workbook-for-alice');
+  assert.equal(element('workspace').hidden, false);
+  assert.match(element('notice').textContent, /couldn’t open your private workbook.*hiding is off/);
+  assert.doesNotMatch(element('cards').innerHTML, /Secret/);
+  context.test.openEditor('recipient', 'kid');
+  assert.match(element('fields').innerHTML, /name="hidden"[^>]* disabled>/);
+  element('editor').open = false;
+  const sharedBefore = JSON.stringify(rows);
+  const leaky = JSON.parse(JSON.stringify(context.test.currentState()));
+  leaky.recipients[0].hidden = true;
+  assert.equal(await saveToSheet(leaky, 'Saved'), false);
+  assert.equal(JSON.stringify(rows), sharedBefore);
+  assert.match(element('notice').textContent, /Hidden people can’t be saved/);
+  privateSearchFailure = null;
+
+  // Remembered sign-in (as in Disney Planning): a successful sign-in keeps the account and its token for its hour.
+  element('editor').open = false;
+  element('disconnect').onclick();
+  assert.equal(storage.has('santas-workshop-sign-in-v1'), false, 'Sign out forgets the remembered sign-in');
+  await signIn('alice', 'old-workbook-for-alice');
+  const keptEntry = JSON.parse(storage.get('santas-workshop-sign-in-v1'));
+  assert.equal(keptEntry.sub, 'alice');
+  assert.equal(keptEntry.token, 'account-token');
+  assert.equal(keptEntry.scope, SIGN_IN_SCOPES);
+  // Leaving the page signs out of this page but keeps the remembered sign-in; reopening uses the kept token, with no Google request.
+  vm.runInContext('lock()', context);
+  const requestsBefore = tokenRequests.length;
+  await context.test.autoSignIn();
+  assert.equal(element('workspace').hidden, false);
+  assert.equal(tokenRequests.length, requestsBefore);
+  assert.match(element('cards').innerHTML, /Secret necklace/, 'Drive scope from the kept token still loads hidden people');
+  // A kept token about to run out isn't reused: Google is asked silently for the same account.
+  vm.runInContext('lock()', context);
+  storage.set('santas-workshop-sign-in-v1', JSON.stringify({ ...keptEntry, expiresAt: Date.now() + 60000 }));
+  context.test.autoSignIn();
+  assert.deepEqual({ ...tokenRequests.at(-1) }, { prompt: 'none', login_hint: 'alice' });
+  await callback({ access_token: 'account-token', expires_in: 3600, scope: SIGN_IN_SCOPES });
+  assert.equal(element('workspace').hidden, false);
+  // A silent request Google refuses (no Google session) leaves the app signed out, quietly.
+  vm.runInContext('lock()', context);
+  storage.set('santas-workshop-sign-in-v1', JSON.stringify({ sub: 'alice' }));
+  context.test.autoSignIn();
+  await callback({ error: 'interaction_required' });
+  assert.equal(element('workspace').hidden, true);
+  assert.equal(element('sign-in-status').textContent, '');
+  // No automatic sign-in for an account with no remembered workbook, or after Sign out.
+  storage.set('santas-workshop-sign-in-v1', JSON.stringify({ sub: 'nobody' }));
+  const requestsNow = tokenRequests.length;
+  context.test.autoSignIn();
+  assert.equal(tokenRequests.length, requestsNow);
+  storage.delete('santas-workshop-sign-in-v1');
+  context.test.autoSignIn();
+  assert.equal(tokenRequests.length, requestsNow);
   console.log(
-    'Passed sign-in gating, workbook search at sign-in, Sheets saves, sign-out, account isolation, fetch while editing, link-first add with quick save, link cleanup, invites, add editor, shared gifts and Up for grabs, add from screenshot (file and paste).'
+    'Passed sign-in gating, workbook search at sign-in, Sheets saves, sign-out, account isolation, fetch while editing, link-first add with quick save, link cleanup, invites, add editor, shared gifts and Up for grabs, add from screenshot (file and paste), people only you see, remembered sign-in.'
   );
 })().catch(error => {
   console.error(error);
