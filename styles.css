@@ -1574,6 +1574,12 @@ input.paid-other {
     min-height: var(--tap-target);
   }
 
+  /* iOS Safari zooms the page when a field under 16px gets focus. :is() keeps this above rules like
+     `.toolbar-select select`. */
+  :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+    font-size: var(--text-md);
+  }
+
   .topbar {
     padding: var(--space-4) var(--space-4);
     gap: var(--space-2);
