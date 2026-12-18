@@ -741,6 +741,7 @@ h3 {
   display: flex;
   align-items: baseline;
   gap: var(--space-2);
+  white-space: nowrap;
 }
 
 .stat-count strong {
@@ -2140,6 +2141,51 @@ input.paid-other {
 
   .season-strip .hero-actions {
     display: none;
+  }
+
+  /* A compact overview: the tab bar is fixed to the bottom, so its row (border and padding) would only leave a gap. */
+  .season-strip {
+    margin: var(--space-2) 0;
+  }
+
+  .workspace-head {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+
+  .stats {
+    margin: 0 0 var(--space-2);
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .stat-spent strong,
+  .stat-left strong {
+    font-size: var(--text-lg);
+  }
+
+  .stat small {
+    font-size: var(--text-xs);
+  }
+
+  .stats-bar {
+    height: 6px;
+    margin: var(--space-2) 0;
+  }
+
+  .stats-counts {
+    padding-top: var(--space-2);
+  }
+
+  .stat-count strong {
+    font-size: var(--text-md);
+  }
+
+  .stat-count small {
+    font-size: var(--text-sm);
+  }
+
+  .section-heading {
+    margin-top: 0;
   }
 }
 

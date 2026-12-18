@@ -64,7 +64,7 @@ Phase 1 notes: the tree illustration keeps its literal pixel geometry (colours a
   - Still to find.
   - Unknown prices only when there are any, shown as a warning chip.
   - Drop "N over / N not started".
-  - **Overview card** (`renderStats`, `overviewBar`): one white card, the same at every width. Spent and Left to spend are on top, with Left right-aligned. Below them, a bar shows spent against the total of the set budgets. Past 100% it fills and turns `--danger`, and its label says "over budget". There's no bar when nobody has a budget. Gifts bought and Still to find sit on a quieter row under a divider.
+  - **Overview card** (`renderStats`, `overviewBar`): one white card, the same at every width. Spent and Left to spend are on top, with Left right-aligned. Below them, a bar shows spent against the total of the set budgets. Past 100% it fills and turns `--danger`, and its label says "over budget". There's no bar when nobody has a budget. Gifts bought and Still to find sit on a quieter row under a divider. On phones it's compact: smaller money (`--text-lg`), a 6px bar, counts that never wrap. The empty `.workspace-head` row (its tabs are fixed to the bottom) loses its border and padding, and the toolbar's top margin goes, so the search box sits just under the card.
 - ✅ **Spending:** a sticky sidebar beside the list above 900 px (CSS `:has()`), above the list from 601 to 900 px, its own tab on phones.
   - **Rings:** green under 80%, gold (warning) from 80 to 100%, red over 100%.
   - **Amounts:** whole dollars when round.
