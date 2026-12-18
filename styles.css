@@ -1571,11 +1571,6 @@ input.paid-other {
     padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
   }
 
-  .lookup-tracker {
-    padding-top: max(var(--space-4), env(safe-area-inset-top));
-    padding-bottom: max(var(--space-4), env(safe-area-inset-bottom));
-  }
-
   :root {
     --text-hero: 43px;
     --text-emoji: 36px;
@@ -2106,8 +2101,9 @@ input.paid-other {
     display: none;
   }
 
-  /* Room under the last section for the tab bar and the + button, so neither covers its Add gift button. */
-  #cards {
+  /* Signed in, the page ends with room for the tab bar and the + button, so neither covers the last section or the
+     footer. It goes under the footer (the page's last thing), not the list, which left a gap above the footer. */
+  body:has(#fab:not([hidden])) footer {
     padding-bottom: calc(3 * var(--space-7) + env(safe-area-inset-bottom));
   }
 
@@ -2705,5 +2701,12 @@ body:has(#season-strip:not([hidden])) .season {
     align-items: center;
     justify-content: center;
     min-height: var(--tap-target);
+  }
+
+  /* The lookup panel (step 2) clears the notch and home indicator in a Home Screen app. It's here, after the
+     .lookup-tracker rule that sets its padding, so it isn't overridden. */
+  .lookup-tracker {
+    padding-top: max(var(--space-5), env(safe-area-inset-top));
+    padding-bottom: max(var(--space-5), env(safe-area-inset-bottom));
   }
 }

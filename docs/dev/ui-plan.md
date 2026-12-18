@@ -142,7 +142,7 @@ A review at iPhone 14 Pro (393 px) and 17 Pro (402 px) widths led to these chang
 - **Toolbar doesn't stick.** `.section-heading` is static on phones. Status chips are one row that scrolls sideways (no scrollbar), and Person and Sort share a row.
 - **16px fields and 44px targets.** Inputs, selects and textareas are 16px (iOS Safari zooms smaller ones on focus) and at least 44px tall. Checkbox rows, person chips and status segments are 44px tall. The rules use `:is()` so they beat `.toolbar-select select`.
 - **2x2 overview.** A later `.stats` flex rule had overridden the phone grid; the phone block now restores it.
-- **FAB clearance.** `#cards` has bottom padding so the tab bar and + button never cover the last section's Add gift.
+- **FAB clearance.** Signed in, the footer (the page's last element) has bottom padding, so the tab bar and + button never cover the last section or the footer.
 - **Safe areas.** `viewport-fit=cover` is in the viewport meta, so `env(safe-area-inset-*)` is real on iPhone. The top bar, full-screen dialogs and the lookup panel clear the notch, and `.dialog-actions` clears the home indicator. Code-only: the desktop preview frame can't show insets (see ROADMAP "Live UI on a phone").
 - **Everywhere:** a gap above the person summary in the person editor, and a lock on a hidden person's Spending card.
 
