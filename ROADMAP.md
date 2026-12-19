@@ -5,7 +5,7 @@ Work that's been spotted but not started. Remove an item in the PR that finishes
 ## Checks
 
 - **Real TikTok screenshot.** Since PR #24, every screenshot is read from a grey copy of the image. This should help TikTok's red and pink prices, but it has only been tested on a desktop Frost Buddy screenshot. Try a real TikTok order or product screenshot and check the name, price and photo.
-- **Full-size store-app screenshots.** The 33 store-app shots (Walmart, Dick's, Disney, Home Depot, Best Buy, Sam's, Etsy, Nike) were scored from 281 px wide copies, too small for OCR to read most prices. Rescore them from the full-size originals.
+- **New screenshots for shots that hide the title or price.** 48 shots have a title or price the scorer skips until they’re replaced: pop-ups, prices below the fold, bot-check and error pages, and 13 store-app shots too small to read (all 33 arrived as 281 px copies). The list, with what to take for each, is `~/ranker-shots/needs-new-image.csv` (outside the repo).
 - **Live UI on a phone.** Check the person headers on a real phone: the pine band, the budget bar colours (white, gold within $10, light red beyond) and the alert chips in the footer. Also add the site to the Home Screen and check the standalone safe areas (top bar below the notch, tab bar and dialog buttons above the home indicator), turn the phone sideways to check content stays clear of the notch, and focus a field to confirm Safari doesn't zoom in.
 
 ## Fixes
