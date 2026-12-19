@@ -77,6 +77,8 @@ const privateBooks = {};
 const privateLinks = {};
 const privateSearches = [];
 let privateSearchFailure = null;
+let clipboardItems = [];
+let clipboardError = null;
 const warnings = [];
 const infos = [];
 const docListeners = {};
@@ -153,6 +155,11 @@ const context = vm.createContext({
   },
   navigator: {
     clipboard: {
+      // The Paste screenshot button's clipboard: `clipboardItems` (or `clipboardError`) is what read() gives.
+      read: async () => {
+        if (clipboardError) throw clipboardError;
+        return clipboardItems;
+      },
       writeText: async text => {
         copied.push(text);
       },
@@ -290,7 +297,7 @@ assert.ok(scripts.length > 5, 'index.html lists the src/ scripts');
 for (const file of scripts)
   vm.runInContext(fs.readFileSync(__dirname + '/' + file, 'utf8'), context, { filename: file });
 vm.runInContext(
-  '\n globalThis.test={icon,openDialog,validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null},christmasCountdown,ringColor,advanceStatus,priceText,giftHTML,sortGifts,budgetBar,saveEditor,onEditorInput,showFieldError,clearFieldError,showLookupFields,overviewBar,mergeLists,autoSignIn,currentState:()=>state,currentSession:()=>session};',
+  '\n globalThis.test={icon,openDialog,validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null},christmasCountdown,ringColor,advanceStatus,priceText,giftHTML,sortGifts,budgetBar,saveEditor,onEditorInput,showFieldError,clearFieldError,pasteScreenshot,showLookupFields,overviewBar,mergeLists,autoSignIn,currentState:()=>state,currentSession:()=>session};',
   context
 );
 
@@ -1589,6 +1596,28 @@ async function choicesShown() {
   assert.equal(paste([{ type: 'image/png' }]).prevented, false, 'no restart over the finish step');
   context.test.openEditor('recipient');
   assert.equal(paste([{ type: 'image/png' }]).prevented, false);
+  // Phones paste with a button: an image on the clipboard runs the same read.
+  context.test.openEditor('gifts', null, null, true);
+  assert.match(element('fields').innerHTML, /id="paste-screenshot"[^>]*>[^]*Paste screenshot<\/button>/);
+  assert.equal(element('paste-screenshot').hidden, false, 'shown when the clipboard can be read');
+  resetForm();
+  form.elements.name.value = '';
+  clipboardItems = [{ types: ['text/plain', 'image/png'], getType: async type => ({ type }) }];
+  await element('paste-screenshot').onclick();
+  assert.equal(form.elements.name.value, 'Stanley Quencher H2.0 FlowState Tumbler 40 oz, Rose Quartz');
+  // No picture, or the phone said no: the read doesn't start, and the reason shows.
+  context.test.openEditor('gifts', null, null, true);
+  resetForm();
+  form.elements.name.value = '';
+  clipboardItems = [{ types: ['text/plain'], getType: async type => ({ type }) }];
+  await context.test.pasteScreenshot();
+  assert.equal(form.elements.name.value, '');
+  assert.match(element('edit-status').textContent, /no picture on your clipboard/);
+  clipboardError = Object.assign(Error('denied'), { name: 'NotAllowedError' });
+  await context.test.pasteScreenshot();
+  assert.match(element('edit-status').textContent, /Pasting wasn’t allowed/);
+  clipboardError = null;
+  clipboardItems = [];
   // After a failed fetch, a paste replaces the failure panel.
   productOk = false;
   productResponse = { error: 'TikTok Shop blocked the automatic lookup.' };

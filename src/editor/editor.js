@@ -98,7 +98,7 @@ function addWays(linkField) {
   return (
     `<div class="add-ways" role="group" aria-label="How do you want to add it?">${tabs}</div>` +
     `<div id="way-link" class="add-panel">${linkField}<p class="help">Paste a link and details fill in. Amazon, Target, Walmart and most big stores. TikTok Shop blocks link lookups, so use a screenshot for it.</p></div>` +
-    `<div id="way-shot" class="add-panel" hidden><button type="button" id="screenshot-entry" class="drop-zone"><strong>Choose a screenshot</strong><span>or drag one here · paste with ⌘V</span></button><p class="help">A product or order page. The name, price and photo are read on this device; the image isn’t uploaded or kept.</p></div>` +
+    `<div id="way-shot" class="add-panel" hidden><button type="button" id="screenshot-entry" class="drop-zone"><strong>Choose a screenshot</strong><span>or drag one here · paste with ⌘V</span></button><button type="button" id="paste-screenshot" class="paste-screenshot" hidden>${icon('camera')} Paste screenshot</button><p class="help">A product or order page. The name, price and photo are read on this device; the image isn’t uploaded or kept.</p></div>` +
     '<div id="more-fields" hidden>'
   );
 }
@@ -163,6 +163,12 @@ function giftFields(gift, personal, linkMode) {
 function wireEditorButtons() {
   const fetchButton = $('fetch-product');
   if (fetchButton) fetchButton.onclick = fetchProductDetails;
+  // Shown only where the browser can read pictures from the clipboard (it's the only way to paste on a phone).
+  const pasteButton = $('paste-screenshot');
+  if (pasteButton) {
+    pasteButton.hidden = !canPasteImages();
+    pasteButton.onclick = pasteScreenshot;
+  }
   const dropZone = $('screenshot-entry');
   if (dropZone) {
     dropZone.onclick = () => $('screenshot-file').click();

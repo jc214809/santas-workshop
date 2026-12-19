@@ -1235,6 +1235,12 @@ form label textarea {
   font-weight: 400;
 }
 
+/* Under the drop zone, full width: the way to paste on a phone. */
+.paste-screenshot {
+  width: 100%;
+  margin-top: var(--space-2);
+}
+
 .drop-zone strong {
   font-size: var(--text-sm);
   color: var(--primary);
@@ -2516,6 +2522,11 @@ button.pill,
   gap: 0;
 }
 
+/* The label's usual bottom margin left the button (aligned to the row's end) 4px below the box it belongs to. */
+.link-group label {
+  margin-bottom: 0;
+}
+
 .link-group input {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
@@ -2817,6 +2828,11 @@ body:has(#season-strip:not([hidden])) .season {
 
   .person-chip span {
     white-space: nowrap;
+  }
+
+  /* "or drag one here · paste with ⌘V" doesn't apply on a phone; the Paste screenshot button does that job. */
+  .drop-zone span {
+    display: none;
   }
 
   /* The lookup panel (step 2) clears the notch and home indicator in a Home Screen app. It's here, after the
