@@ -306,6 +306,26 @@ $('screenshot-file').onchange = event => {
 };
 $('lookup-screenshot').onclick = () => $('screenshot-file').click();
 
+// The Paste screenshot button: phones have no ⌘V here, so it reads an image from the clipboard (iOS Safari shows its
+// own small "Paste" prompt first). Blocked or empty clipboards say what to do instead.
+async function pasteScreenshot() {
+  const status = $('edit-status');
+  try {
+    for (const item of await navigator.clipboard.read()) {
+      const type = item.types.find(kind => /^image\//.test(kind));
+      if (type) return readScreenshot(await item.getType(type));
+    }
+    status.textContent = 'There’s no picture on your clipboard. Copy a screenshot first, or choose one.';
+  } catch (error) {
+    console.warn('Clipboard read failed', error);
+    status.textContent =
+      error.name === 'NotAllowedError'
+        ? 'Pasting wasn’t allowed. Tap Paste when your phone asks, or choose the screenshot instead.'
+        : 'Couldn’t read the clipboard. Choose the screenshot instead.';
+  }
+}
+const canPasteImages = () => typeof navigator.clipboard?.read === 'function';
+
 // Paste a screenshot (⌃⇧⌘4 on a Mac copies one) into an open gift or watchlist editor. Text pastes are left alone.
 document.addEventListener('paste', event => {
   if (!$('editor').open || !editing || editing.kind === 'recipient' || (lookup && $('lookup-screenshot').hidden))
