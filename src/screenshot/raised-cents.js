@@ -239,7 +239,7 @@ async function withRaisedCents(worker, page, data, lineHeight) {
 const UNREAD_MIN_SCALE = 1.3;
 // At most this many rows are read again, from at most this many tallest seed glyphs (a photo has many).
 const UNREAD_MAX_ROWS = 5;
-const UNREAD_MAX_SEEDS = 12;
+const UNREAD_MAX_SEEDS = 24;
 // A price is at most this many glyphs ("$1,299.99"); a longer row is text.
 const UNREAD_MAX_GLYPHS = 9;
 const UNREAD_PRICE = /^\$(\d{1,4})(?:[.,](\d{2}))?$/;
@@ -299,7 +299,16 @@ async function withUnreadPrices(worker, page, data, lineHeight, text) {
   if (!page?.getContext || !worker?.setParameters) return text;
   const image = page.getContext('2d').getImageData(0, 0, page.width, page.height);
   const words = ocrWords(data);
-  const rows = unreadPriceRows(image, words, lineHeight);
+  // A price the raised-cents pass measured is read there, part by part, which is more exact than one line.
+  const raised = raisedPriceBoxes(image, words, lineHeight).map(({ dollars, cents }) => ({
+    x0: dollars.left,
+    y0: Math.min(dollars.top, cents.top),
+    x1: cents.left + cents.width,
+    y1: dollars.top + dollars.height,
+  }));
+  const rows = unreadPriceRows(image, words, lineHeight).filter(
+    ({ box }) => !raised.some(other => box.x0 < other.x1 && box.x1 > other.x0 && box.y0 < other.y1 && box.y1 > other.y0)
+  );
   if (!rows.length) return text;
   let fixed = text;
   try {

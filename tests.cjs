@@ -2072,6 +2072,11 @@ async function choicesShown() {
   unreadWorker.recognize = async () => ({ data: { text: '5999' } });
   assert.equal(await withUnreadPrices(unreadWorker, unreadPage, unreadData, 30, 'Dell Mouse\n'), 'Dell Mouse\n', 'no "$", no price');
   assert.equal(await withUnreadPrices({}, unreadPage, unreadData, 30, 'Dell Mouse\n'), 'Dell Mouse\n');
+  // A price OCR read as a low-confidence word the raised-cents pass measures isn't read a second time.
+  unreadWorker.recognize = async () => ({ data: { text: '$17.40' } });
+  const lowWord = { ...readWord, confidence: 20 };
+  const lowData = { blocks: [{ paragraphs: [{ lines: [{ text: 'Dell Mouse\n', words: [titleWord] }, { text: '$5999\n', words: [lowWord] }] }] }] };
+  assert.equal(await withUnreadPrices(unreadWorker, unreadPage, lowData, 30, 'Dell Mouse\n$59.99\n'), 'Dell Mouse\n$59.99\n');
 
 
   // Photos: http(s) links, or an inline JPEG that fits a cell; nothing else.
