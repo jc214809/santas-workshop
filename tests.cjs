@@ -1512,6 +1512,174 @@ async function choicesShown() {
     JSON.stringify({ name: '', price: null, total: null })
   );
 
+  // Store product pages read on a phone (trimmed real Tesseract output of public product pages). Each case is a fix
+  // for a wrong first pick: [OCR text, right name, right price].
+  const storePages = [
+    // Social proof ("172 people have viewed…") isn't a name; an Afterpay instalment and a struck "reg" price rank below.
+    [
+      'Lancôme\nLa Vie Est Belle Eau De Parfum with Vanilla Bean & Iris\n4.7 kk kd: 11,536 Reviews | Q&A\nSale\n® 172 people have viewed this in the last 3 hours\n\n$99.75 reg $3366\nor 4 payments of $24.94 with [ Afterpay © or Klarna ®',
+      'La Vie Est Belle Eau De Parfum with Vanilla Bean & Iris',
+      99.75,
+    ],
+    // A breadcrumb isn't a name; "Reg:5459" labels the next price, not $2.99.
+    [
+      'Home > Holidays & Occasions > Gift Shop > Gifts for Kids > Budding Artist\n\nKids 101 Piece Art Set by Creatology™\n\nItem # 10828147 M Share\n\nkkk 4.5 (63) fe AReden [Q&A\n\n$2.99 Reg:5459 You save $2.00 (40%)',
+      'Kids 101 Piece Art Set by Creatology',
+      2.99,
+    ],
+    // A word hyphenated at a line's end joins the next line, across OCR's blank lines.
+    [
+      'REI Co-op.\n\nNalgene Sustain Logo Wide-\n\nMouth Water Bottle - 32 fl. oz.\n\nWh kw A 47 | 27 Reviews\n\nTOP RATED\n\n$17.00\n\nStay hydrated with this 32 fl. oz. REI Co-op Nalgene water bottle. It\'s leakproof',
+      'Nalgene Sustain Logo Wide-Mouth Water Bottle - 32 fl. oz',
+      17,
+    ],
+    // A star rating on the name's line is trimmed off instead of losing the line.
+    ['COACH ® =p\nCR ox)\nNew York Slim Card Case * 4.8 (467)\n$95\nBrass/Maple', 'New York Slim Card Case', 95],
+    // "®" and an inch mark don't drop the line; a "Shop <brand>" link isn't a name.
+    [
+      'Kitchen > Kitchen Knives & Cutlery > Individual Knives > Chef\'s Knives\n\nZWILLING ® Four Star 8" Chef\'s Knife\n\nShop Zwilling J.A. Henckels\n\nSale $59.95 60% Off reg. $149.95\n\nMail In Rebate: Receive A Free Set Of 4 Zwilling Kitchen Dish Towels ®',
+      'ZWILLING ® Four Star 8" Chef\'s Knife',
+      59.95,
+    ],
+    // OCR reads a struck-through "$109.99" as "$109:99": it's the old price, not $1.09 or the price to pay.
+    ['Botanicals #10345\nFlower Arrangement\nhhh A (45)\n$109:99\n$76.99 Price info\nAvailable now', 'Flower Arrangement', 76.99],
+    // A coupon price ("with TAKE25OFF") and the struck regular price lose to the clearance price.
+    [
+      'The Big One® Oversized Supersoft Plush Throw Blanket\nThe Big One\nJkkk 4.6 (28373)\n$5.61 with TAKE250FF ©\n$7.49 Clearance $14-99-Reg-\n$11.24 vith TaKE250FF ©\n$14.99 Reg.',
+      'The Big One® Oversized Supersoft Plush Throw Blanket',
+      7.49,
+    ],
+    // Only an instalment is on screen: 4 payments of $6.25 offer the whole $25.
+    [
+      'Armor All Detail Cleaning Kit E304430500 [4\nShop All Armor All\nPart #E304430500 Ye Ye YW Yk Yr 4.5 (514)\nIP PayPal Pay in 4 interest-free payments of $6.25. Learn more 15',
+      'Armor All Detail Cleaning Kit E304430500',
+      25,
+    ],
+    // Size buttons over their prices: the picked size's price; the buttons aren't a name.
+    [
+      'Dog Supplies / Dog Toys / Chew Toys\nKONG Classic Dog Toy, Large\nBy KONG\n4.6 A Xr Kr Ar 8687 Ratings 38 Answered Questions\nSize: Large\nX-Small Small Medium Large X-Large XX-Large\n$7.96 $8.46 $11.96 $13.96 $19.96 $25.96\n@® Buy once\nSave $2.03 (-13%) » $1599 ©',
+      'KONG Classic Dog Toy, Large',
+      13.96,
+    ],
+    // The photo between title and price reads as scraps ("o Uo py Ev"); the title with its rating under it wins.
+    [
+      '< Gift Sets\nBurt\'s Bees Hand Cream Trio Holiday Gift Set\n% % % % % 5.0 (1 reviews) « Share\nRl pe\n_ BURTS BEES\no Uo py Ev o\n£1\ndar gy $\n$12.99 (=)\n$4.33/0z.\nPrices may vary from online to in store',
+      'Burt\'s Bees Hand Cream Trio Holiday Gift Set',
+      12.99,
+    ],
+    // A two-column title: the right column's price line sits between its lines.
+    [
+      'Murdle: Volume 1: 100 Elementary to ~~ Paperback\n. . $18.00\nImpossible Mysteries to Solve Using\nLogic, Skill, and the Power of Deduction\nBy G. T. Karber\nY % % %¥ 20 | Write a Review',
+      'Murdle: Volume 1: 100 Elementary to Impossible Mysteries to Solve Using Logic, Skill, and the Power of Deduction',
+      18,
+    ],
+    // A title split by a blank line ("Gift Set" under it) is offered whole.
+    [
+      '= Q Bath & Body Works* Q 0\n\nJapanese Cherry Blossom ©\n\nGift Set\n\nJookk kk 4.8 (31) Wite a review\n\n$23.37 $3895\n\nLimited time only x',
+      'Japanese Cherry Blossom Gift Set',
+      23.37,
+    ],
+    // A two-line title in mixed case stays whole (only a capitals category line is left off).
+    ['Women / Sweaters\nSoSoft Crew-Neck\nPointelle Sweater\n$31.99 52 ™ XD oi\n. 20% off 13 ratings', 'SoSoft Crew-Neck Pointelle Sweater', 31.99],
+    // Raised cents read again ("$39.98"): the nav bar and "Limit 2 per order" aren't part of the name.
+    [
+      'Departments v Deals Gifting Appliances Tools Bath\nHover Image to Zoom\nEcho Pop (1st Gen) Full Sound Compact Smart\nSpeaker with Alexa, Charcoal 0 pp\nRRR KY (161) VV Questions & Answers (13)\nLimit 2 per order\n$39.98 0',
+      'Echo Pop (1st Gen) Full Sound Compact Smart Speaker with Alexa, Charcoal 0',
+      39.98,
+    ],
+    // The same pages as Chrome read them, with blank lines: the brand line set apart under the title isn't offered
+    // on its own, and the two-column title joins across the blank after its price.
+    [
+      'The Big One® Oversized Supersoft Plush Throw Blanket\nThe Big One\n\nkkk 4.6 (28.373)\n\n&\n\n$5.61 with TAKE250FF ©\n\n$7.49 Clearance $14-99-Reg-',
+      'The Big One® Oversized Supersoft Plush Throw Blanket',
+      7.49,
+    ],
+    [
+      'Murdle: Volume 1: 100 Elementary to ~~ Paperback\n: : : $18.00\n\nImpossible Mysteries to Solve Using\n\nLogic, Skill, and the Power of Deduction\n\nBy G. T. Karber',
+      'Murdle: Volume 1: 100 Elementary to Impossible Mysteries to Solve Using Logic, Skill, and the Power of Deduction',
+      18,
+    ],
+    // Desktop pages. A title-case menu bar isn't a name, however long; nor is a cart's $0.00 the price.
+    [
+      '0 - $0.00\nHunting Shooting Suppressors Personal Protection Fishing Camping Knives & Tools Boating Cooking Clothing Footwear\nHome / Camping / Cups\nORCA Camper 16oz Mug with Flip Top Lid\nBe the first to write a review | 1 Question\n$14.77 $32.00',
+      'ORCA Camper 16oz Mug with Flip Top Lid',
+      14.77,
+    ],
+    // A bar naming several departments; "Starting at" labels the price.
+    [
+      'Fresh Pantry Beverages Frozen Household & Laundry Bakery Floral Health & Beauty Baby Seasonal New Arrivals\nStarting at\n$70.00\nGourmet Chocolate Lovers Gift Basket\n1 ct',
+      'Gourmet Chocolate Lovers Gift Basket',
+      70,
+    ],
+    // A description that runs on in lower case isn't a name.
+    [
+      'Purdy Nylox Mode\n10 Reviews | Write a Review\nPurdy’s handcrafted Nylox brushes are perfect for smooth interior projects such as doors, trim, and\nList Price: $25.59',
+      'Purdy Nylox Mode',
+      25.59,
+    ],
+    // A bar of brand names repeats them.
+    [
+      'Williams Sonoma Williams Sonoma Home WS Business to Business Pottery Barn PB Kids\nThe Original Williams Sonoma Peppermint Bark\nQ&A\n$34.95 - $139.80',
+      'The Original Williams Sonoma Peppermint Bark',
+      34.95,
+    ],
+    // A wrapped title's last line: a unit isn't a sentence's end ("3 lbs. Total"), and sizes may fill a line.
+    [
+      'Shop Dilettante Chocolates\nDilettante Premium Chocolate Gift 4-tier\nTower, 3 lbs. Total\nItem 1988519\n$59.99',
+      'Dilettante Premium Chocolate Gift 4-tier Tower, 3 lbs. Total',
+      59.99,
+    ],
+    [
+      'Smartfood\nSmartfood White Cheddar Cheese\nPopcorn, 0.625 oz., 50 pk.\n(47) 2,749 ratings\n$19.98',
+      'Smartfood White Cheddar Cheese Popcorn, 0.625 oz., 50 pk',
+      19.98,
+    ],
+    // Store links, "sold by", social proof and ratings for… aren't names; a title's own lower-case line still joins.
+    [
+      'Visit the Amazon Echo Store\nAmazon Echo Dot (5th gen), Vibrant sounding speaker,\nGreat for bedrooms, dining rooms and offices, Designed for\nAlexa+, Charcoal\n5K+ bought since yesterday\nSold by Best Buy\nHighly rated by customers for: Sound, Value, Size\n$49.99',
+      'Amazon Echo Dot (5th gen), Vibrant sounding speaker Great for bedrooms, dining rooms and offices, Designed for Alexa+, Charcoal',
+      49.99,
+    ],
+    // A promo banner's amounts aren't the price.
+    [
+      'Buy $150 or $250 in gift cards online & earn a $25 or $50 promo card.\nCozyChic Heathered Socks\n(115)\n$18.00',
+      'CozyChic Heathered Socks',
+      18,
+    ],
+    // Was then now on one line; a struck price that lost its point ("$4495") beside the sale price.
+    [
+      'Tease Creme Cloud Eau de Parfum Travel Spray .23 oz\n(4.8) 5371 Reviews\nLimited Time Offer $19.95 $11.97',
+      'Tease Creme Cloud Eau de Parfum Travel Spray .23 oz',
+      11.97,
+    ],
+    [
+      'Men’s Everyday 6-Pack Midweight Crew Socks\n4 based on 341 Reviews\n$4495 $31.47 Item 39121',
+      'Men’s Everyday 6-Pack Midweight Crew Socks',
+      31.47,
+    ],
+    // A much smaller amount beside the price is the next column's monthly payment, not a markdown.
+    ['Beats Studio Pro Wireless Headphones\n4.7 (16,477)\n$139.99 $35.00\n4 payments starting at', 'Beats Studio Pro Wireless Headphones', 139.99],
+    // A carousel row of other products' prices.
+    [
+      'SIMILAR STYLES\n$69.99 $59.99 $64.99 $39.99 $49.99\nMinnetonka Sheepskin Bootie Slipper - Women’s Brown\n$99.99\nExcluded from any promotions.',
+      'Minnetonka Sheepskin Bootie Slipper - Women’s Brown',
+      99.99,
+    ],
+    // OCR spaces out a big price's digits; "0z" is "oz".
+    ['LEGO Classic Creative Suitcase 10713\n829 8 Questions\n$1 1.89 reg $15:89 $4off', 'LEGO Classic Creative Suitcase 10713', 11.89],
+    ['Pepperidge Farm Chessmen Chocolate Cookies Collection\n13oz $0.85/0z\n$10.99 ea', 'Pepperidge Farm Chessmen Chocolate Cookies Collection', 10.99],
+  ];
+  for (const [text, name, price] of storePages) {
+    const found = context.test.parseScreenshotText(text);
+    assert.equal(found.name, name, text.slice(0, 40));
+    assert.equal(found.price, price, text.slice(0, 40));
+  }
+  // The struck-through and regular prices are still offered, after the price to pay.
+  assert.equal(
+    JSON.stringify(context.test.screenshotOptions(storePages[5][0]).prices.map(p => p.value)),
+    '[76.99,109.99]'
+  );
+
   // Add from a screenshot fills the form, labels it TikTok Shop, and saves through the finish step.
   const png = { type: 'image/png' };
   context.test.openEditor('gifts', null, null, true);
@@ -1703,6 +1871,107 @@ async function choicesShown() {
   const top = context.test.findPhotoBox(shortTitle);
   assert.ok(top && top.x >= 38 && top.x + top.w <= 122, `photo without its title comes first: ${JSON.stringify(top)}`);
 
+  // A grey product on a light grey photo frame has no colour at all, but it's a photo. The browser's two-toned bubbles
+  // (a purple circle with a white letter) and text OCR read are not.
+  const plainPage = () => new Uint8ClampedArray(W * H * 4).fill(255);
+  const greyShot = plainPage();
+  const paintOn = (target, x0, y0, w, h, colour) => {
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) target.set(colour(x, y), (y * W + x) * 4);
+  };
+  paintOn(greyShot, 20, 20, 200, 200, () => [242, 242, 242, 255]);
+  paintOn(greyShot, 70, 60, 100, 120, (x, y) => {
+    const v = 60 + ((x * 13 + y * 7) % 120);
+    return [v, v, v, 255];
+  });
+  paintOn(greyShot, 280, 40, 80, 80, () => [120, 60, 200, 255]);
+  paintOn(greyShot, 305, 60, 30, 40, () => [255, 255, 255, 255]);
+  const greyBox = context.test.findPhotoBox({ data: greyShot, width: W, height: H });
+  assert.ok(
+    greyBox && greyBox.x >= 66 && greyBox.x + greyBox.w <= 174 && greyBox.y >= 56 && greyBox.y + greyBox.h <= 184,
+    `a grey product is found: ${JSON.stringify(greyBox)}`
+  );
+  assert.equal(
+    vm.runInContext('findPhotoBoxes', context)({ data: greyShot, width: W, height: H }).length,
+    1,
+    'the two-toned bubble is not a photo'
+  );
+  // Text OCR read keeps a photo's box off it: a photo-like logo block under a word is not offered.
+  const logoShot = plainPage();
+  paintOn(logoShot, 220, 150, 120, 100, (x, y) => [(x * 37) % 256, (y * 53) % 256, ((x + y) * 29) % 256, 255]);
+  assert.ok(context.test.findPhotoBox({ data: logoShot, width: W, height: H }));
+  assert.equal(
+    vm.runInContext('findPhotoBoxes', context)({ data: logoShot, width: W, height: H }, [
+      { x0: 215, y0: 145, x1: 345, y1: 255 },
+    ]).length,
+    0
+  );
+
+  // Raised cents ("$39⁹⁸"): tall dollar digits with two small digits top-aligned after them. Their boxes are found
+  // from the pixels and read again with digits only; the misread word in the text becomes "$39.98".
+  const priceW = 200;
+  const priceH = 120;
+  // Dark boxes for glyphs: [x, y, w, h] each, on white.
+  const glyphImage = glyphs => {
+    const data = new Uint8ClampedArray(priceW * priceH * 4).fill(255);
+    for (const [x0, y0, w, h] of glyphs)
+      for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) data.set([20, 20, 20, 255], (y * priceW + x) * 4);
+    return { data, width: priceW, height: priceH };
+  };
+  const dollarGlyphs = [
+    [40, 30, 22, 50],
+    [66, 30, 22, 50],
+  ];
+  const priceImage = glyphImage([...dollarGlyphs, [94, 30, 10, 22], [107, 30, 10, 22]]);
+  const anchorWord = { text: '39°', bbox: { x0: 40, y0: 30, x1: 117, y1: 80 }, line: '39° 0\n' };
+  const raisedPriceBoxes = vm.runInContext('raisedPriceBoxes', context);
+  const raised = raisedPriceBoxes(priceImage, [anchorWord], 30);
+  assert.equal(raised.length, 1);
+  assert.ok(raised[0].dollars.left <= 40 && raised[0].dollars.left + raised[0].dollars.width >= 88);
+  assert.ok(raised[0].cents.left >= 88 && raised[0].cents.top <= 30 && raised[0].cents.height < 40);
+  // Ordinary text of one height has no raised cents, nor do small digits that aren't top-aligned ("2nd").
+  const flatWord = { ...anchorWord, bbox: { x0: 40, y0: 30, x1: 116, y1: 80 } };
+  assert.equal(raisedPriceBoxes(glyphImage([...dollarGlyphs, [94, 30, 22, 50]]), [flatWord], 30).length, 0);
+  assert.equal(raisedPriceBoxes(glyphImage([...dollarGlyphs, [94, 58, 10, 22], [107, 58, 10, 22]]), [flatWord], 30).length, 0);
+  // The worker reads each box with a digits-only whitelist and is set back to normal afterwards.
+  const settings = [];
+  const reads = [];
+  const raisedWorker = {
+    async setParameters(parameters) {
+      settings.push(parameters);
+    },
+    async recognize(page, { rectangle }) {
+      reads.push(rectangle);
+      return { data: { text: rectangle.left < 90 ? '39\n' : '98\n' } };
+    },
+  };
+  const pricePage = { width: priceW, height: priceH, getContext: () => ({ getImageData: () => priceImage }) };
+  const ocrData = {
+    text: 'Limit 2 per order\n39° 0\n',
+    blocks: [{ paragraphs: [{ lines: [{ text: '39° 0\n', words: [anchorWord] }] }] }],
+  };
+  const withRaisedCents = vm.runInContext('withRaisedCents', context);
+  assert.equal(await withRaisedCents(raisedWorker, pricePage, ocrData, 30), 'Limit 2 per order\n$39.98 0\n');
+  assert.equal(reads.length, 2);
+  assert.equal(settings[0].tessedit_char_whitelist, '0123456789');
+  // Tesseract.js's defaults: all characters, one block (PSM 6). Another mode changes every later read.
+  assert.equal(
+    JSON.stringify(settings.at(-1)),
+    JSON.stringify({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '6' }),
+    'the worker is set back to its defaults'
+  );
+  // A part that doesn't read as digits leaves the text alone, and a failing read still resets the worker.
+  raisedWorker.recognize = async () => ({ data: { text: 'S8' } });
+  assert.equal(await withRaisedCents(raisedWorker, pricePage, ocrData, 30), ocrData.text);
+  raisedWorker.recognize = async () => {
+    throw Error('read failed');
+  };
+  settings.length = 0;
+  await assert.rejects(withRaisedCents(raisedWorker, pricePage, ocrData, 30), /read failed/);
+  assert.equal(settings.at(-1).tessedit_char_whitelist, '');
+  // Without a worker that takes settings (the test stand-in), the text is used as read.
+  assert.equal(await withRaisedCents({}, pricePage, ocrData, 30), ocrData.text);
+
+
   // Photos: http(s) links, or an inline JPEG that fits a cell; nothing else.
   const jpeg = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
   assert.equal(context.test.validImage(jpeg), jpeg);
@@ -1847,7 +2116,7 @@ async function choicesShown() {
   }
   assert.ok(rounds >= 1 && rounds < 8, `learned within ${rounds} picks`);
   const learned = JSON.parse(storage.get('santas-workshop-ocr-weights-v1'));
-  assert.equal(learned.name.length, 7);
+  assert.equal(learned.name.length, 8);
   assert.equal(JSON.stringify(learned).includes('Plush'), false, 'no screenshot text is stored');
   assert.ok(infos.some(([msg, info]) => msg === 'Screenshot choice learned' && info.kind === 'name'));
   // Picking the item price option sets the target.
@@ -1866,14 +2135,18 @@ async function choicesShown() {
   // Bad saved weights are ignored; a link fetch never shows the screenshot options.
   storage.set('santas-workshop-ocr-weights-v1', '{"name":[1,"x"]}');
   ocrText = tiktokText;
-  // Weights saved before the "right above the price" feature keep what was learned and gain its default.
+  // Weights saved before newer features (right above the price, a rating beside it) keep what was learned and gain
+  // their defaults.
   storage.set('santas-workshop-ocr-weights-v1', '{"name":[9,0.5,-0.3,-2,-2,0.5],"price":[1,"x"]}');
   vm.runInContext('rankWeights = null', context);
-  assert.equal(JSON.stringify(vm.runInContext('rankWeightsFor("name")', context)), '[9,0.5,-0.3,-2,-2,0.5,2]');
-  assert.equal(JSON.stringify(vm.runInContext('rankWeightsFor("price")', context)), '[2,-1.5,-0.5,-3,-1.5,0]');
-  storage.set('santas-workshop-ocr-weights-v1', '{"name":[1,2,3,4,5,6,7,8]}');
+  assert.equal(JSON.stringify(vm.runInContext('rankWeightsFor("name")', context)), '[9,0.5,-0.3,-2,-2,0.5,2,3]');
+  assert.equal(
+    JSON.stringify(vm.runInContext('rankWeightsFor("price")', context)),
+    '[2,-1.5,-0.5,-3,-1.5,0,-3,-3,-3,4]'
+  );
+  storage.set('santas-workshop-ocr-weights-v1', '{"name":[1,2,3,4,5,6,7,8,9]}');
   vm.runInContext('rankWeights = null', context);
-  assert.equal(JSON.stringify(vm.runInContext('rankWeightsFor("name")', context)), '[3,0.5,-0.3,-2,-2,0.5,2]');
+  assert.equal(JSON.stringify(vm.runInContext('rankWeightsFor("name")', context)), '[3,0.5,-0.3,-2,-2,0.5,2,3]');
 
   // Cancelling while the image is read drops the late result.
   context.test.openEditor('gifts', null, null, true);

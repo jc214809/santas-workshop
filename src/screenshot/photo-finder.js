@@ -5,50 +5,60 @@
 // (likely photo). Colourful tiles seed regions; squarish regions become photo options, ranked by ranker.js.
 
 const TILE_PLAIN = 0;
-const TILE_TEXTURED = 1;
-const TILE_COLOURFUL = 2;
-const NEIGHBOURS_4 = [
+const TILE_FLAT = 1;
+const TILE_PHOTO = 2;
+const TILE_TEXT = 3; // under a word OCR read
+const NEIGHBOURS_8 = [
   [1, 0],
   [-1, 0],
   [0, 1],
   [0, -1],
+  [1, 1],
+  [1, -1],
+  [-1, 1],
+  [-1, -1],
 ];
-const NEIGHBOURS_8 = [...NEIGHBOURS_4, [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const PHOTO_OPTIONS = 6; // picking the right one beats missing it; only the chosen one is saved
 const PHOTO_CROP_PX = 200;
+// A photo covers at least this share of the screenshot, and its shorter side this share of the narrower side:
+// thumbnails, icons and the browser's own bubbles are smaller.
+const PHOTO_MIN_AREA = 0.025;
+const PHOTO_MIN_SIDE = 0.08;
+// How many tiles apart a photo's pieces can be and still join; less without OCR's words to keep text out.
+const TEXT_BRIDGE = 2;
+// Text, icons and buttons are two-toned: this share of a tile's pixels or more are in its two commonest colours.
+const FLAT_SHARE = 0.8;
 
 // Brightness of the pixel at byte offset i (ITU-R BT.601 weights).
 const brightnessAt = (data, i) => (data[i] * 299 + data[i + 1] * 587 + data[i + 2] * 114) / 1000;
 
-function findPhotoBoxes({ data, width, height }) {
+// Photo boxes, best first. The image is scored in square tiles: plain (page background), flat (two-toned: text,
+// icons, buttons) or photo (many tones, in colour or grey). Regions of photo tiles become photo options. textBoxes
+// (from OCR, in image pixels) mark text the tiles alone might take for a photo.
+function findPhotoBoxes({ data, width, height }, textBoxes = []) {
   const tile = Math.max(6, Math.round(Math.max(width, height) / 160));
   const { cols, rows, kinds } = classifyTiles(data, width, height, tile);
-  const minSide = Math.max(48, Math.min(width, height) * 0.04);
-  // Pass 1 grows through any textured tile (keeps a photo's plain edges). On order pages a photo touches its title
-  // text and card border, merges with them and is rejected, so pass 2 grows through colourful tiles only, then
-  // pushes out to the photo's edge.
-  const passes = [
-    { grows: index => kinds[index] > TILE_PLAIN, neighbours: NEIGHBOURS_4, growEdges: false },
-    { grows: index => kinds[index] === TILE_COLOURFUL, neighbours: NEIGHBOURS_8, growEdges: true },
-  ];
+  for (const box of textBoxes)
+    for (let y = Math.floor(box.y0 / tile); y <= Math.min(rows - 1, Math.floor(box.y1 / tile)); y++)
+      for (let x = Math.floor(box.x0 / tile); x <= Math.min(cols - 1, Math.floor(box.x1 / tile)); x++)
+        if (x >= 0 && y >= 0) kinds[y * cols + x] = TILE_TEXT;
+  const minSide = Math.max(48, Math.min(width, height) * PHOTO_MIN_SIDE);
+  const near = nearPhoto(kinds, cols, rows, textBoxes.length ? TEXT_BRIDGE : 1);
+  const seen = new Uint8Array(kinds.length);
   const boxes = [];
-  for (const pass of passes) {
-    const seen = new Uint8Array(kinds.length);
-    for (let start = 0; start < kinds.length; start++) {
-      if (kinds[start] !== TILE_COLOURFUL || seen[start]) continue;
-      const region = growRegion({ kinds, cols, rows, start, seen, ...pass });
-      const tilesWide = region.x1 - region.x0 + 1;
-      const tilesHigh = region.y1 - region.y0 + 1;
-      const x = region.x0 * tile;
-      const y = region.y0 * tile;
-      const w = Math.min(width, (region.x1 + 1) * tile) - x;
-      const h = Math.min(height, (region.y1 + 1) * tile) - y;
-      if (w < minSide || h < minSide || w / h > 2 || h / w > 2 || region.seeds < tilesWide * tilesHigh * 0.2) continue;
-      const box = pass.growEdges ? growBox(data, width, height, { x, y, w, h }) : { x, y, w, h };
-      // A tighter box inside a bigger one is kept: the bigger one may be the photo plus its title or price.
-      if (boxes.some(other => nearlySame(other, box))) continue;
-      boxes.push({ ...box, seedShare: region.seeds / (tilesWide * tilesHigh) });
-    }
+  for (let start = 0; start < kinds.length; start++) {
+    if (kinds[start] !== TILE_PHOTO || seen[start]) continue;
+    const region = growRegion({ kinds, near, cols, rows, start, seen });
+    const tilesWide = region.x1 - region.x0 + 1;
+    const tilesHigh = region.y1 - region.y0 + 1;
+    const x = region.x0 * tile;
+    const y = region.y0 * tile;
+    const w = Math.min(width, (region.x1 + 1) * tile) - x;
+    const h = Math.min(height, (region.y1 + 1) * tile) - y;
+    if (w < minSide || h < minSide || w * h < width * height * PHOTO_MIN_AREA || w / h > 3.5 || h / w > 3.5) continue;
+    const box = growBox(data, width, height, { x, y, w, h });
+    if (boxes.some(other => nearlySame(other, box))) continue;
+    boxes.push({ ...box, seedShare: region.seeds / (tilesWide * tilesHigh) });
   }
   return tightFirst(
     ranked(
@@ -58,37 +68,61 @@ function findPhotoBoxes({ data, width, height }) {
   );
 }
 
-// Scores each tile from every other pixel: brightness spread (texture) and average colourfulness.
+// Each tile's kind, from every pixel: its brightness spread, and how much of it is its two commonest colours.
 function classifyTiles(data, width, height, tile) {
   const cols = Math.ceil(width / tile);
   const rows = Math.ceil(height / tile);
   const kinds = new Uint8Array(cols * rows);
+  const counts = new Uint16Array(512);
   for (let tileY = 0; tileY < rows; tileY++)
     for (let tileX = 0; tileX < cols; tileX++) {
       let samples = 0;
       let sum = 0;
       let sumSquares = 0;
-      let chroma = 0;
-      for (let y = tileY * tile; y < Math.min(height, tileY * tile + tile); y += 2)
-        for (let x = tileX * tile; x < Math.min(width, tileX * tile + tile); x += 2) {
+      const used = [];
+      for (let y = tileY * tile; y < Math.min(height, tileY * tile + tile); y++)
+        for (let x = tileX * tile; x < Math.min(width, tileX * tile + tile); x++) {
           const i = (y * width + x) * 4;
           const brightness = brightnessAt(data, i);
           samples++;
           sum += brightness;
           sumSquares += brightness * brightness;
-          chroma += Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]);
+          const bin = ((data[i] >> 5) << 6) | ((data[i + 1] >> 5) << 3) | (data[i + 2] >> 5);
+          if (!counts[bin]++) used.push(bin);
         }
       const spread = Math.sqrt(Math.max(0, sumSquares / samples - (sum / samples) ** 2));
-      let kind = TILE_PLAIN;
-      if (spread > 12 && chroma / samples > 24) kind = TILE_COLOURFUL;
-      else if (spread > 3) kind = TILE_TEXTURED;
+      let first = 0;
+      let second = 0;
+      for (const bin of used) {
+        const count = counts[bin];
+        if (count > first) [first, second] = [count, first];
+        else if (count > second) second = count;
+        counts[bin] = 0;
+      }
+      let kind = TILE_PHOTO;
+      if (spread <= 3) kind = TILE_PLAIN;
+      else if (first + second >= samples * FLAT_SHARE) kind = TILE_FLAT;
       kinds[tileY * cols + tileX] = kind;
     }
   return { cols, rows, kinds };
 }
 
-// Flood fill from a colourful tile; returns the region's tile bounds and how many of its tiles are colourful.
-function growRegion({ kinds, cols, rows, start, seen, grows, neighbours }) {
+// Tiles within reach of a photo tile, other than text: a product's smooth or dark parts read as flat or plain, so
+// its photo tiles come in pieces that this joins up.
+function nearPhoto(kinds, cols, rows, reach) {
+  const near = new Uint8Array(kinds.length);
+  for (let y = 0; y < rows; y++)
+    for (let x = 0; x < cols; x++) {
+      if (kinds[y * cols + x] !== TILE_PHOTO) continue;
+      for (let ny = Math.max(0, y - reach); ny <= Math.min(rows - 1, y + reach); ny++)
+        for (let nx = Math.max(0, x - reach); nx <= Math.min(cols - 1, x + reach); nx++)
+          if (kinds[ny * cols + nx] !== TILE_TEXT) near[ny * cols + nx] = 1;
+    }
+  return near;
+}
+
+// Flood fill from a photo tile through tiles near photo tiles; returns the bounds of its photo tiles and their count.
+function growRegion({ kinds, near, cols, rows, start, seen }) {
   const region = { x0: cols, y0: rows, x1: 0, y1: 0, seeds: 0 };
   const stack = [start];
   seen[start] = 1;
@@ -96,16 +130,18 @@ function growRegion({ kinds, cols, rows, start, seen, grows, neighbours }) {
     const index = stack.pop();
     const x = index % cols;
     const y = (index - x) / cols;
-    if (kinds[index] === TILE_COLOURFUL) region.seeds++;
-    region.x0 = Math.min(region.x0, x);
-    region.x1 = Math.max(region.x1, x);
-    region.y0 = Math.min(region.y0, y);
-    region.y1 = Math.max(region.y1, y);
-    for (const [dx, dy] of neighbours) {
+    if (kinds[index] === TILE_PHOTO) {
+      region.seeds++;
+      region.x0 = Math.min(region.x0, x);
+      region.x1 = Math.max(region.x1, x);
+      region.y0 = Math.min(region.y0, y);
+      region.y1 = Math.max(region.y1, y);
+    }
+    for (const [dx, dy] of NEIGHBOURS_8) {
       const nx = x + dx;
       const ny = y + dy;
       const next = ny * cols + nx;
-      if (nx >= 0 && ny >= 0 && nx < cols && ny < rows && grows(next) && !seen[next]) {
+      if (nx >= 0 && ny >= 0 && nx < cols && ny < rows && near[next] && !seen[next]) {
         seen[next] = 1;
         stack.push(next);
       }
@@ -211,9 +247,9 @@ const findPhotoBox = image => {
   return best ? { x: best.x, y: best.y, w: best.w, h: best.h } : null;
 };
 
-// Crops the top photo options to small JPEG data URLs.
-function cropPhotos(canvas) {
-  return findPhotoBoxes(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height))
+// Crops the top photo options to small JPEG data URLs. textBoxes are the words OCR read, in canvas pixels.
+function cropPhotos(canvas, textBoxes = []) {
+  return findPhotoBoxes(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height), textBoxes)
     .slice(0, PHOTO_OPTIONS)
     .map(box => ({ url: cropBox(canvas, box), f: box.f }))
     .filter(photo => photo.url);
