@@ -4,31 +4,97 @@
 // Words from buttons and page furniture, not product names.
 const OCR_LABELS =
   /\b(add to cart|buy now|buy with|shop now|visit shop|follow|chat|message|share|reviews?|ratings?|description|specifications|details|overview|shipping|delivery|returns?|coupons?|vouchers?|you may also like|recommended|select|options?|quantity|cart|home|search)\b/i;
-const AMOUNT = /\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{2}))?(?!\d)/;
+// Lines that are page furniture at any length: social proof, promos, search and store bars, labels, Q&A.
+const NOT_NAME = [
+  /\b(people|others|shoppers)\b.{0,30}\b(view|viewing|viewed|bought|purchased|looking|looked|watching)/i,
+  /\bbought\b.{0,20}\b(last|past|since)\b|\bsold by\b|\bin \d+\+? carts?\b/i,
+  /\b(limit(ed time)?|valid (through|thru)|prices? may vary|savings|perks|deal ends|gift offers?|purchase|rewards|members (save|get|collect|earn)|stamps|countdown|rebate|promotions?|use code|code:|\d+% off|% off|shop all|in stock|open until|your store|excluded from|customer highlighted|sponsored|bestseller|top rated|available now|retiring soon|price info)\b/i,
+  /\b(looking for|help you find|search|sign in|log in|departments|hover image|zoom|questions?|answers?|write a review|ask something|assistant)\b/i,
+  /^(colou?r|size|fit|style|flavou?r|scent|formats?|by|item|model|sku|part|mfr)\b|^shop\s/i,
+  /\b(get gifts|drive-thru|curbside|arrives?|pickup time|powered by|notifications?)\b|\bup to \d+%?$/i,
+  /\b(highly rated|rated by|interest-free|payments? of|use cookies|cookie (settings|preferences|policy)|governed by|privacy|learn more|prequalify|credit card(holders?)?|click for|ways to save|availab(le|ility)|sustainability|gift guide|starting at|share information|how to get)\b/i,
+  /^visit the\b.*\bstore\b/i,
+  /\b(item|model|part|mfr|sku)\s*(#|number|:)/i,
+];
+// Breadcrumbs ("Home > Kitchen > Mugs", "Women / Sweaters", OCR's "Women's [Hats [Beanies"). A back link ("< Back")
+// is caught before cleaning, which drops the "<".
+const BREADCRUMB = /\s[>›»]\s|\s\/\s|(\s\[\p{L}.*){2}/u;
+// A trailing scrap of an icon after a name: "<Q", "[4", "WY)", "pp". A unit ("50 pk", "3 lbs") stays.
+const TRAILING_SCRAP = /\s+(\S{0,2}[<>[\]{}()|]\S{0,2}|(?!(?:pk|ct|lbs?|ft|qt|pcs?)$)[b-df-hj-np-tv-xz]{1,3})$/;
+// A description sentence: one sentence ends and another starts, or it asks a question. A unit ("3 lbs. Total")
+// isn't a sentence's end.
+const SENTENCE = /\b(?!(?:lbs|pcs|oz|pk|ct|qt|gal|in|ft|vol|approx)\.)\p{L}\p{Ll}{2,}[.!] \p{Lu}|\?/u;
+// A trailing star rating ("* 4.8 (467)", "4.6 (20)") after a name on the same line.
+const TRAILING_RATING = /\s+[*★☆]?\s*\d\.\d\s*\(\d[\d,.kK]*\)\s*$/;
+// Short words that are real; any other word needs three letters, or a digit, to count as a word.
+const SHORT_WORDS = /^(a|an|of|to|in|on|by|or|for|the|and|&|\+|-|oz|fl|ft|lb|pc|pk|ct|x|de|la|le|el|no|my|up|go|is|it|at|as|us|tv|uk)$/i;
+// A product's rating, reviews or item number sits right under its title.
+const PRODUCT_META = /reviews?|ratings?|\(\d[\d,]*\)|\d\.\d\s*\(|\b(item|sku|model|part|mfr)\b|^\W*(shop all|by)\s/i;
+// The dollars and cents separator. OCR reads a struck-through price's "." as ":" or "-" ("$109:99", "$50-:00").
+const AMOUNT = /\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:(\.|[:\-]{1,2})(\d{2}))?(?!\d)/;
+// Words around an amount that make it something other than the price to pay for one item.
+const WAS_BEFORE = /\b(was|reg|regular|list|compare at|original|msrp|retail)\b[\s.:]*$/i;
+const WAS_AFTER = /^\s*reg(ular)?\b\.?(?!\s*[:$\d])/i;
+const PER_UNIT_AFTER = /^\s*(\/\s?(oz|0z|ea|ct|lb|count|unit|each|fl)|per\b|ea\.)/i;
+const CONDITIONAL_AFTER = /^\s*(with|vith|w\/)\s/i;
+const BULK_BEFORE = /\b(or more|buy \d+)\b.{0,8}$/i;
+const THRESHOLD_BEFORE = /\b(over|any|every|free|spend|orders?|=)\s*$/i;
+const THRESHOLD_AFTER = /^\s*(gift card|purchase|or more|\+|off\b)/i;
+// A promo banner's amounts ("Buy $150 in gift cards", "Earn a $200 statement credit", "$2.95 & $4.95 gifts") are
+// never the item's price.
+const PROMO_LINE = /\b(gift cards?|promo|statement credit|off your|sampler|gifts details|limited time only|earn an?|bonus)\b/i;
+// A was price is cut to at least this share of it; a much smaller amount beside a price is a monthly payment in
+// the next column ("$139.99 $35.00").
+const MARKDOWN_FLOOR = 0.4;
+// A row of this many prices is a carousel of other products.
+const CAROUSEL_ROW = 4;
+// "Pay in 4 interest-free payments of $6.25", "or 4 payments of $24.94 with Afterpay".
+const INSTALMENT = /\b(\d)\s*(?:interest[- ]free\s+)?payments?\s+of\s*$/i;
+const INSTALMENT_ANY = /\bpayments?\s+of\s*$|\/\s?mo\b|\bper month\b/i;
 const validAmount = value => Number.isFinite(value) && value >= 0 && value <= MAX_PRICE;
 // A desktop browser's address bar ("frostbuddy.com/products/…", or just the domain), near the top of the text.
 const WEB_ADDRESS = /\b((?:[a-z0-9-]+\.)+(?:com|net|org|shop|store|co|us|ca|io))\b(?:\/\S*)?/i;
 const ADDRESS_LINES = 3;
 // A bookmarks bar under the address bar spans the window, so it reads as one very long line.
 const BOOKMARKS_LENGTH = 80;
+// A row of variant buttons with their prices has at least this many ("$7.96 $8.46 $11.96 …").
+const VARIANT_ROW = 3;
+// A title sits at most this many text lines above the main price.
+const ABOVE_PRICE_LINES = 6;
 // A store's menu bar: many words in capitals ("DRINKWARE COZY UPCOMING DROPS BEST SELLERS …").
 const MENU_WORDS = 8;
+// A desktop menu bar in title case is longer than a title that's all capitalised words ("Hunting Shooting
+// Suppressors Personal Protection Fishing Camping …"), or names several store departments.
+const TITLE_MENU_WORDS = 9;
+const DEPARTMENTS =
+  /^(women|men|kids|baby|home|shoes|beauty|accessories|deals|sale|clearance|gifts|services|brands|pharmacy|grocery|toys|electronics|health|seasonal|bakery|frozen|pantry|beverages|fresh|floral|jewelry|holiday|outlet|support|new|clothing|furniture|outdoor|bedding|registry|coupons|savings|membership|locations|travel|optical|photo)$/i;
+const DEPARTMENT_WORDS = 4;
+// A description runs on in lower case: at least this many words, half of them starting lower case.
+const PROSE_WORDS = 9;
 
 // Ranked names and prices, and the order total if the page shows one.
 function screenshotOptions(text) {
-  const raw = String(text || '');
+  const raw = joinSplitDigits(String(text || ''));
   const amountOf = amountReader(raw);
   const rawLines = raw.split(/\r?\n/);
   const lines = rawLines.map(cleanOcrLine);
   const bar = browserBar(rawLines);
   // An order page also lists "Total $x" (with tax and shipping); "Subtotal" doesn't count.
   const total = amountOf(raw.match(new RegExp('(?<!sub)\\btotal\\b[^$\\n]{0,40}' + AMOUNT.source, 'i')));
+  const prices = ranked('price', priceOptions(rawLines, amountOf));
+  const mainPrice = prices[0]?.line ?? -1;
   return {
-    names: ranked('name', nameOptions(lines, rawLines, bar.end)).slice(0, 3),
-    prices: ranked('price', priceOptions(rawLines, amountOf)).slice(0, 4),
+    names: ranked('name', nameOptions(lines, rawLines, bar.end, mainPrice)).slice(0, 3),
+    prices: prices.slice(0, 4).map(({ line, ...price }) => price),
     total: validAmount(total) ? total : null,
     site: bar.site,
   };
+}
+
+// OCR spaces out a big price's digits ("$1 1.89", "$ 1 5 99"): they're put back together, and a missing point is
+// then read as usual. An amount with a percent after it ("$5 10%") is left alone.
+function joinSplitDigits(raw) {
+  return raw.replace(/\$ ?(\d(?: \d)* \d+(?:\.\d{2})?)(?![\d.%])/g, (whole, digits) => '$' + digits.replace(/ /g, ''));
 }
 
 // Store names for sites whose domain doesn't capitalize into one ("frostbuddy.com" → "Frost Buddy").
@@ -64,22 +130,29 @@ function amountReader(raw) {
   const pageHasCents = /\$\s?\d[\d,]*\.\d{2}(?!\d)/.test(raw);
   return match => {
     if (!match) return null;
-    const [, whole, cents] = match;
+    const [, whole, , cents] = match;
     if (cents) return Number(whole.replace(/,/g, '') + '.' + cents);
     if (pageHasCents && !whole.includes(',') && whole.length >= 3) return Number(whole) / 100;
     return Number(whole.replace(/,/g, ''));
   };
 }
 
-// Collapses spaces and trims OCR noise (bullets, stray symbols) from both ends of a line.
+// Collapses spaces and trims OCR noise (bullets, stray symbols) from both ends of a line. A trailing star rating
+// goes, and so does a right-hand column after a wide gap OCR marks "~~" ("… to ~~ Paperback").
 const cleanOcrLine = line =>
-  line
-    .replace(/\s+/g, ' ')
+  withoutLeadingScraps(line.replace(/\s+/g, ' ').trim())
+    .replace(/\s~~\s.*$/, '')
+    .replace(TRAILING_RATING, '')
     .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N})\]”"']+$/gu, '')
+    .replace(/\s\p{Ll}$/u, '')
+    .replace(TRAILING_SCRAP, '')
+    .replace(TRAILING_SCRAP, '')
     .trim();
 
-// A name line is mostly letters with at least two words, and isn't a price, rating, "sold" count or button label.
-function isNameLine(line) {
+// A name line is mostly letters with at least two words, and isn't a price, rating, "sold" count, button label or
+// page furniture. A line continuing a name may be one capitalised word ("Baryonyx"), and after a line left open
+// (continuation 'open': it ends in "," "&" "-" or "with") mostly digits ("1/4in. & 1/2in. Drive").
+function isNameLine(line, continuation = false) {
   if (
     line.length < 4 ||
     /[$€£]\s?\d/.test(line) ||
@@ -88,90 +161,290 @@ function isNameLine(line) {
   )
     return false;
   if (line.length < 30 && OCR_LABELS.test(line)) return false;
-  if (isMenuLine(line)) return false;
-  return (line.match(/\p{L}/gu) || []).length >= line.length * 0.6 && /\p{L}{2,}\s+\p{L}{2,}/u.test(line);
+  if (isMenuLine(line) || (!continuation && isProse(line)) || BREADCRUMB.test(line) || SENTENCE.test(line)) return false;
+  if (NOT_NAME.some(pattern => pattern.test(line))) return false;
+  if (!wordy(line)) return false;
+  const letters = (line.match(/\p{L}/gu) || []).length;
+  if (continuation && /^\p{Lu}\p{Ll}{3,}$/u.test(line)) return true;
+  if (continuation === 'open') return /\p{L}{3,}/u.test(line) && letters >= line.length * 0.35;
+  // A wrapped title's last line can be mostly sizes ("Popcorn, 0.625 oz., 50 pk."), but not a rating or item number.
+  if (continuation && /^\p{Lu}\p{Ll}{2,}/u.test(line) && !PRODUCT_META.test(line)) return letters >= line.length * 0.35;
+  // A wrapped line may break its words with punctuation ("Tower, 3 lbs. Total").
+  const twoWords = continuation ? /\p{L}{2,}[\s\S]*\s\p{L}{2,}/u : /\p{L}{2,}\s+\p{L}{2,}/u;
+  return letters >= line.length * 0.6 && twoWords.test(line);
 }
 
+// OCR of a photo comes out as short scraps ("o Uo py Ev", "CoosScooC OQ mmm"): most of a name's words are real.
+function wordy(line) {
+  const words = line.split(' ');
+  return words.filter(realWord).length >= words.length * 0.7;
+}
+
+// A word with a digit, a short word that's real, or three letters or more with a vowel and no jumbled capitals.
+function realWord(word) {
+  const bare = word.replace(/^[^\p{L}\p{N}&+-]+|[^\p{L}\p{N}]+$/gu, '');
+  if (/\d/.test(bare) || SHORT_WORDS.test(bare)) return true;
+  return /^\p{L}[\p{L}'’.-]{2,}$/u.test(bare) && /[aeiouy]/i.test(bare) && !/\p{Ll}\p{Lu}.*\p{Ll}\p{Lu}/u.test(bare);
+}
+
+// Drops scraps of an icon before a name ("i | Lip Sleeping Mask", "Qo Miss Dior"), keeping at least two words.
+function withoutLeadingScraps(line) {
+  const words = line.split(' ');
+  while (words.length > 2 && !realWord(words[0]) && !/\d/.test(words[0])) words.shift();
+  return words.join(' ');
+}
+
+// A menu bar in capitals or in title case, or a bar of departments or brands.
 function isMenuLine(line) {
   const letters = (line.match(/\p{L}/gu) || []).length || 1;
-  return line.split(' ').length >= MENU_WORDS && (line.match(/\p{Lu}/gu) || []).length >= letters * 0.8;
+  const words = line.split(' ');
+  if (words.length >= MENU_WORDS && (line.match(/\p{Lu}/gu) || []).length >= letters * 0.8) return true;
+  const capitalised = words.filter(word => /^[\p{Lu}&]/u.test(word)).length;
+  if (words.length >= TITLE_MENU_WORDS && capitalised === words.length && !/[\d()]|\s[-–—]\s/.test(line))
+    return true;
+  if (new Set(words.filter(word => DEPARTMENTS.test(word)).map(word => word.toLowerCase())).size >= DEPARTMENT_WORDS)
+    return true;
+  // A bar of store or brand names repeats them ("Williams Sonoma Williams Sonoma Home …", "Clarks Clarks Clarks …").
+  const counts = {};
+  for (const word of words.map(word => word.toLowerCase().replace(/[^\p{L}]/gu, '')))
+    if (word.length >= 3 && !SHORT_WORDS.test(word) && word !== 'the') counts[word] = (counts[word] || 0) + 1;
+  const repeated = Object.values(counts).filter(count => count > 1);
+  return repeated.length >= 2 || repeated.some(count => count >= 3);
+}
+
+// A description runs on in lower case. A title's own wrapped line can too ("Great for bedrooms, dining rooms and
+// offices, Designed for"), so only a run's first line is held to this.
+function isProse(line) {
+  const words = line.split(' ');
+  return words.length >= PROSE_WORDS && words.filter(word => /^\p{Ll}/u.test(word)).length >= words.length * 0.5;
+}
+
+// Joins a name broken over lines that OCR set apart: a word hyphenated at the line's end ("Wide-" + "Mouth …"),
+// and a two-column title whose right column holds only the price (". . $18.00" between its lines, maybe with a
+// blank line after it). The joined
+// text moves to the later line, so the run carries on from there; the lines it took are blanked. A row of variant
+// buttons over their prices ("Small Medium Large" / "$7 $8 $9") is blanked too.
+function joinBrokenNames(lines, rawLines) {
+  const joined = [...lines];
+  const nextText = index => joined.findIndex((line, i) => i > index && line.trim());
+  const amounts = line => (line || '').match(new RegExp(AMOUNT.source, 'g')) || [];
+  // The price alone in a right-hand column, with dots or specks to its left (". . $18.00"), not a line of its own.
+  const priceOnly = line =>
+    amounts(line).length === 1 &&
+    !/^\s*\$/.test(line) &&
+    !/\p{L}{2}/u.test(line.replace(new RegExp(AMOUNT.source, 'g'), ''));
+  for (let i = 0; i < joined.length; i++) {
+    const count = amounts(rawLines[i + 1]).length;
+    if (count >= VARIANT_ROW && joined[i].split(' ').length === count) joined[i] = '';
+    // A breadcrumb wrapped onto this line.
+    if (i > 0 && /\s\/\s*$/.test(rawLines[i - 1] || '')) joined[i] = '';
+  }
+  for (let i = 0; i < joined.length; i++) {
+    if (!isNameLine(joined[i])) continue;
+    const next = nextText(i);
+    if (next < 0) break;
+    if (/\p{L}-$/u.test(rawLines[i].trim()) && next - i <= 2 && /^\p{L}/u.test(joined[next])) {
+      joined[next] = joined[i] + '-' + joined[next];
+      joined[i] = '';
+    } else if (priceOnly(rawLines[next] || '') && !/[.!]$/.test(joined[i])) {
+      const after = nextText(next);
+      if (after > 0 && after - next <= 2 && isNameLine(joined[after], true)) {
+        joined[after] = joined[i] + ' ' + joined[after];
+        joined[i] = joined[next] = '';
+      }
+    }
+  }
+  return joined;
 }
 
 // Names are runs of consecutive name lines, so a title wrapped over several lines stays whole. Lines up to
-// skipUntil (browser bars) are never names.
-function nameOptions(lines, rawLines, skipUntil = -1) {
+// skipUntil (browser bars) are never names. mainPrice is the line of the top-ranked price (-1 for none): a product
+// title sits just above it.
+function nameOptions(lines, rawLines, skipUntil = -1, mainPrice = -1) {
+  lines = joinBrokenNames(lines, rawLines);
   const hasPrice = line => /\$\s?\d/.test(line || '');
   const priceNearby = index => [index - 2, index - 1, index + 1, index + 2].some(j => hasPrice(rawLines[j]));
-  // A desktop product page puts the title right above the price, often under a small category line
-  // ("TO-GO BUDDY" over "Emerald Glitz"), so that run's last line is offered on its own too.
-  const firstPrice = rawLines.findIndex(hasPrice);
-  const nextLine = index => rawLines.findIndex((line, i) => i > index && line.trim());
-  const option = (block, abovePrice) => {
+  // Text lines between a run's end and the main price: 0 when the title is right above it.
+  const linesAbove = end => {
+    if (mainPrice < 0 || end >= mainPrice) return Infinity;
+    return rawLines.slice(end + 1, mainPrice).filter(line => /\p{L}{2}/u.test(line)).length;
+  };
+  const option = (block, end) => {
     const text = block.join(' ').slice(0, 200);
     const letters = (text.match(/\p{L}/gu) || []).length || 1;
+    const above = linesAbove(end);
     return {
       text,
       f: [
-        Math.max(...block.map(line => line.length)) / 100,
+        Math.min(1, Math.max(...block.map(line => line.length)) / 100), // past 100 characters it's a bar, not longer
         text.length / 200,
         block.length,
         (text.match(/\p{Lu}/gu) || []).length / letters,
         (text.match(/\d/g) || []).length / text.length,
         0, // price within 2 lines: set by the caller
-        abovePrice ? 1 : 0,
+        above <= ABOVE_PRICE_LINES ? 1 - above / (ABOVE_PRICE_LINES + 1) : 0,
+        0, // rating or item number by it: set by the caller
       ],
     };
   };
+  // Cleaning drops a line's leading "$" or "<", so a price or a back link ("< Gift Sets") is looked for in the
+  // line as read.
+  const nameAt = (index, continuation) =>
+    isNameLine(lines[index] || '', continuation) && !/[$€£]\s?\d|^\s*[<«‹]\s/.test(rawLines[index] || '');
+  // How the line before goes on: not after a finished sentence, and more loosely after a line left open.
+  const continues = index => {
+    const before = (rawLines[index - 1] || '').trim();
+    if (/\p{Ll}{3,}[.!]$/u.test(before)) return false;
+    return nameAt(index, /([,&-]|\bwith|\band)$/.test(before) ? 'open' : true);
+  };
   const names = [];
   for (let start = skipUntil + 1; start < lines.length; start++) {
-    if (!isNameLine(lines[start])) continue;
+    if (!nameAt(start)) continue;
     let end = start;
-    while (end + 1 < lines.length && isNameLine(lines[end + 1])) end++;
-    const abovePrice = firstPrice >= 0 && nextLine(end) === firstPrice;
+    // A brand line under the title repeats its words ("The Big One® … Blanket" / "The Big One"): the title ends.
+    const repeats = index => {
+      const said = new Set(lines.slice(start, index).join(' ').toLowerCase().split(/[^\p{L}\p{N}]+/u));
+      return lines[index].toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).every(word => said.has(word));
+    };
+    while (end + 1 < lines.length && continues(end + 1) && !repeats(end + 1)) end++;
     const nearby = priceNearby(start) || priceNearby(end) ? 1 : 0;
     const block = lines.slice(start, end + 1);
-    const run = option(block, abovePrice);
+    // A brand line set apart under the title ("The Big One") only repeats it: not offered.
+    const previous = names[names.length - 1]?.text.toLowerCase();
+    const words = block.join(' ').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    if (previous && previous.length > words.join(' ').length && words.every(word => previous.includes(word))) {
+      start = end;
+      continue;
+    }
+    const run = option(block, end);
+    const meta = metaNearby(rawLines, start, end) ? 1 : 0;
     run.f[5] = nearby;
+    run.f[7] = meta;
     names.push(run);
-    if (abovePrice && block.length > 1) {
-      const last = option(block.slice(-1), true);
+    // A desktop product page puts the title right above the price, often under a small category line in capitals
+    // ("TO-GO BUDDY" over "Emerald Glitz"), so that run's last line is offered on its own too.
+    const capitals = text => (text.match(/\p{Lu}/gu) || []).length >= (text.match(/\p{L}/gu) || []).length * 0.8;
+    if (linesAbove(end) === 0 && block.length > 1 && capitals(block.slice(0, -1).join(' '))) {
+      const last = option(block.slice(-1), end);
       last.f[5] = priceNearby(end) ? 1 : 0;
+      last.f[7] = meta;
       names.push(last);
+    }
+    // Some pages read with a blank line between every line, which splits a title: a one-line run one blank line
+    // under this one ("Japanese Cherry Blossom" / "Gift Set") is offered joined on, placed as that line.
+    const below = end + 2;
+    if (!(lines[end + 1] || '').trim() && isNameLine(lines[below] || '') && !isNameLine(lines[below + 1] || '', true)) {
+      const tail = lines[below];
+      if (tail.split(' ').length <= 8 && tail.length <= 60) {
+        const both = option([...block, tail], below);
+        both.f[2] = block.length; // the blank line is OCR's split, not the title's
+        both.f[5] = nearby || priceNearby(below) ? 1 : 0;
+        both.f[7] = metaNearby(rawLines, start, below) ? 1 : 0;
+        names.push(both);
+      }
     }
     start = end;
   }
   return names;
 }
 
-// Every distinct $ amount, with features describing where it sits.
+// A rating, review count or item number in the two text lines under the run (blank lines skipped), or on the
+// line above it.
+function metaNearby(rawLines, start, end) {
+  const below = rawLines.slice(end + 1, end + 6).filter(line => line.trim()).slice(0, 2);
+  return [rawLines[start - 1] || '', ...below].some(line => PRODUCT_META.test(line));
+}
+
+// What the words around an amount say it is. before and after are the line's text either side of it.
+function amountKind(before, after, separator) {
+  return {
+    was: (separator && separator !== '.') || WAS_BEFORE.test(before) || WAS_AFTER.test(after),
+    side:
+      PER_UNIT_AFTER.test(after) ||
+      CONDITIONAL_AFTER.test(after) ||
+      BULK_BEFORE.test(before) ||
+      THRESHOLD_BEFORE.test(before) ||
+      THRESHOLD_AFTER.test(after),
+    instalment: INSTALMENT_ANY.test(before),
+  };
+}
+
+// Every distinct $ amount, with features describing where it sits. An instalment ("4 payments of $6.25") also
+// offers the whole price it adds up to, unless that's already on the page.
 function priceOptions(rawLines, amountOf) {
   const prices = [];
   const seen = new Set();
   let firstOnPage = true;
-  for (const line of rawLines) {
+  const add = (value, line, features) => {
+    // $0.00 is an empty cart or a free extra, never the item's price.
+    if (!validAmount(value) || value === 0 || seen.has(value)) return;
+    seen.add(value);
+    prices.push({ value, line, f: features });
+  };
+  const wholes = [];
+  rawLines.forEach((text, line) => {
     let onLine = 0;
-    for (const match of line.matchAll(new RegExp(AMOUNT.source, 'g'))) {
+    const matches = [...text.matchAll(new RegExp(AMOUNT.source, 'g'))];
+    const otherProducts = PROMO_LINE.test(text) || matches.length >= CAROUSEL_ROW;
+    for (const [index, match] of matches.entries()) {
       const value = amountOf(match);
-      const label = line.slice(0, match.index).toLowerCase();
-      if (validAmount(value) && !seen.has(value)) {
-        seen.add(value);
-        prices.push({
-          value,
-          f: [
-            firstOnPage ? 1 : 0,
-            /(?<!sub)\btotal\b/.test(label) ? 1 : 0,
-            /subtotal/.test(label) ? 1 : 0,
-            /tax|shipping|fee|discount|save|off\b|coupon|voucher/.test(label) ? 1 : 0,
-            onLine ? 1 : 0,
-            0, // largest: set below
-          ],
-        });
-      }
+      const before = text.slice(0, match.index);
+      const after = text.slice(match.index + match[0].length);
+      const label = before.toLowerCase();
+      const kind = amountKind(before, after, match[2]);
+      // Beside the sale price, a strike through the was price eats its point ("$4495 $31.47"); a lone small amount
+      // can lose it too ("Sales tax $113"). And a was price comes right before the lower price it's cut to ("$19.95 $11.97").
+      const next = matches[index + 1];
+      const droppedPoint = matches.length > 1 && !match[3] && value !== Number(match[1].replace(/,/g, ''));
+      const cutTo =
+        next &&
+        !text.slice(match.index + match[0].length, next.index).trim() &&
+        amountOf(next) < value &&
+        amountOf(next) >= value * MARKDOWN_FLOOR;
+      const was = kind.was || droppedPoint || cutTo;
+      add(value, line, [
+        firstOnPage ? 1 : 0,
+        /(?<!sub)\btotal\b/.test(label) ? 1 : 0,
+        /subtotal/.test(label) ? 1 : 0,
+        /tax|shipping|fee|discount|save|off\b|coupon|voucher/.test(label) ? 1 : 0,
+        onLine ? 1 : 0,
+        0, // largest: set below
+        was ? 1 : 0,
+        kind.side || otherProducts ? 1 : 0,
+        kind.instalment ? 1 : 0,
+        0, // picked size or colour: set below
+      ]);
+      const count = before.match(INSTALMENT)?.[1];
+      if (count && validAmount(value)) wholes.push({ value: Math.round(value * count * 100) / 100 });
       firstOnPage = false;
-      onLine++;
+      // The price after a was price is the line's first live one.
+      if (!was) onLine++;
     }
-  }
+  });
+  // The whole price has no place on the page, so no line: names aren't placed by it.
+  for (const whole of wholes)
+    if (!prices.some(price => Math.abs(price.value - whole.value) <= Math.max(0.05, whole.value * 0.01)))
+      add(whole.value, -1, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  markPickedVariant(rawLines, prices, amountOf);
   const largest = Math.max(0, ...prices.map(price => price.value));
   for (const price of prices) price.f[5] = price.value === largest ? 1 : 0;
   return prices;
+}
+
+// A row of variant buttons ("Small Medium Large") over a row of their prices, with the picked one named above
+// ("Size: Large"): that variant's price is marked.
+function markPickedVariant(rawLines, prices, amountOf) {
+  rawLines.forEach((text, line) => {
+    const amounts = [...text.matchAll(new RegExp(AMOUNT.source, 'g'))];
+    if (amounts.length < VARIANT_ROW || line < 1) return;
+    const labels = rawLines[line - 1].trim().split(/\s+/);
+    if (labels.length !== amounts.length) return;
+    const picked = rawLines
+      .slice(Math.max(0, line - 6), line - 1)
+      .map(above => above.match(/\b(?:size|colou?r|style|count|flavou?r)\s*:\s*(.+)$/i)?.[1].trim())
+      .find(Boolean);
+    const index = labels.findIndex(label => label.toLowerCase() === picked?.toLowerCase());
+    const option = index >= 0 && prices.find(price => price.value === amountOf(amounts[index]));
+    if (option) option.f[9] = 1;
+  });
 }

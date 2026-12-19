@@ -4,13 +4,15 @@
 //
 // Features (each option's `f` array):
 // - name:  [longest line/100, length/200, lines, capitals share, digits share, price within 2 lines,
-//           right above the page's first price]
-// - price: [first on page, after "Total", after "Subtotal", fee/tax/discount label, not first on its line, largest]
+//           closeness above the main price (1 right above, falling to 0 six text lines up), rating or item
+//           number beside it]
+// - price: [first on page, after "Total", after "Subtotal", fee/tax/discount label, not first on its line, largest,
+//           was/regular (or struck through), per unit/with coupon/bulk/spend-over, instalment, picked variant]
 // - photo: [area share ×8 (max 1), squareness, colourful-tile share, nearness to the top]
 
 const RANK_DEFAULTS = {
-  name: [3, 0.5, -0.3, -2, -2, 0.5, 2],
-  price: [2, -1.5, -0.5, -3, -1.5, 0],
+  name: [3, 0.5, -0.3, -2, -2, 0.5, 2, 3],
+  price: [2, -1.5, -0.5, -3, -1.5, 0, -3, -3, -3, 4],
   photo: [3, 1, 1, 0.3],
 };
 const RANK_KEY = 'santas-workshop-ocr-weights-v1';

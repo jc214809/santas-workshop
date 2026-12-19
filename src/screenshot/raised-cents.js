@@ -1,0 +1,221 @@
+'use strict';
+// Store prices with raised cents ("$39⁹⁸"): OCR reads the big dollars and loses or garbles the small cents, so
+// the price's glyphs are measured on the page and each part is read again on its own.
+
+// A price's dollar digits stand at least a text line tall. A line's box includes ascenders and descenders, so
+// ordinary digits stand about 0.7 of it.
+const RAISED_MIN_SCALE = 1;
+// Cents are under this share of the dollar digits' height, and their tops line up with the dollars' tops.
+const RAISED_CENTS_SHARE = 0.68;
+// Words that may be a price with raised cents: "$", "$39", "39°", "$34%", "$1999". Not "$12.99", which has cents.
+const PRICE_ANCHOR = /^[$S]?\d{0,4}[°%*'"]?$/;
+// Tesseract.js's own settings (its PSM.SINGLE_BLOCK), put back after the digit reads: the worker is shared, and
+// any other mode changes how every later screenshot reads.
+const OCR_DEFAULTS = { tessedit_char_whitelist: '', tessedit_pageseg_mode: '6' };
+// At most this many anchors are measured, tallest first, so a page full of numbers stays quick.
+const RAISED_MAX_ANCHORS = 6;
+
+// The words OCR found, with their line's text, from Tesseract's blocks.
+function ocrWords(data) {
+  return (data?.blocks || []).flatMap(block =>
+    (block.paragraphs || []).flatMap(paragraph =>
+      (paragraph.lines || []).flatMap(line =>
+        (line.words || []).filter(word => word.bbox).map(word => ({ ...word, line: line.text || '' }))
+      )
+    )
+  );
+}
+
+// Boxes of prices with raised cents: { dollars, cents, word, line } per price, in page pixels. image is ImageData
+// of the grey page OCR read; lineHeight is its median text line height.
+function raisedPriceBoxes(image, words, lineHeight) {
+  const anchors = words
+    .filter(word => PRICE_ANCHOR.test(word.text.trim()) && /[$\d]/.test(word.text) && /\$|\d{2}/.test(word.line))
+    .sort((a, b) => b.bbox.y1 - b.bbox.y0 - (a.bbox.y1 - a.bbox.y0))
+    .slice(0, RAISED_MAX_ANCHORS);
+  const found = [];
+  for (const word of anchors) {
+    const box = raisedPriceAt(image, word.bbox, lineHeight);
+    if (box && !found.some(other => other.dollars.x === box.dollars.x && other.dollars.y === box.dollars.y))
+      found.push({ ...box, word: word.text, line: word.line });
+  }
+  return found;
+}
+
+// Looks around one word for a row of tall digits followed by raised cents. Each tall glyph by the word is tried
+// as a dollar digit, tallest first: a "$" can stand taller than the digits.
+function raisedPriceAt(image, bbox, lineHeight) {
+  const wordHeight = bbox.y1 - bbox.y0;
+  const reach = Math.max(wordHeight, lineHeight) * 2;
+  const area = {
+    x0: Math.max(0, bbox.x0 - reach * 2),
+    y0: Math.max(0, bbox.y0 - reach),
+    x1: Math.min(image.width - 1, bbox.x1 + reach * 3),
+    y1: Math.min(image.height - 1, bbox.y1 + reach),
+  };
+  const glyphs = inkGlyphs(image, area, edgeLevel(image, bbox)).filter(glyph => glyph.w <= glyph.h * 2);
+  const seeds = glyphs
+    .filter(glyph => glyph.x1 >= bbox.x0 - wordHeight && glyph.x0 <= bbox.x1 + wordHeight)
+    .filter(glyph => glyph.h >= lineHeight * RAISED_MIN_SCALE)
+    .sort((a, b) => b.h - a.h);
+  for (const seed of seeds) {
+    const found = raisedPriceFrom(seed, glyphs);
+    if (found) return { dollars: padded(found.dollars, image, 4), cents: padded(found.cents, image, 4) };
+  }
+  return null;
+}
+
+// The seed's row of tall glyphs on one baseline, and the one or two small glyphs top-aligned just after it (two
+// cents digits; they can touch and read as one glyph).
+function raisedPriceFrom(seed, glyphs) {
+  const tall = glyph =>
+    glyph.h >= seed.h * 0.8 && glyph.h <= seed.h * 1.2 && Math.abs(glyph.y1 - seed.y1) <= seed.h * 0.15;
+  const gap = seed.h * 0.6;
+  const dollars = [seed];
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const glyph of glyphs)
+      if (
+        !dollars.includes(glyph) &&
+        tall(glyph) &&
+        dollars.some(d => glyph.x0 - d.x1 <= gap && d.x0 - glyph.x1 <= gap)
+      ) {
+        dollars.push(glyph);
+        grew = true;
+      }
+  }
+  const dollarBox = boundsOf(dollars);
+  const cents = glyphs
+    .filter(
+      glyph =>
+        glyph.x0 > dollarBox.x1 - 2 &&
+        glyph.h < seed.h * RAISED_CENTS_SHARE &&
+        glyph.h >= seed.h * 0.25 &&
+        Math.abs(glyph.y0 - dollarBox.y0) <= seed.h * 0.2
+    )
+    .sort((a, b) => a.x0 - b.x0);
+  const pair = [];
+  for (const glyph of cents) {
+    const last = pair[pair.length - 1];
+    if (last ? glyph.x0 - last.x1 <= seed.h * 0.3 : glyph.x0 - dollarBox.x1 <= gap) pair.push(glyph);
+    else break;
+  }
+  if (!pair.length || pair.length > 2) return null;
+  const centsBox = boundsOf(pair);
+  // One glyph must be wide enough to be two touching digits.
+  if (pair.length === 1 && centsBox.x1 - centsBox.x0 < (centsBox.y1 - centsBox.y0) * 1.1) return null;
+  return { dollars: dollarBox, cents: centsBox };
+}
+
+// Connected runs of ink (pixels far from the background brightness), as boxes.
+function inkGlyphs(image, area, background) {
+  const width = area.x1 - area.x0 + 1;
+  const height = area.y1 - area.y0 + 1;
+  if (width < 2 || height < 2) return [];
+  const level = (x, y) => image.data[((area.y0 + y) * image.width + area.x0 + x) * 4];
+  const ink = new Uint8Array(width * height);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) ink[y * width + x] = Math.abs(level(x, y) - background) > 80 ? 1 : 0;
+  const glyphs = [];
+  const seen = new Uint8Array(width * height);
+  for (let start = 0; start < ink.length; start++) {
+    if (!ink[start] || seen[start]) continue;
+    const glyph = { x0: width, y0: height, x1: 0, y1: 0, pixels: 0 };
+    const stack = [start];
+    seen[start] = 1;
+    while (stack.length) {
+      const index = stack.pop();
+      const x = index % width;
+      const y = (index - x) / width;
+      glyph.pixels++;
+      glyph.x0 = Math.min(glyph.x0, x);
+      glyph.x1 = Math.max(glyph.x1, x);
+      glyph.y0 = Math.min(glyph.y0, y);
+      glyph.y1 = Math.max(glyph.y1, y);
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx;
+          const ny = y + dy;
+          const next = ny * width + nx;
+          if (nx >= 0 && ny >= 0 && nx < width && ny < height && ink[next] && !seen[next]) {
+            seen[next] = 1;
+            stack.push(next);
+          }
+        }
+    }
+    // Specks and anything cut by the area's edge (part of something bigger) aren't glyphs.
+    const cut = glyph.x0 === 0 || glyph.y0 === 0 || glyph.x1 === width - 1 || glyph.y1 === height - 1;
+    if (glyph.pixels < 6 || cut) continue;
+    glyphs.push({
+      x0: glyph.x0 + area.x0,
+      y0: glyph.y0 + area.y0,
+      x1: glyph.x1 + area.x0,
+      y1: glyph.y1 + area.y0,
+      w: glyph.x1 - glyph.x0 + 1,
+      h: glyph.y1 - glyph.y0 + 1,
+    });
+  }
+  return glyphs;
+}
+
+// The background is the usual brightness along the word's box edges (light page, dark mode or a coloured badge).
+function edgeLevel(image, box) {
+  const level = (x, y) => image.data[(y * image.width + x) * 4];
+  const x0 = Math.max(0, box.x0);
+  const y0 = Math.max(0, box.y0);
+  const x1 = Math.min(image.width - 1, box.x1);
+  const y1 = Math.min(image.height - 1, box.y1);
+  const edge = [];
+  for (let x = x0; x <= x1; x++) edge.push(level(x, y0), level(x, y1));
+  for (let y = y0; y <= y1; y++) edge.push(level(x0, y), level(x1, y));
+  edge.sort((a, b) => a - b);
+  return edge[edge.length >> 1];
+}
+
+const boundsOf = glyphs => ({
+  x0: Math.min(...glyphs.map(glyph => glyph.x0)),
+  y0: Math.min(...glyphs.map(glyph => glyph.y0)),
+  x1: Math.max(...glyphs.map(glyph => glyph.x1)),
+  y1: Math.max(...glyphs.map(glyph => glyph.y1)),
+});
+
+// A box with a margin, as Tesseract's { left, top, width, height } rectangle.
+function padded(box, image, margin) {
+  const left = Math.max(0, box.x0 - margin);
+  const top = Math.max(0, box.y0 - margin);
+  return {
+    x: left,
+    y: top,
+    left,
+    top,
+    width: Math.min(image.width, box.x1 + margin + 1) - left,
+    height: Math.min(image.height, box.y1 + margin + 1) - top,
+  };
+}
+
+// Reads each found price's dollars and cents with digits only, and writes "$39.98" into the page text in place
+// of the word OCR misread. Returns the text unchanged when nothing is found or a part doesn't read as digits.
+async function withRaisedCents(worker, page, data, lineHeight) {
+  const text = String(data?.text || '');
+  if (!page?.getContext || !worker?.setParameters) return text;
+  const image = page.getContext('2d').getImageData(0, 0, page.width, page.height);
+  const boxes = raisedPriceBoxes(image, ocrWords(data), lineHeight);
+  if (!boxes.length) return text;
+  let fixed = text;
+  try {
+    await worker.setParameters({ tessedit_char_whitelist: '0123456789', tessedit_pageseg_mode: '8' });
+    for (const box of boxes) {
+      const dollars = (await worker.recognize(page, { rectangle: box.dollars }))?.data?.text?.trim();
+      const cents = (await worker.recognize(page, { rectangle: box.cents }))?.data?.text?.trim();
+      if (!/^\d{1,4}$/.test(dollars || '') || !/^\d{2}$/.test(cents || '')) continue;
+      const line = box.line.replace(/\n$/, '');
+      const at = fixed.indexOf(line);
+      if (at < 0) continue;
+      const price = `$${Number(dollars)}.${cents}`;
+      fixed = fixed.slice(0, at) + line.replace(box.word, price) + fixed.slice(at + line.length);
+    }
+  } finally {
+    await worker.setParameters(OCR_DEFAULTS);
+  }
+  return fixed;
+}

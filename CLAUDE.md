@@ -71,6 +71,7 @@ Read the note before changing its area. Update it in the same PR.
 | `src/screenshot/ranker.js` | Learned ranking of screenshot options (`ranked`, `learnChoice`) |
 | `src/screenshot/text.js` | Names, prices and order total from OCR text (`screenshotOptions`) |
 | `src/screenshot/photo-finder.js` | Product photos in a screenshot (`findPhotoBoxes`, `cropPhotos`) |
+| `src/screenshot/raised-cents.js` | Reads raised cents ("$39⁹⁸") again from the glyphs (`raisedPriceBoxes`, `withRaisedCents`) |
 | `src/screenshot/reader.js` | Tesseract loading, `readScreenshot`, screenshot choices, paste/drop |
 | `src/google/sheets.js` | `googleRequest`, `readRemote`, `decodeRows`, `syncTask`, `saveToSheet` |
 | `src/google/private.js` | People only you see: the never-shared private workbook (`loadLists`, `splitList`, `mergeLists`, `savePrivate`) |

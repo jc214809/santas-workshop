@@ -1,11 +1,14 @@
 'use strict';
 // Add from a screenshot: Tesseract.js reads the image in the browser (nothing is uploaded), loaded only on first
-// use. The text goes to text.js, the pixels to photo-finder.js, and the results to the lookup panel.
+// use. Raised cents are read again by raised-cents.js. The text goes to text.js, the pixels (with the words' boxes)
+// to photo-finder.js, and the results to the lookup panel.
 
 const TESSERACT_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
 const TESSERACT_SRI = 'sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F';
 // Small text loses decimal points ("$1512"), so lines shorter than this are read again at 2×.
 const SMALL_TEXT_PX = 24;
+// Words read with at least this confidence are text; a photo's words come out as low-confidence scraps.
+const TEXT_CONFIDENCE = 60;
 
 let ocrWorker = null;
 let ocrProgress = null;
@@ -153,7 +156,9 @@ function applyShotChoices() {
   shotChoices = null;
 }
 
-// Runs OCR, and again at 2× when the text is small. canvas is null where the browser can't draw the image.
+// Runs OCR, and again at 2× when the text is small, then reads raised cents again (raised-cents.js). Returns the
+// text, and the boxes of the words read with confidence in the colour image's pixels (text, not photo, for the
+// photo finder). canvas is null where the browser can't draw the image.
 async function recognizeScreenshot(worker, file, isCurrent) {
   const canvas = await imageCanvas(file).catch(error => {
     console.warn('Screenshot couldn’t be drawn', error);
@@ -165,7 +170,7 @@ async function recognizeScreenshot(worker, file, isCurrent) {
   } catch (error) {
     console.warn('Screenshot couldn’t be greyed; reading it in colour', error);
   }
-  const page = ink || canvas;
+  let page = ink || canvas;
   let result = await worker.recognize(page || file);
   let scaled = false;
   if (page && isCurrent() && lineHeight(result?.data) < SMALL_TEXT_PX) {
@@ -175,16 +180,27 @@ async function recognizeScreenshot(worker, file, isCurrent) {
     });
     if (enlarged) {
       scaled = true;
+      page = enlarged;
       result = await worker.recognize(enlarged);
     }
   }
-  return { canvas, result, scaled };
+  let text = String(result?.data?.text || '');
+  if (page && isCurrent())
+    text = await withRaisedCents(worker, page, result?.data, lineHeight(result?.data)).catch(error => {
+      console.warn('Raised cents couldn’t be read', error);
+      return text;
+    });
+  const scale = scaled ? 2 : 1;
+  const textBoxes = ocrWords(result?.data)
+    .filter(word => word.confidence >= TEXT_CONFIDENCE && /[\p{L}\p{N}]{2}/u.test(word.text || ''))
+    .map(({ bbox }) => ({ x0: bbox.x0 / scale, y0: bbox.y0 / scale, x1: bbox.x1 / scale, y1: bbox.y1 / scale }));
+  return { canvas, result, scaled, text, textBoxes };
 }
 
-function screenshotPhotos(canvas) {
+function screenshotPhotos(canvas, textBoxes = []) {
   if (!canvas) return [];
   try {
-    return cropPhotos(canvas);
+    return cropPhotos(canvas, textBoxes);
   } catch (error) {
     console.warn('Screenshot photo crop failed', error);
     return [];
@@ -244,15 +260,15 @@ async function readScreenshot(file) {
     if (!isCurrent()) return;
     $('lookup-progress').textContent = 'Reading your screenshot…';
     const started = Date.now();
-    const { canvas, result, scaled } = await recognizeScreenshot(worker, file, isCurrent);
-    const options = screenshotOptions(result?.data?.text);
+    const { canvas, result, scaled, text, textBoxes } = await recognizeScreenshot(worker, file, isCurrent);
+    const options = screenshotOptions(text);
     const found = {
       name: options.names[0]?.text || '',
       price: options.prices[0]?.value ?? null,
       total: options.total,
       site: options.site,
     };
-    const photos = screenshotPhotos(canvas);
+    const photos = screenshotPhotos(canvas, textBoxes);
     const photo = photos[0]?.url || '';
     // Outcome only: the screenshot's text can hold personal details, so it isn't logged.
     console.info('Screenshot read', {
