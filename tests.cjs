@@ -1668,6 +1668,47 @@ async function choicesShown() {
     // OCR spaces out a big price's digits; "0z" is "oz".
     ['LEGO Classic Creative Suitcase 10713\n829 8 Questions\n$1 1.89 reg $15:89 $4off', 'LEGO Classic Creative Suitcase 10713', 11.89],
     ['Pepperidge Farm Chessmen Chocolate Cookies Collection\n13oz $0.85/0z\n$10.99 ea', 'Pepperidge Farm Chessmen Chocolate Cookies Collection', 10.99],
+    // A wrapped line starting "with" carries on the title.
+    [
+      '<< G Qa ©\nONE+ 18V Lithium Starter Kit\nwith (1) 2.0 Ah Battery, (1) 4.0 Ah\nBattery, and Charger\n$99.00',
+      'ONE+ 18V Lithium Starter Kit with (1) 2.0 Ah Battery, (1) 4.0 Ah Battery, and Charger',
+      99,
+    ],
+    // Two capitals before a real word are a brand, not an icon's scrap.
+    ['[2] Accessories ¢ Hats & Visors\n\nUA x USA Limitless Trapper\n$59.97', 'UA x USA Limitless Trapper', 59.97],
+    // A speck between a title's lines doesn't end it.
+    ['Home / Stuffed Animals\nPeanuts® Snoopy Evergreen\n"n\nFloppy Plush, 11"\n$15.19', 'Peanuts® Snoopy Evergreen Floppy Plush, 11"', 15.19],
+    // A title's words may sit between sizes.
+    ['1 350+ people’s carts\nPhilips 65" Class 7875 Series 4K UltraHD\nAmbilight Roku Smart TV\n$389.00', 'Philips 65" Class 7875 Series 4K UltraHD Ambilight Roku Smart TV', 389],
+    // A title in capitals with a size isn't a menu bar.
+    ['Home > Camping\n\nYETI RAMBLER 64-OZ. BOTTLE WITH CHUG CAP NAVY BLUE\n\n$65.00', 'YETI RAMBLER 64-OZ. BOTTLE WITH CHUG CAP NAVY BLUE', 65],
+    // A price label, "how many" and "Free engraving" aren't titles; a one-word title sits right above its price.
+    ['Schleich Dinosaurs Baryonyx\nToday’s Price\n$24.99', 'Schleich Dinosaurs Baryonyx', 24.99],
+    ['Free Engraving\nBuy AirTag\n4 How many would you like\n$29.00', 'Buy AirTag', 29],
+    // A was price on its own line over the price to pay.
+    ['Men’s > Accessories > Hats\nNew!\nBeanie\n$45\n$33.75\nBlack Friday Price', 'Beanie', 33.75],
+    // An estimated value is a was price; a delivery charge is a fee.
+    ['Dell Pro Wireless Mouse\nEstimated Value $24.99\n$19.99', 'Dell Pro Wireless Mouse', 19.99],
+    ['La Vie Est Belle Eau de Parfum\nReady in 2 hours or Delivered for $6.95\n$25.00', 'La Vie Est Belle Eau de Parfum', 25],
+    // A down payment ("$99 & payments starting at") and a misread rating before a review count aren't the price.
+    ['Beats Studio Pro Wireless Headphones\n$99 & poyments starting at\n$139.99 $35.00', 'Beats Studio Pro Wireless Headphones', 139.99],
+    ['Classic Clog Kids Lined\n$123.45 45 (28392 Reviews)\n$49.99', 'Classic Clog Kids Lined', 49.99],
+    // A lower price that needs a code doesn't make the first a was price.
+    ['Unisex Sweater Fleece Shirt Jacket\n© Write a Review\n2 $64.95 $29.22\nWITH CODE: EVERGREEN', 'Unisex Sweater Fleece Shirt Jacket', 64.95],
+    // OCR lost the "$" at a line's start, or read it as "S".
+    ['Armor All Complete Car Care Gift Pack\n(0) Write a review\n34.99 rer kit Reg-39.99\nADD TO CART', 'Armor All Complete Car Care Gift Pack', 34.99],
+    ['Chunky Double Knit Throw Blanket\nS58.41 $15 in 4 interest-free', 'Chunky Double Knit Throw Blanket', 58.41],
+    // On a phone shot (status-bar clock first), an amount in the app header is the cart total.
+    [
+      '12:58 ail 56 G\n0\n4 Q Search Sam’s =\n$199.81\nSmartfood White Cheddar Cheese Popcorn\n(4.7) 2,749 ratings\n$19.98',
+      'Smartfood White Cheddar Cheese Popcorn',
+      19.98,
+    ],
+    // "Comp. Value" is a was price; "(0)" after a price isn't a review count.
+    ['Bambu Lab P2S Combo 3D Printer\n$649.99 $36.12/mo.\nComp. Value: $749.99', 'Bambu Lab P2S Combo 3D Printer', 649.99],
+    ['Beats Studio Pro Wireless Headphones\nDoorbuster\n*1 $139.99 (0) 99 4 payments starting at\n$35.00', 'Beats Studio Pro Wireless Headphones', 139.99],
+    // A bar naming a department twice is a menu.
+    ['Deals YourPicks New Black Friday Deals Our Holiday\nCozy Soft Moments Throw Blanket\n$39.98', 'Cozy Soft Moments Throw Blanket', 39.98],
   ];
   for (const [text, name, price] of storePages) {
     const found = context.test.parseScreenshotText(text);
@@ -1905,6 +1946,32 @@ async function choicesShown() {
     ]).length,
     0
   );
+
+  // A box inside a bigger one goes first only while it's at least half the bigger one's size: a smaller one is a
+  // piece of the photo (a banner on it), not the photo without its surroundings.
+  const tightFirst = vm.runInContext('tightFirst', context);
+  const bigBox = { x: 0, y: 0, w: 100, h: 100 };
+  assert.equal(
+    JSON.stringify(tightFirst([bigBox, { x: 10, y: 10, w: 80, h: 80 }]).map(b => b.w)),
+    '[80,100]',
+    'a tighter box over most of it goes first'
+  );
+  assert.equal(
+    JSON.stringify(tightFirst([bigBox, { x: 10, y: 10, w: 60, h: 30 }]).map(b => b.w)),
+    '[100,60]',
+    'a banner on the photo stays behind it'
+  );
+  // A region that ran from the photo into the details beside it splits at a gutter two tiles wide with no photo
+  // tiles; a one-tile gap is inside the photo.
+  const splitAtGutter = vm.runInContext('splitAtGutter', context);
+  const gutterKinds = gap => {
+    const kinds = new Uint8Array(20);
+    for (let x = 0; x < 10; x++) if (!gap.includes(x)) kinds[x] = kinds[10 + x] = 2;
+    return kinds;
+  };
+  const gutterRegion = { x0: 0, y0: 0, x1: 9, y1: 1, seeds: 0 };
+  assert.equal(JSON.stringify(splitAtGutter(gutterRegion, gutterKinds([4, 5]), 10).map(part => [part.x0, part.x1])), '[[0,3],[6,9]]');
+  assert.equal(splitAtGutter(gutterRegion, gutterKinds([4]), 10).length, 0);
 
   // Raised cents ("$39⁹⁸"): tall dollar digits with two small digits top-aligned after them. Their boxes are found
   // from the pixels and read again with digits only; the misread word in the text becomes "$39.98".
