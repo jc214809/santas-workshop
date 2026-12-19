@@ -2032,14 +2032,25 @@ async function choicesShown() {
   storage.set('santas-workshop-sign-in-v1', JSON.stringify({ ...keptEntry, expiresAt: Date.now() + 60000 }));
   context.test.autoSignIn();
   assert.deepEqual({ ...tokenRequests.at(-1) }, { prompt: 'none', login_hint: 'alice' });
+  // While Google is asked, the page says so and the sign-in button can't start a second sign-in.
+  assert.equal(element('connect').disabled, true);
+  assert.equal(element('connect').textContent, 'Signing in…');
+  assert.equal(element('sign-in-message').textContent, 'Signing you in with Google…');
+  assert.equal(element('sign-in-message').classList.contains('busy'), true);
   await callback({ access_token: 'account-token', expires_in: 3600, scope: SIGN_IN_SCOPES });
   assert.equal(element('workspace').hidden, false);
+  assert.equal(element('connect').disabled, false, 'signed in: the busy state is cleared');
   // A silent request Google refuses (no Google session) leaves the app signed out, quietly.
   vm.runInContext('lock()', context);
   storage.set('santas-workshop-sign-in-v1', JSON.stringify({ sub: 'alice' }));
   context.test.autoSignIn();
   await callback({ error: 'interaction_required' });
   assert.equal(element('workspace').hidden, true);
+  // …and the button and message come back.
+  assert.equal(element('connect').disabled, false);
+  assert.equal(element('connect').textContent, 'Sign in with Google');
+  assert.equal(element('sign-in-message').textContent, 'Sign in with Google to open your Christmas list.');
+  assert.equal(element('sign-in-message').classList.contains('busy'), false);
   assert.equal(element('sign-in-status').textContent, '');
   // No automatic sign-in for an account with no remembered workbook, or after Sign out.
   storage.set('santas-workshop-sign-in-v1', JSON.stringify({ sub: 'nobody' }));

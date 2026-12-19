@@ -32,6 +32,7 @@
   - Failures are quiet: the app just stays signed out. A kept token that fails is dropped, then the silent request is tried once.
   - A 401 drops the token but keeps the account (`forgetToken`). **Sign out** forgets both (`forgetSignIn`), so automatic sign-in stops until the next manual one. `pagehide` keeps them.
   - Trade-off: the token sits in `localStorage` for up to an hour, readable by any script on the page, so `esc()`/`validURL()` matter even more. Anyone using the same browser profile is signed in as you, hidden people included, until you Sign out.
+  - **While it runs (`showAutoSignIn`):** `#connect` is disabled and reads "Signing in…" (`aria-busy`). `#sign-in-message` (`role="status"`) reads "Signing you in with Google…" with a CSS spinner (`.busy`). Every end clears this: `failSignIn`, `finishSignIn`, `cancelSignIn`. If Google never answers (a silent request can hang when cookies are blocked), it gives up after `AUTO_SIGN_IN_MS` (15 s). A later answer is then ignored, because `signingIn` is off.
 - The old browser-only key `santas-workshop-v1` must never be read. `tests.cjs` asserts this.
 
 ## Workbook format (`SantaWorkshop!A:B`)
