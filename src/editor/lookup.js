@@ -106,12 +106,17 @@ function previewCard(products) {
   );
 }
 
+// While a lookup runs: a moving bar (indeterminate, so it has no value), not an empty grey card that looks stuck.
+const LOOKUP_LOADING =
+  '<div class="lookup-loading" role="progressbar" aria-label="Looking up the product"><span></span></div>';
+
 // One compact card shows what was found; only the missing pieces are flagged.
 let shownLookup = {};
 function showLookupFields(products = {}, pending = false) {
   shownLookup = pending ? {} : products;
   $('lookup-found-title').hidden = pending;
-  $('lookup-fields').innerHTML = pending ? '' : previewCard(products);
+  $('lookup-fields').classList.toggle('pending', pending);
+  $('lookup-fields').innerHTML = pending ? LOOKUP_LOADING : previewCard(products);
   if (!pending) updateEditPhoto();
 }
 
