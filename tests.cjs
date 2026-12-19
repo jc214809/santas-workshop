@@ -396,6 +396,18 @@ async function choicesShown() {
     clean('https://www.amazon.com/gp/product/B0D1XD1ZV3?psc=1&linkCode=ll1&tag=x-20'),
     'https://www.amazon.com/dp/B0D1XD1ZV3'
   );
+  // A phone share can paste words around the link; the link is pulled out. Amazon short links pass through
+  // unchanged (the Worker follows them to the product page).
+  assert.equal(
+    clean('Check out this item on Amazon https://a.co/d/0aBcDeF1 '),
+    'https://a.co/d/0aBcDeF1'
+  );
+  assert.equal(
+    clean('Apple AirPods Pro 2\nhttps://www.amazon.com/dp/B0D1XD1ZV3?ref=x'),
+    'https://www.amazon.com/dp/B0D1XD1ZV3'
+  );
+  assert.equal(clean('no link here'), '');
+  assert.equal(clean('javascript:alert(1) https://a.co/d/x'), 'https://a.co/d/x');
   assert.equal(
     clean('https://www.target.com/p/toy/-/A-93342491?preselect=93342490&clkid=abc&lnk=snippet#lnk=sametab'),
     'https://www.target.com/p/toy/-/A-93342491?preselect=93342490#lnk=sametab'

@@ -78,6 +78,31 @@ async function lookup(url, env = {}) {
   assert.equal(body.imageUrl, 'https://m.media-amazon.com/images/I/51unima66sL._AC_SL1500_.jpg');
   assert.match(body.note, /renewed or used/);
 
+  // Amazon short links (the Amazon app's Share button) redirect to the product page and look up like it.
+  for (const short of ['https://a.co/d/0aBcDeF1', 'https://amzn.to/3abcdEF']) {
+    pages = { [short]: redirectTo(amazon, 301), [amazon]: { body: fixture('amazon.html') } };
+    ({ status, body } = await lookup(short));
+    assert.equal(status, 200, short);
+    assert.equal(body.store, 'Amazon');
+    assert.equal(body.price, 125.44);
+  }
+  // Numeric entities in a title decode (Amazon writes 15" as 15&#34;); an escaped one stays as text.
+  pages = {
+    [amazon]: {
+      body: fixture('amazon.html').replace(
+        /(id="productTitle"[^>]*>)[\s\S]*?(<\/span>)/,
+        '$1Laptop 15&#34; &#x2013; Silver &amp;#34;$2'
+      ),
+    },
+  };
+  ({ body } = await lookup(amazon));
+  assert.equal(body.name, 'Laptop 15" – Silver &#34;');
+  // A short link that leads off the store list is still refused at that hop.
+  pages = { ['https://a.co/d/elsewhere']: redirectTo('https://evil.example/phish') };
+  ({ status, body } = await lookup('https://a.co/d/elsewhere'));
+  assert.equal(status, 400);
+  assert.equal(body.error, 'This store URL is not supported yet.');
+
   // Amazon without buy-box data falls back to the displayed price-to-pay; a new offer gets no note.
   const plain = fixture('amazon.html')
     .replace(/<div class="a-section aok-hidden twister-plus-buying-options-price-data">.*?<\/div>/s, '')

@@ -216,7 +216,7 @@ function onEditorInput(event) {
   const target = event.target;
   if (target?.name === 'imageUrl') updateEditPhoto();
   const linkOnly = $('edit-form').classList.contains('link-only');
-  if (target?.name === 'url' && linkOnly && event.inputType === 'insertFromPaste' && validURL(target.value.trim()))
+  if (target?.name === 'url' && linkOnly && event.inputType === 'insertFromPaste' && cleanProductURL(target.value))
     fetchProductDetails();
 }
 $('edit-form').addEventListener('input', onEditorInput);

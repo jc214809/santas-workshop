@@ -20,6 +20,11 @@ const ALLOWED_HOSTS = [
   'samsclub.com',
   'tiktok.com',
   'frostbuddy.com',
+  // Amazon's short links (the Amazon app's Share button gives a.co/d/…). They only redirect to amazon.com, and
+  // every hop is checked against this list, so they can't lead anywhere else.
+  'a.co',
+  'amzn.to',
+  'amzn.com',
 ];
 // Store names by the first part of the hostname (www. removed).
 const STORE_LABELS = {
@@ -91,13 +96,18 @@ function isAllowedStoreUrl(url) {
 
 // ---------- Text and number helpers ----------
 
+// Named entities stores use, plus numeric ones (Amazon writes 15" as 15&#34;). &amp; goes last, so "&amp;#34;"
+// stays the text "&#34;" rather than becoming a quote.
+const fromCode = code => (code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '');
 function decodeEntities(text) {
   return text
-    .replace(/&amp;/g, '&')
+    .replace(/&#(\d+);/g, (_, code) => fromCode(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code) => fromCode(parseInt(code, 16)))
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&#x27;/g, "'")
     .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>');
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
 }
 
 // Markup to plain text: tags become spaces, whitespace collapses, entities decode.

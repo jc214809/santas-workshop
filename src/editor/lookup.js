@@ -23,10 +23,17 @@ const REDIRECT_PARAMS = {
 };
 const MAX_REDIRECT_HOPS = 3;
 
+// Sharing from a store app on a phone can paste words around the link ("Check out this item on Amazon
+// https://a.co/d/…"), so the first http(s) link in the text is the one used.
+function firstLink(raw) {
+  const text = String(raw || '').trim();
+  return validURL(text) ? text : text.match(/https?:\/\/[^\s<>"]+/i)?.[0] || '';
+}
+
 function cleanProductURL(raw) {
   let url;
   try {
-    url = new URL(validURL(raw));
+    url = new URL(validURL(firstLink(raw)));
   } catch {
     return '';
   }
