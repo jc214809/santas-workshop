@@ -83,6 +83,7 @@ const warnings = [];
 const infos = [];
 const docListeners = {};
 const ocrCalls = [];
+const ocrSettings = [];
 let ocrLineHeight = 40;
 const context = vm.createContext({
   console: { ...console, warn: (...args) => warnings.push(args), info: (...args) => infos.push(args) },
@@ -95,6 +96,9 @@ const context = vm.createContext({
       }
       ocrWorkers++;
       return {
+        async setParameters(parameters) {
+          ocrSettings.push({ ...parameters, readsBefore: ocrCalls.length });
+        },
         async recognize(image) {
           ocrCalls.push(image);
           if (ocrGate) await ocrGate;
@@ -1711,6 +1715,9 @@ async function choicesShown() {
     ['Deals YourPicks New Black Friday Deals Our Holiday\nCozy Soft Moments Throw Blanket\n$39.98', 'Cozy Soft Moments Throw Blanket', 39.98],
     // "How you'll get it: Store Pickup" is delivery furniture, not a name.
     ["Acrylic Paint Art Set by Artist's\nLoft™\nItem # 10746380\nYk kkh 4.7 (52) Write AReview\nHow you'll get it: Store Pickup", "Acrylic Paint Art Set by Artist's Loft", null],
+    // Walmart's "Price when purchased online" and Lands' End's "High Quality" badge are labels, not names.
+    ['Price when purchased online\nSony WH-1000XM5 Wireless Headphones', 'Sony WH-1000XM5 Wireless Headphones', null],
+    ["High Quality\nWomen's Petite Max 600 Down Long Maxi Coat", "Women's Petite Max 600 Down Long Maxi Coat", null],
   ];
   for (const [text, name, price] of storePages) {
     const found = context.test.parseScreenshotText(text);
@@ -2147,9 +2154,17 @@ async function choicesShown() {
   resetForm();
   form.elements.url.value = '';
   ocrCalls.length = 0;
+  ocrSettings.length = 0;
   ocrLineHeight = 13;
   await context.test.readScreenshot(shotFile);
-  assert.equal(ocrCalls.length, 2, 'small text is read twice');
+  assert.equal(ocrCalls.length, 3, 'small text is read twice, then a wide shot once more for its layout');
+  // The layout read (psm 3) comes last, on the enlarged page, and the worker is set back to its defaults.
+  assert.equal(JSON.stringify(ocrSettings[0]), JSON.stringify({ tessedit_pageseg_mode: '3', readsBefore: 2 }));
+  assert.equal(
+    JSON.stringify(ocrSettings[1]),
+    JSON.stringify({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '6', readsBefore: 3 })
+  );
+  assert.equal(ocrCalls[2].width, W * 2);
   // Text is read from a grey copy (each pixel's darkest channel); the photo still comes from the colour image.
   const greyPixel = [...ocrCalls[0].put.data.slice(4 * (60 * W + 60), 4 * (60 * W + 60) + 4)];
   const colourPixel = [...pixels.slice(4 * (60 * W + 60), 4 * (60 * W + 60) + 4)];
@@ -2178,9 +2193,34 @@ async function choicesShown() {
   resetForm();
   form.elements.imageUrl.value = 'https://example.com/kept.jpg';
   ocrCalls.length = 0;
+  ocrSettings.length = 0;
   ocrLineHeight = 40;
+  context.createImageBitmap = async () => ({ width: W, height: W + 1, close() {} });
   await context.test.readScreenshot(shotFile);
   assert.equal(ocrCalls.length, 1);
+  assert.equal(ocrSettings.length, 0, 'a tall (phone) shot is read once, as one block, the default');
+  // Names come from the layout read first (desktop columns kept apart), prices only from the single-block read.
+  const readOptions = vm.runInContext('readOptions', context);
+  const blockText = 'Home Toys Gifts Sale LEGO Classic Creative Suitcase Free pickup today\n$1189 reg $15.89\n';
+  const layoutText = 'Home Toys Gifts Sale\nLEGO Classic Creative Suitcase 10713\n$1 1 89\n';
+  const merged = readOptions(blockText, layoutText);
+  assert.equal(merged.names[0].text, 'LEGO Classic Creative Suitcase 10713');
+  assert.equal(JSON.stringify(merged.prices), JSON.stringify(context.test.screenshotOptions(blockText).prices));
+  assert.ok(merged.names.length <= 3);
+  assert.equal(JSON.stringify(readOptions(blockText, '')), JSON.stringify(context.test.screenshotOptions(blockText)));
+  assert.notEqual(context.test.screenshotOptions(blockText).names[0]?.text, merged.names[0].text, 'the layout read changes the name');
+  // A failed layout read gives no text, and the worker is still set back.
+  const layoutSettings = [];
+  const failingWorker = {
+    async setParameters(parameters) {
+      layoutSettings.push(parameters);
+    },
+    async recognize() {
+      throw Error('layout failed');
+    },
+  };
+  assert.equal(await vm.runInContext('readLayout', context)(failingWorker, {}), '');
+  assert.equal(layoutSettings.at(-1).tessedit_pageseg_mode, '6');
   assert.equal(form.elements.imageUrl.value, 'https://example.com/kept.jpg');
   delete context.createImageBitmap;
 
