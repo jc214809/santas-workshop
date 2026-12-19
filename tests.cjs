@@ -2162,13 +2162,13 @@ async function choicesShown() {
   ocrLineHeight = 13;
   await context.test.readScreenshot(shotFile);
   assert.equal(ocrCalls.length, 3, 'small text is read twice, then a wide shot once more for its layout');
-  // The layout read (psm 3) comes last, at full size, and the worker is set back to its defaults.
+  // The layout read (psm 3) comes last, on the enlarged page, and the worker is set back to its defaults.
   assert.equal(JSON.stringify(ocrSettings[0]), JSON.stringify({ tessedit_pageseg_mode: '3', readsBefore: 2 }));
   assert.equal(
     JSON.stringify(ocrSettings[1]),
     JSON.stringify({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '6', readsBefore: 3 })
   );
-  assert.equal(ocrCalls[2], ocrCalls[0], 'the full-size grey page');
+  assert.equal(ocrCalls[2].width, W * 2);
   // Text is read from a grey copy (each pixel's darkest channel); the photo still comes from the colour image.
   const greyPixel = [...ocrCalls[0].put.data.slice(4 * (60 * W + 60), 4 * (60 * W + 60) + 4)];
   const colourPixel = [...pixels.slice(4 * (60 * W + 60), 4 * (60 * W + 60) + 4)];
