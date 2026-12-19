@@ -43,6 +43,7 @@ function signInStatus(message) {
 
 function failSignIn(message) {
   signingIn = false;
+  showAutoSignIn(false);
   signInStatus(message);
 }
 
@@ -180,6 +181,7 @@ function autoSignIn() {
   if (!kept || session || signingIn || invitedSheet || !storedWorkbook(WORKBOOK_KEY + kept.sub)) return;
   if (!window.google?.accounts?.oauth2) return;
   signingIn = true;
+  showAutoSignIn(true);
   const left = (kept.expiresAt || 0) - Date.now();
   if (kept.token && left >= TOKEN_REUSE_MARGIN_MS) {
     return onSignInToken({ access_token: kept.token, expires_in: left / 1000, scope: kept.scope }, '', 'kept');
@@ -197,6 +199,30 @@ function autoSignIn() {
     console.warn(`Automatic sign-in unavailable: ${error.message}`);
     failSignIn('');
   }
+}
+
+// While the page signs in by itself, say so where the sign-in button and message are, and stop the button starting a
+// second sign-in. If Google never answers (blocked cookies can leave a silent request hanging), the page goes back
+// to normal after AUTO_SIGN_IN_MS; a late answer is then ignored, because signingIn is off.
+const AUTO_SIGN_IN_MS = 15000;
+const SIGN_IN_MESSAGE = 'Sign in with Google to open your Christmas list.';
+let autoSignInTimer = null;
+function showAutoSignIn(on) {
+  clearTimeout(autoSignInTimer);
+  const button = $('connect');
+  button.disabled = on;
+  button.setAttribute('aria-busy', String(on));
+  button.textContent = on ? 'Signing in…' : 'Sign in with Google';
+  const message = $('sign-in-message');
+  message.classList.toggle('busy', on);
+  if (on) message.textContent = 'Signing you in with Google…';
+  else if (message.textContent === 'Signing you in with Google…') message.textContent = SIGN_IN_MESSAGE;
+  if (on)
+    autoSignInTimer = setTimeout(() => {
+      if (session) return;
+      console.warn('Automatic sign-in got no answer from Google; showing the sign-in button again.');
+      failSignIn('');
+    }, AUTO_SIGN_IN_MS);
 }
 
 // The Google sign-in script loads async, possibly after this app's scripts: wait for it (up to GOOGLE_WAIT_MS) before autoSignIn.
@@ -279,12 +305,14 @@ function scheduleExpiry(current) {
 function cancelSignIn(current) {
   if (session === current) lock();
   signingIn = false;
+  showAutoSignIn(false);
   signInStatus('');
   $('settings').close();
 }
 
 function finishSignIn(current) {
   signingIn = false;
+  showAutoSignIn(false);
   signInStatus('');
   $('settings').close();
   // The invite has done its job: tidy ?sheet= out of the address bar.
