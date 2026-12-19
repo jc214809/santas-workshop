@@ -1947,6 +1947,32 @@ async function choicesShown() {
     0
   );
 
+  // A box inside a bigger one goes first only while it's at least half the bigger one's size: a smaller one is a
+  // piece of the photo (a banner on it), not the photo without its surroundings.
+  const tightFirst = vm.runInContext('tightFirst', context);
+  const bigBox = { x: 0, y: 0, w: 100, h: 100 };
+  assert.equal(
+    JSON.stringify(tightFirst([bigBox, { x: 10, y: 10, w: 80, h: 80 }]).map(b => b.w)),
+    '[80,100]',
+    'a tighter box over most of it goes first'
+  );
+  assert.equal(
+    JSON.stringify(tightFirst([bigBox, { x: 10, y: 10, w: 60, h: 30 }]).map(b => b.w)),
+    '[100,60]',
+    'a banner on the photo stays behind it'
+  );
+  // A region that ran from the photo into the details beside it splits at a gutter two tiles wide with no photo
+  // tiles; a one-tile gap is inside the photo.
+  const splitAtGutter = vm.runInContext('splitAtGutter', context);
+  const gutterKinds = gap => {
+    const kinds = new Uint8Array(20);
+    for (let x = 0; x < 10; x++) if (!gap.includes(x)) kinds[x] = kinds[10 + x] = 2;
+    return kinds;
+  };
+  const gutterRegion = { x0: 0, y0: 0, x1: 9, y1: 1, seeds: 0 };
+  assert.equal(JSON.stringify(splitAtGutter(gutterRegion, gutterKinds([4, 5]), 10).map(part => [part.x0, part.x1])), '[[0,3],[6,9]]');
+  assert.equal(splitAtGutter(gutterRegion, gutterKinds([4]), 10).length, 0);
+
   // Raised cents ("$39⁹⁸"): tall dollar digits with two small digits top-aligned after them. Their boxes are found
   // from the pixels and read again with digits only; the misread word in the text becomes "$39.98".
   const priceW = 200;

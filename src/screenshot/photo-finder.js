@@ -28,6 +28,10 @@ const PHOTO_MIN_SIDE = 0.08;
 const TEXT_BRIDGE = 2;
 // Text, icons and buttons are two-toned: this share of a tile's pixels or more are in its two commonest colours.
 const FLAT_SHARE = 0.8;
+// A box inside a bigger one is the tighter photo only while the bigger one is at most this many times its size.
+const TIGHT_MAX = 2;
+// A gap this many tiles wide with no photo tiles splits a region (a photo and the details beside it).
+const GUTTER_TILES = 2;
 
 // Brightness of the pixel at byte offset i (ITU-R BT.601 weights).
 const brightnessAt = (data, i) => (data[i] * 299 + data[i + 1] * 587 + data[i + 2] * 114) / 1000;
@@ -48,17 +52,21 @@ function findPhotoBoxes({ data, width, height }, textBoxes = []) {
   const boxes = [];
   for (let start = 0; start < kinds.length; start++) {
     if (kinds[start] !== TILE_PHOTO || seen[start]) continue;
-    const region = growRegion({ kinds, near, cols, rows, start, seen });
-    const tilesWide = region.x1 - region.x0 + 1;
-    const tilesHigh = region.y1 - region.y0 + 1;
-    const x = region.x0 * tile;
-    const y = region.y0 * tile;
-    const w = Math.min(width, (region.x1 + 1) * tile) - x;
-    const h = Math.min(height, (region.y1 + 1) * tile) - y;
-    if (w < minSide || h < minSide || w * h < width * height * PHOTO_MIN_AREA || w / h > 3.5 || h / w > 3.5) continue;
-    const box = growBox(data, width, height, { x, y, w, h });
-    if (boxes.some(other => nearlySame(other, box))) continue;
-    boxes.push({ ...box, seedShare: region.seeds / (tilesWide * tilesHigh) });
+    const whole = growRegion({ kinds, near, cols, rows, start, seen });
+    // Details sit beside the photo only on a wide (desktop) page; on a phone a gap is inside the photo.
+    const parts = width > height ? splitAtGutter(whole, kinds, cols) : [];
+    for (const region of [whole, ...parts]) {
+      const tilesWide = region.x1 - region.x0 + 1;
+      const tilesHigh = region.y1 - region.y0 + 1;
+      const x = region.x0 * tile;
+      const y = region.y0 * tile;
+      const w = Math.min(width, (region.x1 + 1) * tile) - x;
+      const h = Math.min(height, (region.y1 + 1) * tile) - y;
+      if (w < minSide || h < minSide || w * h < width * height * PHOTO_MIN_AREA || w / h > 3.5 || h / w > 3.5) continue;
+      const box = region === whole ? growBox(data, width, height, { x, y, w, h }) : { x, y, w, h };
+      if (boxes.some(other => nearlySame(other, box))) continue;
+      boxes.push({ ...box, seedShare: region.seeds / (tilesWide * tilesHigh) });
+    }
   }
   return tightFirst(
     ranked(
@@ -121,6 +129,46 @@ function nearPhoto(kinds, cols, rows, reach) {
   return near;
 }
 
+// A region that ran from the photo into the details beside it (swatches, buttons) has a gutter: columns with no
+// photo tiles. The parts either side, cut to their own photo tiles, are offered too.
+function splitAtGutter(region, kinds, cols) {
+  const photoIn = x => {
+    let count = 0;
+    for (let y = region.y0; y <= region.y1; y++) if (kinds[y * cols + x] === TILE_PHOTO) count++;
+    return count;
+  };
+  const parts = [];
+  let left = region.x0;
+  for (let x = region.x0 + 1; x < region.x1; x++) {
+    if (photoIn(x)) continue;
+    let end = x;
+    while (end + 1 < region.x1 && !photoIn(end + 1)) end++;
+    if (end - x + 1 >= GUTTER_TILES) {
+      parts.push(photoBounds(region, kinds, cols, left, x - 1));
+      left = end + 1;
+    }
+    x = end;
+  }
+  if (!parts.length) return [];
+  parts.push(photoBounds(region, kinds, cols, left, region.x1));
+  return parts.filter(Boolean);
+}
+
+// The bounds of the photo tiles in the region's columns from x0 to x1, and their count.
+function photoBounds(region, kinds, cols, x0, x1) {
+  const part = { x0: cols, y0: region.y1, x1: 0, y1: 0, seeds: 0 };
+  for (let y = region.y0; y <= region.y1; y++)
+    for (let x = x0; x <= x1; x++)
+      if (kinds[y * cols + x] === TILE_PHOTO) {
+        part.seeds++;
+        part.x0 = Math.min(part.x0, x);
+        part.x1 = Math.max(part.x1, x);
+        part.y0 = Math.min(part.y0, y);
+        part.y1 = Math.max(part.y1, y);
+      }
+  return part.seeds ? part : null;
+}
+
 // Flood fill from a photo tile through tiles near photo tiles; returns the bounds of its photo tiles and their count.
 function growRegion({ kinds, near, cols, rows, start, seen }) {
   const region = { x0: cols, y0: rows, x1: 0, y1: 0, seeds: 0 };
@@ -175,11 +223,13 @@ function nearlySame(a, b) {
 }
 
 // A box that sits inside a noticeably bigger one goes ahead of it: the bigger one has picked up something next to
-// the photo.
+// the photo. One under half the bigger one's size is a piece of the photo (a banner on it, its top half), not the photo.
 function tightFirst(list) {
   const order = [...list];
   const inside = (inner, outer) =>
-    overlap(outer, inner) >= 0.9 * inner.w * inner.h && outer.w * outer.h >= 1.3 * inner.w * inner.h;
+    overlap(outer, inner) >= 0.9 * inner.w * inner.h &&
+    outer.w * outer.h >= 1.3 * inner.w * inner.h &&
+    outer.w * outer.h <= TIGHT_MAX * inner.w * inner.h;
   for (let i = 0; i < order.length; i++) {
     const tighter = order.findIndex((box, k) => k > i && inside(box, order[i]));
     if (tighter > 0) {
