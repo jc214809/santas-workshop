@@ -200,8 +200,9 @@ async function recognizeScreenshot(worker, file, isCurrent) {
       return before;
     });
   }
-  // On the enlarged page when small text was enlarged: at full size it found 14 of 29 new-desktop titles, not 18.
-  const layoutText = canvas && canvas.width > canvas.height && isCurrent() ? await readLayout(worker, page) : '';
+  // Layout is read at full size even when small text was enlarged: on the enlarged page it found 15 of 29
+  // new-desktop titles, not 14, for 33 s a shot instead of 27 s.
+  const layoutText = canvas && canvas.width > canvas.height && isCurrent() ? await readLayout(worker, ink || canvas) : '';
   const scale = scaled ? 2 : 1;
   const textBoxes = ocrWords(result?.data)
     .filter(word => word.confidence >= TEXT_CONFIDENCE && /[\p{L}\p{N}]{2}/u.test(word.text || ''))
