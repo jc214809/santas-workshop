@@ -140,6 +140,7 @@ Not done: the backup restore still uses `confirm()`.
 A review at iPhone 14 Pro (393 px) and 17 Pro (402 px) widths led to these changes, all at 600 px and below unless noted:
 
 - **Header on one row.** Account sits at the right of the brand's row (not full width), so its menu opens inside the screen. "Changed elsewhere" plus Sync may wrap to a second row rather than clip.
+- **Person chips swipe.** On phones the **For** chips and the lookup's **Who is it for?** chips are one row that scrolls sideways (`.person-chips`: no wrap, hidden scrollbar, snap to each chip), like the status chips. `.form-group`/`.choice-group` get `min-width: 0`, because a fieldset otherwise grows to fit its content and the row would never scroll.
 - **Toolbar doesn't stick.** `.section-heading` is static on phones. Status chips are one row that scrolls sideways (no scrollbar), and Person and Sort share a row.
 - **16px fields and 44px targets.** Inputs, selects and textareas are 16px (iOS Safari zooms smaller ones on focus) and at least 44px tall. Checkbox rows, person chips and status segments are 44px tall. The rules use `:is()` so they beat `.toolbar-select select`.
 - **2x2 overview.** Replaced by the overview card (see Overview above). The old `.stats`/`.stat` rules and their phone overrides are gone.

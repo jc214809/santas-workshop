@@ -2788,6 +2788,37 @@ body:has(#season-strip:not([hidden])) .season {
     min-height: var(--tap-target);
   }
 
+  /* Person chips ("For" and "Who is it for?") are one row you swipe sideways, like the status chips, instead of
+     wrapping onto several lines. A fieldset won't shrink below its content unless min-width is 0, which would stop
+     the row scrolling. Padding (taken back by the negative margin) leaves room for the focus outline. */
+  .form-group,
+  .choice-group {
+    min-width: 0;
+  }
+
+  .person-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    padding: 4px;
+    margin: -4px;
+  }
+
+  .person-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .person-chip {
+    flex: none;
+    scroll-snap-align: start;
+  }
+
+  .person-chip span {
+    white-space: nowrap;
+  }
+
   /* The lookup panel (step 2) clears the notch and home indicator in a Home Screen app. It's here, after the
      .lookup-tracker rule that sets its padding, so it isn't overridden. */
   .lookup-tracker {
