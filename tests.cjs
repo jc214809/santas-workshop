@@ -1698,6 +1698,15 @@ async function choicesShown() {
     // OCR lost the "$" at a line's start, or read it as "S".
     ['Armor All Complete Car Care Gift Pack\n(0) Write a review\n34.99 rer kit Reg-39.99\nADD TO CART', 'Armor All Complete Car Care Gift Pack', 34.99],
     ['Chunky Double Knit Throw Blanket\nS58.41 $15 in 4 interest-free', 'Chunky Double Knit Throw Blanket', 58.41],
+    // On a phone shot (status-bar clock first), an amount in the app header is the cart total.
+    [
+      '12:58 ail 56 G\n0\n4 Q Search Sam’s =\n$199.81\nSmartfood White Cheddar Cheese Popcorn\n(4.7) 2,749 ratings\n$19.98',
+      'Smartfood White Cheddar Cheese Popcorn',
+      19.98,
+    ],
+    // "Comp. Value" is a was price; "(0)" after a price isn't a review count.
+    ['Bambu Lab P2S Combo 3D Printer\n$649.99 $36.12/mo.\nComp. Value: $749.99', 'Bambu Lab P2S Combo 3D Printer', 649.99],
+    ['Beats Studio Pro Wireless Headphones\nDoorbuster\n*1 $139.99 (0) 99 4 payments starting at\n$35.00', 'Beats Studio Pro Wireless Headphones', 139.99],
     // A bar naming a department twice is a menu.
     ['Deals YourPicks New Black Friday Deals Our Holiday\nCozy Soft Moments Throw Blanket\n$39.98', 'Cozy Soft Moments Throw Blanket', 39.98],
   ];

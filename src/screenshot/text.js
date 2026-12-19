@@ -33,7 +33,7 @@ const PRODUCT_META = /reviews?|ratings?|\(\d[\d,]*\)|\d\.\d\s*\(|\b(item|sku|mod
 // The dollars and cents separator. OCR reads a struck-through price's "." as ":" or "-" ("$109:99", "$50-:00").
 const AMOUNT = /\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:(\.|[:\-]{1,2})(\d{2}))?(?!\d)/;
 // Words around an amount that make it something other than the price to pay for one item.
-const WAS_BEFORE = /\b(was|reg|regular|list|compare at|original|msrp|retail|value)\b[\s.:]*$/i;
+const WAS_BEFORE = /\b(was|reg|regular|list|compare at|comp\.?|original|msrp|retail|value)\b[\s.:]*$/i;
 const WAS_AFTER = /^\s*reg(ular)?\b\.?(?!\s*[:$\d])/i;
 const PER_UNIT_AFTER = /^\s*(\/\s?(oz|0z|ea|ct|lb|count|unit|each|fl)|per\b|ea\.)/i;
 const CONDITIONAL_AFTER = /^\s*(with|vith|w\/)\s/i;
@@ -55,7 +55,7 @@ const INSTALMENT_ANY = /\bpayments?\s+of\s*$|\/\s?mo\b|\bper month\b/i;
 const INSTALMENT_AFTER = /^\s*(&|and)?\s*p\Syments?\b/i;
 // A review count after an amount ("$123.45 45 (28392 Reviews)", "$8.47 (13)") or a stray bracket ("$2)"): the
 // amount is a misread rating or icon. A price after the review count ("(22 reviews) $19.99") is real.
-const REVIEWS_AFTER = /^\s*\)|^\s*\(\d[\d,]*\)|^[^$]*\(\d[\d,]*\s*(reviews?|ratings?)\)/i;
+const REVIEWS_AFTER = /^\s*\)|^\s*\(\d[\d,]+\)|^[^$]*\(\d[\d,]*\s*(reviews?|ratings?)\)/i;
 const validAmount = value => Number.isFinite(value) && value >= 0 && value <= MAX_PRICE;
 // A desktop browser's address bar ("frostbuddy.com/products/…", or just the domain), near the top of the text.
 const WEB_ADDRESS = /\b((?:[a-z0-9-]+\.)+(?:com|net|org|shop|store|co|us|ca|io))\b(?:\/\S*)?/i;
@@ -76,6 +76,10 @@ const DEPARTMENTS =
 const DEPARTMENT_WORDS = 4;
 // A description runs on in lower case: at least this many words, half of them starting lower case.
 const PROSE_WORDS = 9;
+// A store's badge under a title ("Doorbuster") isn't the title's last word.
+const BADGE = /^(doorbuster|bestseller|exclusive|clearance|sale|new|limited|trending|popular)$/i;
+// A phone app's header (search bar, cart total) fills the lines up to this one under the status bar.
+const HEADER_LINES = 4;
 
 // Ranked names and prices, and the order total if the page shows one.
 function screenshotOptions(text) {
@@ -178,7 +182,7 @@ function isNameLine(line, continuation = false) {
   if (NOT_NAME.some(pattern => pattern.test(line))) return false;
   if (!wordy(line)) return false;
   const letters = (line.match(/\p{L}/gu) || []).length;
-  if (continuation && /^\p{Lu}\p{Ll}{3,}$/u.test(line)) return true;
+  if (continuation && /^\p{Lu}\p{Ll}{3,}$/u.test(line)) return !BADGE.test(line);
   // A wrapped line starting "with …" or "and …" carries on the title ("with (1) 2.0 Ah Battery, (1) 4.0 Ah").
   if (continuation === true && /^(with|and|plus|for|of|in)\s/.test(line)) continuation = 'open';
   if (continuation === 'open') return /\p{L}{3,}/u.test(line) && letters >= line.length * 0.35;
@@ -320,8 +324,11 @@ function nameOptions(lines, rawLines, skipUntil = -1, mainPrice = -1) {
   };
   const names = [];
   for (let start = skipUntil + 1; start < lines.length; start++) {
-    // A one-word title right above the price ("Beanie" over "$45").
-    if (/^\p{Lu}\p{Ll}{3,}$/u.test(lines[start]) && linesAbove(start) === 0 && !nameAt(start)) {
+    // A one-word title right above the price ("Beanie" over "$45"), when no longer title is just above it (a
+    // "Doorbuster" badge under the title isn't one).
+    const titleAbove = () =>
+      lines.slice(Math.max(0, start - ABOVE_PRICE_LINES), start).some((line, i) => nameAt(Math.max(0, start - ABOVE_PRICE_LINES) + i));
+    if (/^\p{Lu}\p{Ll}{3,}$/u.test(lines[start]) && linesAbove(start) === 0 && !nameAt(start) && !titleAbove()) {
       const one = option([lines[start]], start);
       one.f[5] = 1;
       one.f[7] = metaNearby(rawLines, start, start) ? 1 : 0;
@@ -419,6 +426,9 @@ function priceOptions(rawLines, amountOf) {
     prices.push({ value, line, f: features });
   };
   const wholes = [];
+  // A phone shot starts with the status bar's clock ("12:58"); an amount in the app's header just under it is the
+  // cart's total ("$199.81" under the cart icon).
+  const phone = /^\s*\d{1,2}:\d{2}\b/.test(rawLines[0] || '');
   rawLines.forEach((text, line) => {
     let onLine = 0;
     const matches = [...text.matchAll(new RegExp(AMOUNT.source, 'g'))];
@@ -459,7 +469,7 @@ function priceOptions(rawLines, amountOf) {
         onLine ? 1 : 0,
         0, // largest: set below
         was ? 1 : 0,
-        kind.side || otherProducts ? 1 : 0,
+        kind.side || otherProducts || (phone && line <= HEADER_LINES) ? 1 : 0,
         kind.instalment ? 1 : 0,
         0, // picked size or colour: set below
       ]);
