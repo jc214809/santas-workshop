@@ -200,7 +200,8 @@ async function recognizeScreenshot(worker, file, isCurrent) {
       return before;
     });
   }
-  const layoutText = canvas && canvas.width > canvas.height && isCurrent() ? await readLayout(worker, page) : '';
+  // Layout is read at full size (as scored), even when small text was enlarged: a quarter of the enlarged cost.
+  const layoutText = canvas && canvas.width > canvas.height && isCurrent() ? await readLayout(worker, ink || canvas) : '';
   const scale = scaled ? 2 : 1;
   const textBoxes = ocrWords(result?.data)
     .filter(word => word.confidence >= TEXT_CONFIDENCE && /[\p{L}\p{N}]{2}/u.test(word.text || ''))
