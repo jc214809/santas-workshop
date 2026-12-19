@@ -2532,16 +2532,19 @@ button.pill,
   border-bottom-right-radius: 0;
 }
 
-/* The link box and Get details read as one control, so their focus ring is drawn inside each edge. The usual ring
-   (3px out from the edge) ran over the joined button and made the pair look misaligned. */
-.link-group input:focus-visible,
+/* The link box and Get details read as one control. The gold ring looked out of place on the box, so a focused
+   box only darkens its border (still a visible cue, and the blinking caret shows where typing goes). Get details
+   keeps an inset ring for keyboard users, inside its edge so it doesn't run over the box. */
+.link-group input:focus,
+.link-group input:focus-visible {
+  outline: none;
+  box-shadow: none;
+  border-color: var(--primary);
+}
+
 .link-group .fetch-product:focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 3px var(--focus);
-}
-
-.link-group input:focus-visible {
-  border-color: var(--focus);
 }
 
 .link-group .fetch-product {
