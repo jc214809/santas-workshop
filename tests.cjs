@@ -1718,6 +1718,10 @@ async function choicesShown() {
     // Walmart's "Price when purchased online" and Lands' End's "High Quality" badge are labels, not names.
     ['Price when purchased online\nSony WH-1000XM5 Wireless Headphones', 'Sony WH-1000XM5 Wireless Headphones', null],
     ["High Quality\nWomen's Petite Max 600 Down Long Maxi Coat", "Women's Petite Max 600 Down Long Maxi Coat", null],
+    // A description sentence under a title in capitals isn't part of it, or the title.
+    ['ADIDAS X COCA-COLA SAMBA OG SHOES\nSAMBA OG shoes in collaboration with Coca-Cola.\n\n$100', 'ADIDAS X COCA-COLA SAMBA OG SHOES', 100],
+    // Spec lists, and a wrapped piece of one with an unopened ")", aren't names.
+    ['Inland PLA 3D Printer Filament 1.0 kg Spool\nFilament Fabrication)\nApple M5 Pro 18-Core CPU; 48GB Unified Memory; 1TB Drive', 'Inland PLA 3D Printer Filament 1.0 kg Spool', null],
   ];
   for (const [text, name, price] of storePages) {
     const found = context.test.parseScreenshotText(text);
