@@ -2532,6 +2532,18 @@ button.pill,
   border-bottom-right-radius: 0;
 }
 
+/* The link box and Get details read as one control, so their focus ring is drawn inside each edge. The usual ring
+   (3px out from the edge) ran over the joined button and made the pair look misaligned. */
+.link-group input:focus-visible,
+.link-group .fetch-product:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 3px var(--focus);
+}
+
+.link-group input:focus-visible {
+  border-color: var(--focus);
+}
+
 .link-group .fetch-product {
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
