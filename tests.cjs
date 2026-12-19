@@ -1709,6 +1709,8 @@ async function choicesShown() {
     ['Beats Studio Pro Wireless Headphones\nDoorbuster\n*1 $139.99 (0) 99 4 payments starting at\n$35.00', 'Beats Studio Pro Wireless Headphones', 139.99],
     // A bar naming a department twice is a menu.
     ['Deals YourPicks New Black Friday Deals Our Holiday\nCozy Soft Moments Throw Blanket\n$39.98', 'Cozy Soft Moments Throw Blanket', 39.98],
+    // "How you'll get it: Store Pickup" is delivery furniture, not a name.
+    ["Acrylic Paint Art Set by Artist's\nLoft™\nItem # 10746380\nYk kkh 4.7 (52) Write AReview\nHow you'll get it: Store Pickup", "Acrylic Paint Art Set by Artist's Loft", null],
   ];
   for (const [text, name, price] of storePages) {
     const found = context.test.parseScreenshotText(text);
@@ -2048,6 +2050,28 @@ async function choicesShown() {
   assert.equal(settings.at(-1).tessedit_char_whitelist, '');
   // Without a worker that takes settings (the test stand-in), the text is used as read.
   assert.equal(await withRaisedCents({}, pricePage, ocrData, 30), ocrData.text);
+
+  // Big prices OCR read nothing for (Costco "$59⁹⁹", Dell "$19.99"): rows of tall glyphs no confident word covers
+  // are read again; only a "$" read is kept, on its own line after the nearest word above it.
+  const unreadPriceRows = vm.runInContext('unreadPriceRows', context);
+  const titleWord = { text: 'Mouse', confidence: 95, bbox: { x0: 40, y0: 2, x1: 120, y1: 20 }, line: 'Dell Mouse\n' };
+  const unreadImage = glyphImage([[40, 30, 20, 50], [64, 30, 22, 50], [90, 30, 22, 50], [116, 30, 10, 22], [129, 30, 10, 22]]);
+  const unreadRows = unreadPriceRows(unreadImage, [titleWord], 30);
+  assert.equal(unreadRows.length, 1);
+  assert.equal(unreadRows[0].raised, true);
+  assert.equal(unreadPriceRows(unreadImage, [titleWord], 40).length, 0, 'not tall enough');
+  const readWord = { text: '$5999', confidence: 90, bbox: { x0: 38, y0: 28, x1: 140, y1: 82 }, line: '$5999\n' };
+  assert.equal(unreadPriceRows(unreadImage, [readWord], 30).length, 0, 'OCR read it');
+  const unreadPage = { width: priceW, height: priceH, getContext: () => ({ getImageData: () => unreadImage }) };
+  const unreadData = { blocks: [{ paragraphs: [{ lines: [{ text: 'Dell Mouse\n', words: [titleWord] }] }] }] };
+  const withUnreadPrices = vm.runInContext('withUnreadPrices', context);
+  const unreadWorker = { async setParameters(parameters) { settings.push(parameters); }, recognize: async () => ({ data: { text: '$5999\n' } }) };
+  settings.length = 0;
+  assert.equal(await withUnreadPrices(unreadWorker, unreadPage, unreadData, 30, 'Dell Mouse\nCompare\n'), 'Dell Mouse\n$59.99\nCompare\n');
+  assert.equal(settings.at(-1).tessedit_pageseg_mode, '6', 'the worker is set back to its defaults');
+  unreadWorker.recognize = async () => ({ data: { text: '5999' } });
+  assert.equal(await withUnreadPrices(unreadWorker, unreadPage, unreadData, 30, 'Dell Mouse\n'), 'Dell Mouse\n', 'no "$", no price');
+  assert.equal(await withUnreadPrices({}, unreadPage, unreadData, 30, 'Dell Mouse\n'), 'Dell Mouse\n');
 
 
   // Photos: http(s) links, or an inline JPEG that fits a cell; nothing else.

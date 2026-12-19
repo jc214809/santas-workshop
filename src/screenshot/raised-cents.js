@@ -232,3 +232,94 @@ async function withRaisedCents(worker, page, data, lineHeight) {
   }
   return fixed;
 }
+
+// Big prices OCR read nothing for at all (Costco "$59⁹⁹", Dell "$19.99" beside a photo): rows of glyphs at least
+// UNREAD_MIN_SCALE text lines tall that no confident word covers are read again as one line of "$", digits and
+// points. Only a read starting with "$" is kept; a row with raised cents gets its point back ("$5999" → "$59.99").
+const UNREAD_MIN_SCALE = 1.3;
+// At most this many rows are read again, from at most this many tallest seed glyphs (a photo has many).
+const UNREAD_MAX_ROWS = 5;
+const UNREAD_MAX_SEEDS = 12;
+// A price is at most this many glyphs ("$1,299.99"); a longer row is text.
+const UNREAD_MAX_GLYPHS = 9;
+const UNREAD_PRICE = /^\$(\d{1,4})(?:[.,](\d{2}))?$/;
+
+// Rows of tall glyphs OCR left unread: [{ box, raised }] in page pixels.
+function unreadPriceRows(image, words, lineHeight) {
+  const glyphs = inkGlyphs(image, { x0: 0, y0: 0, x1: image.width - 1, y1: image.height - 1 }, pageLevel(image)).filter(
+    glyph => glyph.w <= glyph.h * 2
+  );
+  const read = words.filter(word => word.confidence >= 60 && /[\p{L}\p{N}]{2}/u.test(word.text || ''));
+  const covered = glyph =>
+    read.some(({ bbox }) => glyph.x0 < bbox.x1 && glyph.x1 > bbox.x0 && glyph.y0 < bbox.y1 && glyph.y1 > bbox.y0);
+  const seeds = glyphs
+    .filter(glyph => glyph.h >= lineHeight * UNREAD_MIN_SCALE && glyph.w >= glyph.h * 0.25 && glyph.w <= glyph.h && !covered(glyph))
+    .sort((a, b) => b.h - a.h)
+    .slice(0, UNREAD_MAX_SEEDS);
+  const rows = [];
+  for (const seed of seeds) {
+    if (rows.length >= UNREAD_MAX_ROWS) break;
+    if (rows.some(({ box }) => seed.x0 >= box.x0 && seed.x1 <= box.x1 && seed.y0 >= box.y0 && seed.y1 <= box.y1)) continue;
+    // The row: glyphs from a quarter of the seed's height (cents, "$", points) up to a bit taller, near each other.
+    const band = glyphs.filter(glyph => glyph.y0 >= seed.y0 - seed.h * 0.3 && glyph.y1 <= seed.y1 + seed.h * 0.3);
+    const row = [seed];
+    for (let grew = true; grew && row.length <= UNREAD_MAX_GLYPHS; ) {
+      grew = false;
+      for (const glyph of band)
+        if (
+          !row.includes(glyph) &&
+          glyph.h >= seed.h * 0.25 &&
+          glyph.h <= seed.h * 1.3 &&
+          glyph.y0 >= seed.y0 - seed.h * 0.3 &&
+          glyph.y1 <= seed.y1 + seed.h * 0.3 &&
+          row.some(other => glyph.x0 - other.x1 <= seed.h * 0.6 && other.x0 - glyph.x1 <= seed.h * 0.6)
+        ) {
+          row.push(glyph);
+          grew = true;
+        }
+    }
+    if (row.length < 2 || row.length > UNREAD_MAX_GLYPHS) continue;
+    rows.push({ box: boundsOf(row), raised: !!raisedPriceFrom(seed, row) });
+  }
+  return rows;
+}
+
+// The commonest brightness on the page (sampled): its background.
+function pageLevel(image) {
+  const counts = new Uint32Array(256);
+  for (let index = 0; index < image.data.length; index += 4 * 7) counts[image.data[index]]++;
+  let level = 0;
+  for (let value = 1; value < 256; value++) if (counts[value] > counts[level]) level = value;
+  return level;
+}
+
+// Reads the unread rows and puts each price found on its own line, after the line of the nearest word above it
+// (so a title just above stays beside it), or at the end. Returns the text unchanged when nothing is found.
+async function withUnreadPrices(worker, page, data, lineHeight, text) {
+  if (!page?.getContext || !worker?.setParameters) return text;
+  const image = page.getContext('2d').getImageData(0, 0, page.width, page.height);
+  const words = ocrWords(data);
+  const rows = unreadPriceRows(image, words, lineHeight);
+  if (!rows.length) return text;
+  let fixed = text;
+  try {
+    await worker.setParameters({ tessedit_char_whitelist: '$.,0123456789', tessedit_pageseg_mode: '7' });
+    for (const { box, raised } of rows) {
+      const read = (await worker.recognize(page, { rectangle: padded(box, image, 6) }))?.data?.text?.trim() || '';
+      // Raised cents have no point to read: the last two digits are the cents.
+      const match = (raised && read.match(/^\$(\d{1,4})(\d{2})$/)) || read.match(UNREAD_PRICE);
+      if (!match) continue;
+      const price = match[2] ? `$${Number(match[1])}.${match[2]}` : `$${Number(match[1])}`;
+      const height = box.y1 - box.y0;
+      const above = words
+        .filter(word => word.bbox.y1 <= box.y0 + height / 2 && word.bbox.x1 >= box.x0 - height * 4 && word.bbox.x0 <= box.x1 + height * 4)
+        .sort((a, b) => b.bbox.y1 - a.bbox.y1)[0];
+      const line = above?.line.replace(/\n$/, '');
+      const at = line ? fixed.indexOf(line) : -1;
+      fixed = at < 0 ? `${fixed.replace(/\n?$/, '\n')}${price}\n` : `${fixed.slice(0, at + line.length)}\n${price}${fixed.slice(at + line.length)}`;
+    }
+  } finally {
+    await worker.setParameters(OCR_DEFAULTS);
+  }
+  return fixed;
+}

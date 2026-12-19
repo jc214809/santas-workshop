@@ -156,9 +156,9 @@ function applyShotChoices() {
   shotChoices = null;
 }
 
-// Runs OCR, and again at 2× when the text is small, then reads raised cents again (raised-cents.js). Returns the
-// text, and the boxes of the words read with confidence in the colour image's pixels (text, not photo, for the
-// photo finder). canvas is null where the browser can't draw the image.
+// Runs OCR, and again at 2× when the text is small, then reads raised cents and big unread prices again
+// (raised-cents.js). Returns the text, and the boxes of the words read with confidence in the colour image's
+// pixels (text, not photo, for the photo finder). canvas is null where the browser can't draw the image.
 async function recognizeScreenshot(worker, file, isCurrent) {
   const canvas = await imageCanvas(file).catch(error => {
     console.warn('Screenshot couldn’t be drawn', error);
@@ -190,6 +190,13 @@ async function recognizeScreenshot(worker, file, isCurrent) {
       console.warn('Raised cents couldn’t be read', error);
       return text;
     });
+  if (page && isCurrent()) {
+    const before = text;
+    text = await withUnreadPrices(worker, page, result?.data, lineHeight(result?.data), text).catch(error => {
+      console.warn('Unread prices couldn’t be read', error);
+      return before;
+    });
+  }
   const scale = scaled ? 2 : 1;
   const textBoxes = ocrWords(result?.data)
     .filter(word => word.confidence >= TEXT_CONFIDENCE && /[\p{L}\p{N}]{2}/u.test(word.text || ''))
