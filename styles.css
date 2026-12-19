@@ -2643,6 +2643,8 @@ button.pill,
 .lookup-ticket:has(.shot-choices:not([hidden])) {
   width: 100%;
   max-height: none;
+  /* The dialog scrolls, not the ticket: a scroll box here clipped the bottom edge of its last button. */
+  overflow: visible;
   padding: 0;
   border: 0;
   box-shadow: none;
@@ -2651,6 +2653,58 @@ button.pill,
 
 #editor:has(.lookup-tracker:not([hidden])) #edit-form {
   display: none;
+}
+
+/* While the lookup runs, the preview slot holds a moving bar instead of an empty card. */
+.lookup-preview.pending {
+  padding: 0;
+  background: none;
+}
+
+.lookup-loading {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+}
+
+.lookup-loading span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 40%;
+  border-radius: inherit;
+  background: var(--primary);
+  animation: lookup-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes lookup-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+/* Reduced motion: a full bar that fades in and out instead of sliding. */
+@media (prefers-reduced-motion: reduce) {
+  .lookup-loading span {
+    width: 100%;
+    animation: lookup-pulse 1.6s ease-in-out infinite alternate;
+  }
+
+  @keyframes lookup-pulse {
+    from {
+      opacity: 0.25;
+    }
+    to {
+      opacity: 1;
+    }
+  }
 }
 
 .lookup-preview {

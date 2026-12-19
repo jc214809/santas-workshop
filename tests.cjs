@@ -290,7 +290,7 @@ assert.ok(scripts.length > 5, 'index.html lists the src/ scripts');
 for (const file of scripts)
   vm.runInContext(fs.readFileSync(__dirname + '/' + file, 'utf8'), context, { filename: file });
 vm.runInContext(
-  '\n globalThis.test={icon,openDialog,validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null},christmasCountdown,ringColor,advanceStatus,priceText,giftHTML,sortGifts,budgetBar,saveEditor,onEditorInput,showFieldError,clearFieldError,overviewBar,mergeLists,autoSignIn,currentState:()=>state,currentSession:()=>session};',
+  '\n globalThis.test={icon,openDialog,validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null},christmasCountdown,ringColor,advanceStatus,priceText,giftHTML,sortGifts,budgetBar,saveEditor,onEditorInput,showFieldError,clearFieldError,showLookupFields,overviewBar,mergeLists,autoSignIn,currentState:()=>state,currentSession:()=>session};',
   context
 );
 
@@ -1198,8 +1198,13 @@ async function choicesShown() {
   // Footers: the share dialog's dismiss button is "Cancel" like every other dialog.
   assert.match(html, /id="cancel-share">Cancel<\/button/);
   assert.match(html, /id="load-shared"[^>]*>Sync<\/button/);
+  // While a lookup runs, the preview slot is a moving progress bar, not an empty card that looks stuck.
+  context.test.showLookupFields({}, true);
+  assert.match(element('lookup-fields').innerHTML, /^<div class="lookup-loading" role="progressbar" aria-label="Looking up the product">/);
+  assert.equal(element('lookup-fields').classList.contains('pending'), true);
   await context.test.fetchProductDetails();
   assert.equal(form.elements.url.value, 'https://www.target.com/p/toy/-/A-123');
+  assert.equal(element('lookup-fields').classList.contains('pending'), false);
   assert.equal(form.elements.name.value, 'Fetched toy');
   assert.equal(form.elements.target.value, 19.99);
   // The panel keeps one compact preview card: photo, name, store and price, flagging only what is missing.
