@@ -1999,6 +1999,17 @@ async function choicesShown() {
   const flatWord = { ...anchorWord, bbox: { x0: 40, y0: 30, x1: 116, y1: 80 } };
   assert.equal(raisedPriceBoxes(glyphImage([...dollarGlyphs, [94, 30, 22, 50]]), [flatWord], 30).length, 0);
   assert.equal(raisedPriceBoxes(glyphImage([...dollarGlyphs, [94, 58, 10, 22], [107, 58, 10, 22]]), [flatWord], 30).length, 0);
+  // Big raised prices OCR reads with ordinary cents and wrong dollars ("$474.00" for "$174⁰⁰") or a "$" read as a
+  // mark ("*649*", "\"79%") are measured too; a tall word counts even on a line with no "$" ("*1 1 4°%° 4 payments").
+  for (const text of ['$474.00', '*649*', '"79%', '4°%°', '$QQoo'])
+    assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text, line: `${text} O\n` }], 30).length, 1, text);
+  assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '*1', line: '*1 1 4 payments starting at\n' }], 30).length, 1);
+  assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '*1', line: '*1 1 4 payments starting at\n' }], 40).length, 0);
+  assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: 'Size' }], 30).length, 0);
+  // A small top-aligned glyph right after the cents is the next word ("$104⁹⁴/bundle"), not a third cents digit.
+  const slashed = raisedPriceBoxes(glyphImage([...dollarGlyphs, [94, 30, 10, 22], [107, 30, 10, 22], [120, 30, 6, 20]]), [anchorWord], 30);
+  assert.equal(slashed.length, 1);
+  assert.ok(slashed[0].cents.left + slashed[0].cents.width <= 121, 'the slash is left out of the cents');
   // The worker reads each box with a digits-only whitelist and is set back to normal afterwards.
   const settings = [];
   const reads = [];

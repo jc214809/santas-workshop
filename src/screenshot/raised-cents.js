@@ -7,8 +7,14 @@
 const RAISED_MIN_SCALE = 1;
 // Cents are under this share of the dollar digits' height, and their tops line up with the dollars' tops.
 const RAISED_CENTS_SHARE = 0.68;
-// Words that may be a price with raised cents: "$", "$39", "39°", "$34%", "$1999". Not "$12.99", which has cents.
-const PRICE_ANCHOR = /^[$S]?\d{0,4}[°%*'"]?$/;
+// Words that may be a price with raised cents: "$", "$39", "39°", "$34%", "$1999", a "$" read as a mark ("*649*",
+// "\"79%", "4°%°"), big cents read as ordinary ones with the wrong dollars ("$474.00" for "$174⁰⁰"), and digits
+// read as round letters after a "$" ("$QQoo" for "$99⁰⁰"). The glyphs decide: an ordinary "$12.99" has no raised
+// cents, so it is left as read.
+const PRICE_ANCHOR = /^(?:[*"'“”]?[$S]?\d{0,4}(?:[.,:]\d{2})?[°%*'"“”]{0,3}|\$[\dOoQ]{2,6})$/;
+// A word this many text lines tall may be a price even on a line with no "$" or two-digit number (Best Buy's
+// "*1 1 4°%°" for "$114⁹⁹").
+const TALL_ANCHOR_SCALE = 1.5;
 // Tesseract.js's own settings (its PSM.SINGLE_BLOCK), put back after the digit reads: the worker is shared, and
 // any other mode changes how every later screenshot reads.
 const OCR_DEFAULTS = { tessedit_char_whitelist: '', tessedit_pageseg_mode: '6' };
@@ -30,7 +36,12 @@ function ocrWords(data) {
 // of the grey page OCR read; lineHeight is its median text line height.
 function raisedPriceBoxes(image, words, lineHeight) {
   const anchors = words
-    .filter(word => PRICE_ANCHOR.test(word.text.trim()) && /[$\d]/.test(word.text) && /\$|\d{2}/.test(word.line))
+    .filter(
+      word =>
+        PRICE_ANCHOR.test(word.text.trim()) &&
+        /[$\d]/.test(word.text) &&
+        (/\$|\d{2}/.test(word.line) || word.bbox.y1 - word.bbox.y0 >= lineHeight * TALL_ANCHOR_SCALE)
+    )
     .sort((a, b) => b.bbox.y1 - b.bbox.y0 - (a.bbox.y1 - a.bbox.y0))
     .slice(0, RAISED_MAX_ANCHORS);
   const found = [];
@@ -94,8 +105,10 @@ function raisedPriceFrom(seed, glyphs) {
         Math.abs(glyph.y0 - dollarBox.y0) <= seed.h * 0.2
     )
     .sort((a, b) => a.x0 - b.x0);
+  // Two glyphs at most: what follows close by is the next word ("$104⁹⁴/bundle"), not more cents.
   const pair = [];
   for (const glyph of cents) {
+    if (pair.length === 2) break;
     const last = pair[pair.length - 1];
     if (last ? glyph.x0 - last.x1 <= seed.h * 0.3 : glyph.x0 - dollarBox.x1 <= gap) pair.push(glyph);
     else break;
