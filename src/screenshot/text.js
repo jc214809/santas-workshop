@@ -3,7 +3,7 @@
 
 // Words from buttons and page furniture, not product names.
 const OCR_LABELS =
-  /\b(add to cart|buy now|buy with|shop now|visit shop|follow|chat|message|share|reviews?|ratings?|description|specifications|details|overview|shipping|delivery|returns?|coupons?|vouchers?|you may also like|recommended|select|options?|quantity|cart|home|search)\b/i;
+  /\b(add to (cart|bag)|buy now|buy with|shop now|visit shop|follow|chat|message|share|reviews?|ratings?|description|specifications|details|overview|shipping|delivery|returns?|coupons?|vouchers?|you may also like|recommended|select|options?|quantity|cart|home|search)\b/i;
 // Lines that are page furniture at any length: social proof, promos, search and store bars, labels, Q&A.
 const NOT_NAME = [
   /\b(people|others|shoppers)\b.{0,30}\b(view|viewing|viewed|bought|purchased|looking|looked|watching)/i,
@@ -12,7 +12,7 @@ const NOT_NAME = [
   /\b(looking for|help you find|search|sign in|log in|departments|hover image|zoom|questions?|answers?|write a review|ask something|assistant)\b/i,
   /^(colou?r|size|fit|style|flavou?r|scent|formats?|by|item|model|sku|part|mfr)\b|^shop\s/i,
   /\b(get gifts|drive-thru|curbside|arrives?|pickup time|powered by|notifications?)\b|\bup to \d+%?$/i,
-  /\b(highly rated|rated by|interest-free|payments? of|use cookies|cookie (settings|preferences|policy)|governed by|privacy|learn more|prequalify|credit card(holders?)?|click for|ways to (save|pay)|afterpay|klarna|(today['’]?s|our|regular|sale|list|black friday|member) price|how many|would you like|^free (engraving|shipping|returns|delivery|pickup)\b|availab(le|ility)|sustainability|gift guide|starting at|share information|how to get|how you['’]ll get|write an? ?review|^get it (free|by|today|tomorrow)\b|purchased online|^high quality$|started debugging|online price|out of stock|last day to order|ask gemini|ask mylow|see if you qualify|last chance|tech specs|by title,? author|new colou?rs|^best ?seller$|free standard shipping|price valid|while supplies last|^(today|only) at\b|pricing policy|shipping by|store finder|gift cards)\b/i,
+  /\b(highly rated|rated by|interest-free|payments? of|use cookies|cookie (settings|preferences|policy)|governed by|privacy|learn more|prequalify|credit card(holders?)?|click for|ways to (save|pay)|afterpay|klarna|(today['’]?s|our|regular|sale|list|black friday|member) price|how many|would you like|^free (engraving|shipping|returns|delivery|pickup)\b|availab(le|ility)|sustainability|gift guide|starting at|share information|how to get|how you['’]ll get|write an? ?review|^get it (free|by|today|tomorrow)\b|purchased online|^high quality$|started debugging|online price|out of stock|last day to order|ask gemini|ask mylow|see if you qualify|last chance|tech specs|by title,? author|new colou?rs|^best ?seller$|free standard shipping|price valid|while suppl(y|ies) lasts?|^(today|only) at\b|pricing policy|shipping by|store finder|gift cards|change your mind|return within)\b/i,
   // A nutrition strip ("Sugar Sodium SatFat Protein").
   /\b(sugar|sodium|protein|calories)\b.*\b(sodium|protein|sat ?fat|calories)\b/i,
   // A store picker ("In-Store Schnucks 11th Street Change").
@@ -45,8 +45,9 @@ const PRODUCT_META = /reviews?|ratings?|\(\d[\d,]*\)|\d\.\d\s*\(|\b(item|sku|mod
 // The dollars and cents separator. OCR reads a struck-through price's "." as ":" or "-" ("$109:99", "$50-:00").
 const AMOUNT = /\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:(\.|[:\-]{1,2})(\d{2}))?(?!\d)/;
 // Words around an amount that make it something other than the price to pay for one item.
-const WAS_BEFORE = /\b(was|reg|regular|list|compare at|comp\.?|original|msrp|retail|value)\b[\s.:]*$/i;
-const WAS_AFTER = /^\s*reg(ular)?\b\.?(?!\s*[:$\d])/i;
+const WAS_BEFORE = /\b(was|reg|regular|list|compare at|comp\.?|original|msrp|retail|value)(\s+price)?\b[\s.:]*$/i;
+// "Reg." after it, or "SAVE $8.00" (the old price, with what's saved on the new one: Micro Center).
+const WAS_AFTER = /^\s*(reg(ular)?\b\.?(?!\s*[:$\d])|save\s*\$)/i;
 const PER_UNIT_AFTER = /^\s*(\/\s?(oz|0z|ea|ct|lb|count|unit|each|fl)|per\b|ea\.)/i;
 const CONDITIONAL_AFTER = /^\s*(with|vith|w\/)\s/i;
 // A price at the end of a line, after other text.
@@ -507,12 +508,14 @@ function priceOptions(rawLines, amountOf) {
       // The same on lines of their own: "$45" over "$33.75".
       const below = rawLines.slice(line + 1).find(other => other.trim());
       const lone = other => new RegExp('^\\s*' + AMOUNT.source + '\\s*$').exec(other || '');
+      // Each may have up to 3 specks before it and a rating after ("f $34.95 Yc % % rating" over "J\\ $17.00").
+      const leading = other => new RegExp('^[^$\\d]{0,3}' + AMOUNT.source).exec(other || '');
       const cutBelow =
-        matches.length === 1 &&
-        lone(text) &&
-        lone(below) &&
-        amountOf(lone(below)) < value &&
-        amountOf(lone(below)) >= value * MARKDOWN_FLOOR;
+        index === 0 &&
+        (lone(text) || leading(text)) &&
+        leading(below) &&
+        amountOf(leading(below)) < value &&
+        amountOf(leading(below)) >= value * MARKDOWN_FLOOR;
       const was = kind.was || droppedPoint || cutTo || cutBelow;
       add(value, line, [
         firstOnPage ? 1 : 0,

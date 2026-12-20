@@ -1802,6 +1802,10 @@ async function choicesShown() {
     ['View Pricing Policy »\nFrito Lay Snacks Bold Mix Variety Packs $15.89\n17 oz • $0.93/oz\nSugar Sodium SatFat Protein Quantity', 'Frito Lay Snacks Bold Mix Variety Packs', 15.89],
     ['Price valid Dec 1, 2026 - Dec 21, 2026 or while supplies last\nDJUNGELSKOG Soft toy, brown bear\n$14.99', 'DJUNGELSKOG Soft toy, brown bear', 14.99],
     ['Today at Apple Easton Town Center\nOnly at Apple\nMOFT Snap Field MagSafe Wallet Stand\n$49.95', 'MOFT Snap Field MagSafe Wallet Stand', 49.95],
+    // Was prices: "SAVE $8.00" after one, "Regular price:" before one, and a lower price starting the next line.
+    ['Logitech M240 Silent Bluetooth Mouse\n* Black $22.99 SAVE $8.00\n$14.99', 'Logitech M240 Silent Bluetooth Mouse', 14.99],
+    ['GOSIG GOLDEN Soft toy, dog\n$16.99 off, save $8.00\nRegular price: $24.99', 'GOSIG GOLDEN Soft toy, dog', 16.99],
+    ['Hoodie Pouch\nf $34.95 Yc % % % YK rating\nJ\\ $17.00\n50% off + extra 15% in the app', 'Hoodie Pouch', 17],
     // A model number's digits don't count against a title, but OCR debris's marks still do.
     ['emm—— BY Pair it with (3) J\nClassic UGGfluff Throw, 50" x 70"\n$120.00', 'Classic UGGfluff Throw, 50" x 70"', 120],
     // A description sentence under a title in capitals isn't part of it, or the title.
