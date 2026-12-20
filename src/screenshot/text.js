@@ -12,7 +12,9 @@ const NOT_NAME = [
   /\b(looking for|help you find|search|sign in|log in|departments|hover image|zoom|questions?|answers?|write a review|ask something|assistant)\b/i,
   /^(colou?r|size|fit|style|flavou?r|scent|formats?|by|item|model|sku|part|mfr)\b|^shop\s/i,
   /\b(get gifts|drive-thru|curbside|arrives?|pickup time|powered by|notifications?)\b|\bup to \d+%?$/i,
-  /\b(highly rated|rated by|interest-free|payments? of|use cookies|cookie (settings|preferences|policy)|governed by|privacy|learn more|prequalify|credit card(holders?)?|click for|ways to (save|pay)|afterpay|klarna|(today['’]?s|our|regular|sale|list|black friday|member) price|how many|would you like|^free (engraving|shipping|returns|delivery|pickup)\b|availab(le|ility)|sustainability|gift guide|starting at|share information|how to get|how you['’]ll get|write an? ?review|^get it (free|by|today|tomorrow)\b|purchased online|^high quality$|started debugging|online price|out of stock|last day to order|ask gemini|ask mylow|see if you qualify|last chance|tech specs|by title,? author|new colou?rs|^best ?seller$|free standard shipping)\b/i,
+  /\b(highly rated|rated by|interest-free|payments? of|use cookies|cookie (settings|preferences|policy)|governed by|privacy|learn more|prequalify|credit card(holders?)?|click for|ways to (save|pay)|afterpay|klarna|(today['’]?s|our|regular|sale|list|black friday|member) price|how many|would you like|^free (engraving|shipping|returns|delivery|pickup)\b|availab(le|ility)|sustainability|gift guide|starting at|share information|how to get|how you['’]ll get|write an? ?review|^get it (free|by|today|tomorrow)\b|purchased online|^high quality$|started debugging|online price|out of stock|last day to order|ask gemini|ask mylow|see if you qualify|last chance|tech specs|by title,? author|new colou?rs|^best ?seller$|free standard shipping|price valid|while supplies last|^(today|only) at\b|pricing policy|shipping by|store finder|gift cards)\b/i,
+  // A nutrition strip ("Sugar Sodium SatFat Protein").
+  /\b(sugar|sodium|protein|calories)\b.*\b(sodium|protein|sat ?fat|calories)\b/i,
   // A store picker ("In-Store Schnucks 11th Street Change").
   /^in-store\b.*\bchange\b/i,
   /^visit the\b.*\bstore\b/i,
@@ -29,8 +31,11 @@ const TRAILING_SCRAP = /\s+(\S{0,2}[<>[\]{}()|]\S{0,2}|(?!(?:pk|ct|lbs?|ft|qt|pc
 // A description sentence: one sentence ends and another starts, or it asks a question. A unit ("3 lbs. Total")
 // isn't a sentence's end.
 const SENTENCE = /\b(?!(?:lbs|pcs|oz|pk|ct|qt|gal|in|ft|vol|approx)\.)\p{L}\p{Ll}{2,}[.!] \p{Lu}|\?/u;
-// A line ending a sentence ("… in collaboration with Coca-Cola."), not a unit ("Set, 3 lbs.").
-const SENTENCE_END = /(?:^|\s)(?!(?:lbs|pcs|gal|vol|approx|incl)\.)[\p{L}-]*\p{Ll}{3}\.\s*$/u;
+// A line ending a sentence: 5+ words ("… in collaboration with Coca-Cola.") or the lowercase end of a wrapped one
+// (". one-of-a-kind candy experience."). Not a unit ("Set, 3 lbs.") or a title OCR put a "." after ("Men's Running
+// Shoes.").
+const SENTENCE_END =
+  /^(?=\s*(?:\S+\s+){4,}|[^\p{L}]*\p{Ll}).*\s(?!(?:lbs|pcs|gal|vol|approx|incl)\.)[\p{L}-]*\p{Ll}{3}\.\s*$/u;
 // A trailing star rating ("* 4.8 (467)", "4.6 (20)") after a name on the same line.
 const TRAILING_RATING = /\s+[*★☆]?\s*\d\.\d\s*\(\d[\d,.kK]*\)\s*$/;
 // Short words that are real; any other word needs three letters, or a digit, to count as a word.
@@ -44,6 +49,8 @@ const WAS_BEFORE = /\b(was|reg|regular|list|compare at|comp\.?|original|msrp|ret
 const WAS_AFTER = /^\s*reg(ular)?\b\.?(?!\s*[:$\d])/i;
 const PER_UNIT_AFTER = /^\s*(\/\s?(oz|0z|ea|ct|lb|count|unit|each|fl)|per\b|ea\.)/i;
 const CONDITIONAL_AFTER = /^\s*(with|vith|w\/)\s/i;
+// A price at the end of a line, after other text.
+const TRAILING_PRICE = /(?<=\S)\s+\$\s?\d[\d,]*(?:\.\d{2})?\s*$/;
 // A web address in a line: the browser's address bar.
 const URL_LINE = /\b[a-z0-9-]+\.(com|net|org|us)\/\S/i;
 // An account balance in the header ("Account $199.81") or a protection plan ("2 Year Plan - $49.99").
@@ -304,6 +311,23 @@ function joinBrokenNames(lines, rawLines) {
 // skipUntil (browser bars) are never names. mainPrice is the line of the top-ranked price (-1 for none): a product
 // title sits just above it.
 function nameOptions(lines, rawLines, skipUntil = -1, mainPrice = -1) {
+  // A title with its price on the same line ("Frito Lay Snacks Bold Mix Variety Packs $15.89") is a name without it.
+  // It starts a name but never carries one on ("Ready in 2 hours or Delivered for $5.99" under a title).
+  const priceSplit = new Set();
+  rawLines = rawLines.map((raw, index) => {
+    const name = raw.replace(TRAILING_PRICE, '');
+    // A price label ("Estimated Value $24.99", "Sales tax $1.13") or lead-in ("Ready in 2 hours or Delivered for
+    // $5.99") isn't a title: it needs 3+ words, no was-price word or "for/from/at…" at its end, and no charge word.
+    const titleLike =
+      name.trim().split(/\s+/).length >= 3 &&
+      !WAS_BEFORE.test(name) &&
+      !/\b(for|from|at|or|of|just|only|to)\s*$/i.test(name) &&
+      !/\b(tax|shipping|total|subtotal|fees?|discount|save|savings|price)\b/i.test(name);
+    if (name === raw || !titleLike || !isNameLine(cleanOcrLine(name))) return raw;
+    lines[index] = cleanOcrLine(name);
+    priceSplit.add(index);
+    return name;
+  });
   lines = joinBrokenNames(lines, rawLines);
   const hasPrice = line => /\$\s?\d/.test(line || '');
   const priceNearby = index => [index - 2, index - 1, index + 1, index + 2].some(j => hasPrice(rawLines[j]));
@@ -338,6 +362,7 @@ function nameOptions(lines, rawLines, skipUntil = -1, mainPrice = -1) {
     !SENTENCE_END.test(rawLines[index] || '');
   // How the line before goes on: not after a finished sentence, and more loosely after a line left open.
   const continues = index => {
+    if (priceSplit.has(index)) return false;
     const before = (rawLines[index - 1] || '').trim();
     if (/\p{Ll}{3,}[.!]$/u.test(before)) return false;
     return nameAt(index, /([,&-]|\bwith|\band)$/.test(before) ? 'open' : true);

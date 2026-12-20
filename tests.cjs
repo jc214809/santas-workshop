@@ -1798,6 +1798,10 @@ async function choicesShown() {
     ['Last Chance for Holiday Delivery\nTech Specs Features Compatibility R\nDell Pro 5 Mouse - MS3320W\nKk Kk kJ  4.5(5845)', 'Dell Pro 5 Mouse - MS3320W', null],
     ['In-Store Schnucks 11th Street Change v\nHome / Shop / Product Details\n$4.99\nOreo - Double Stuf Chocolate\nSandwich Cookie, 24.9 oz', 'Oreo - Double Stuf Chocolate Sandwich Cookie, 24.9 oz', 4.99],
     ['Ssearch by Title, Author, Keyword, ISBN\nNEW COLORS\nBest seller\nWhale Harbor A Novel\n$18.99', 'Whale Harbor A Novel', 18.99],
+    // A title with its price on its line; price-validity, store-event and nutrition lines aren't names.
+    ['View Pricing Policy »\nFrito Lay Snacks Bold Mix Variety Packs $15.89\n17 oz • $0.93/oz\nSugar Sodium SatFat Protein Quantity', 'Frito Lay Snacks Bold Mix Variety Packs', 15.89],
+    ['Price valid Dec 1, 2026 - Dec 21, 2026 or while supplies last\nDJUNGELSKOG Soft toy, brown bear\n$14.99', 'DJUNGELSKOG Soft toy, brown bear', 14.99],
+    ['Today at Apple Easton Town Center\nOnly at Apple\nMOFT Snap Field MagSafe Wallet Stand\n$49.95', 'MOFT Snap Field MagSafe Wallet Stand', 49.95],
     // A model number's digits don't count against a title, but OCR debris's marks still do.
     ['emm—— BY Pair it with (3) J\nClassic UGGfluff Throw, 50" x 70"\n$120.00', 'Classic UGGfluff Throw, 50" x 70"', 120],
     // A description sentence under a title in capitals isn't part of it, or the title.
@@ -1805,6 +1809,11 @@ async function choicesShown() {
     // Spec lists, and a wrapped piece of one with an unopened ")", aren't names.
     ['Inland PLA 3D Printer Filament 1.0 kg Spool\nFilament Fabrication)\nApple M5 Pro 18-Core CPU; 48GB Unified Memory; 1TB Drive', 'Inland PLA 3D Printer Filament 1.0 kg Spool', null],
   ];
+  // A sentence's end: 5+ words or a wrapped piece starting lowercase; not a short title OCR put a "." after.
+  const sentenceEnd = vm.runInContext('SENTENCE_END', context);
+  for (const line of ['SAMBA OG shoes in collaboration with Coca-Cola.', '. one-of-a-kind candy experience.'])
+    assert.ok(sentenceEnd.test(line), line);
+  for (const line of ["Men's Running Shoes.", 'Gift Set of five, 3 lbs.']) assert.ok(!sentenceEnd.test(line), line);
   for (const [text, name, price] of storePages) {
     const found = context.test.parseScreenshotText(text);
     assert.equal(found.name, name, text.slice(0, 40));
