@@ -1794,6 +1794,12 @@ async function choicesShown() {
     ['landsend.com/products/womens-coat Mm $1 =)\nWomen\'s Down Long Maxi Coat\n$299.95', "Women's Down Long Maxi Coat", 299.95],
     // Browser and chat furniture: Chrome's debugging bar and Ask Gemini button, a store's chat.
     ['"ChatGPT" started debugging this browser Cancel\nAsk Gemini\nAnker 32W USB-C Wall Charger\n$19.99', 'Anker 32W USB-C Wall Charger', 19.99],
+    // Page furniture above a title: a promo banner, a tab bar, a store picker, a search box, badges.
+    ['Last Chance for Holiday Delivery\nTech Specs Features Compatibility R\nDell Pro 5 Mouse - MS3320W\nKk Kk kJ  4.5(5845)', 'Dell Pro 5 Mouse - MS3320W', null],
+    ['In-Store Schnucks 11th Street Change v\nHome / Shop / Product Details\n$4.99\nOreo - Double Stuf Chocolate\nSandwich Cookie, 24.9 oz', 'Oreo - Double Stuf Chocolate Sandwich Cookie, 24.9 oz', 4.99],
+    ['Ssearch by Title, Author, Keyword, ISBN\nNEW COLORS\nBest seller\nWhale Harbor A Novel\n$18.99', 'Whale Harbor A Novel', 18.99],
+    // A model number's digits don't count against a title, but OCR debris's marks still do.
+    ['emm—— BY Pair it with (3) J\nClassic UGGfluff Throw, 50" x 70"\n$120.00', 'Classic UGGfluff Throw, 50" x 70"', 120],
     // A description sentence under a title in capitals isn't part of it, or the title.
     ['ADIDAS X COCA-COLA SAMBA OG SHOES\nSAMBA OG shoes in collaboration with Coca-Cola.\n\n$100', 'ADIDAS X COCA-COLA SAMBA OG SHOES', 100],
     // Spec lists, and a wrapped piece of one with an unopened ")", aren't names.

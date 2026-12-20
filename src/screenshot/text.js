@@ -12,7 +12,9 @@ const NOT_NAME = [
   /\b(looking for|help you find|search|sign in|log in|departments|hover image|zoom|questions?|answers?|write a review|ask something|assistant)\b/i,
   /^(colou?r|size|fit|style|flavou?r|scent|formats?|by|item|model|sku|part|mfr)\b|^shop\s/i,
   /\b(get gifts|drive-thru|curbside|arrives?|pickup time|powered by|notifications?)\b|\bup to \d+%?$/i,
-  /\b(highly rated|rated by|interest-free|payments? of|use cookies|cookie (settings|preferences|policy)|governed by|privacy|learn more|prequalify|credit card(holders?)?|click for|ways to (save|pay)|afterpay|klarna|(today['’]?s|our|regular|sale|list|black friday|member) price|how many|would you like|^free (engraving|shipping|returns|delivery|pickup)\b|availab(le|ility)|sustainability|gift guide|starting at|share information|how to get|how you['’]ll get|write an? ?review|^get it (free|by|today|tomorrow)\b|purchased online|^high quality$|started debugging|online price|out of stock|last day to order|ask gemini|ask mylow|see if you qualify)\b/i,
+  /\b(highly rated|rated by|interest-free|payments? of|use cookies|cookie (settings|preferences|policy)|governed by|privacy|learn more|prequalify|credit card(holders?)?|click for|ways to (save|pay)|afterpay|klarna|(today['’]?s|our|regular|sale|list|black friday|member) price|how many|would you like|^free (engraving|shipping|returns|delivery|pickup)\b|availab(le|ility)|sustainability|gift guide|starting at|share information|how to get|how you['’]ll get|write an? ?review|^get it (free|by|today|tomorrow)\b|purchased online|^high quality$|started debugging|online price|out of stock|last day to order|ask gemini|ask mylow|see if you qualify|last chance|tech specs|by title,? author|new colou?rs|^best ?seller$|free standard shipping)\b/i,
+  // A store picker ("In-Store Schnucks 11th Street Change").
+  /^in-store\b.*\bchange\b/i,
   /^visit the\b.*\bstore\b/i,
   /\b(item|model|part|mfr|sku)\s*(#|number|:)/i,
   // A spec list ("Apple M5 Pro 18-Core CPU; 48GB Unified Memory; 1TB …") or a wrapped piece of one, with a ")"
@@ -201,7 +203,12 @@ function isNameLine(line, continuation = false) {
   if (continuation && /^\p{Lu}\p{Ll}{2,}/u.test(line) && !PRODUCT_META.test(line)) return letters >= line.length * 0.35;
   // A wrapped line may break its words with punctuation ("Tower, 3 lbs. Total").
   // A title's words may sit between sizes ("Philips 65\" Class 7875 Series 4K UltraHD").
-  return letters >= line.length * 0.6 && /\p{L}{2,}[\s\S]*\s\p{L}{2,}/u.test(line);
+  // A model number ("Dell Pro 5 Mouse - MS3320W") is short words and digits: when nearly every mark is a letter or
+  // digit, spaces don't count against it. OCR debris ("emm—— BY Pair it with (3) J") has other marks.
+  const marks = line.replace(/\s/g, '');
+  const tidy = (line.match(/[\p{L}\p{N}]/gu) || []).length >= marks.length * 0.9;
+  const enough = letters >= (tidy ? marks.length : line.length) * 0.6;
+  return enough && /\p{L}{2,}[\s\S]*\s\p{L}{2,}/u.test(line);
 }
 
 // OCR of a photo comes out as short scraps ("o Uo py Ev", "CoosScooC OQ mmm"): most of a name's words are real.
