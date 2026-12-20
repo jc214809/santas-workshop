@@ -12,9 +12,12 @@ const NOT_NAME = [
   /\b(looking for|help you find|search|sign in|log in|departments|hover image|zoom|questions?|answers?|write a review|ask something|assistant)\b/i,
   /^(colou?r|size|fit|style|flavou?r|scent|formats?|by|item|model|sku|part|mfr)\b|^shop\s/i,
   /\b(get gifts|drive-thru|curbside|arrives?|pickup time|powered by|notifications?)\b|\bup to \d+%?$/i,
-  /\b(highly rated|rated by|interest-free|payments? of|use cookies|cookie (settings|preferences|policy)|governed by|privacy|learn more|prequalify|credit card(holders?)?|click for|ways to (save|pay)|afterpay|klarna|(today['’]?s|our|regular|sale|list|black friday|member) price|how many|would you like|^free (engraving|shipping|returns|delivery|pickup)\b|availab(le|ility)|sustainability|gift guide|starting at|share information|how to get)\b/i,
+  /\b(highly rated|rated by|interest-free|payments? of|use cookies|cookie (settings|preferences|policy)|governed by|privacy|learn more|prequalify|credit card(holders?)?|click for|ways to (save|pay)|afterpay|klarna|(today['’]?s|our|regular|sale|list|black friday|member) price|how many|would you like|^free (engraving|shipping|returns|delivery|pickup)\b|availab(le|ility)|sustainability|gift guide|starting at|share information|how to get|how you['’]ll get|write an? ?review|^get it (free|by|today|tomorrow)\b|purchased online|^high quality$)\b/i,
   /^visit the\b.*\bstore\b/i,
   /\b(item|model|part|mfr|sku)\s*(#|number|:)/i,
+  // A spec list ("Apple M5 Pro 18-Core CPU; 48GB Unified Memory; 1TB …") or a wrapped piece of one, with a ")"
+  // that its line never opened ("Filament Fabrication)").
+  /(;\s.*){2}|^[^(]*\)/,
 ];
 // Breadcrumbs ("Home > Kitchen > Mugs", "Women / Sweaters", OCR's "Women's [Hats [Beanies"). A back link ("< Back")
 // is caught before cleaning, which drops the "<".
@@ -24,6 +27,8 @@ const TRAILING_SCRAP = /\s+(\S{0,2}[<>[\]{}()|]\S{0,2}|(?!(?:pk|ct|lbs?|ft|qt|pc
 // A description sentence: one sentence ends and another starts, or it asks a question. A unit ("3 lbs. Total")
 // isn't a sentence's end.
 const SENTENCE = /\b(?!(?:lbs|pcs|oz|pk|ct|qt|gal|in|ft|vol|approx)\.)\p{L}\p{Ll}{2,}[.!] \p{Lu}|\?/u;
+// A line ending a sentence ("… in collaboration with Coca-Cola."), not a unit ("Set, 3 lbs.").
+const SENTENCE_END = /(?:^|\s)(?!(?:lbs|pcs|gal|vol|approx|incl)\.)[\p{L}-]*\p{Ll}{3}\.\s*$/u;
 // A trailing star rating ("* 4.8 (467)", "4.6 (20)") after a name on the same line.
 const TRAILING_RATING = /\s+[*★☆]?\s*\d\.\d\s*\(\d[\d,.kK]*\)\s*$/;
 // Short words that are real; any other word needs three letters, or a digit, to count as a word.
@@ -312,10 +317,12 @@ function nameOptions(lines, rawLines, skipUntil = -1, mainPrice = -1) {
       ],
     };
   };
-  // Cleaning drops a line's leading "$" or "<", so a price or a back link ("< Gift Sets") is looked for in the
-  // line as read.
+  // Cleaning drops a line's leading "$" or "<" and its last ".", so a price, a back link ("< Gift Sets") or a
+  // description sentence ("SAMBA OG shoes in collaboration with Coca-Cola.") is looked for in the line as read.
   const nameAt = (index, continuation) =>
-    isNameLine(lines[index] || '', continuation) && !/[$€£]\s?\d|^\s*[<«‹]\s/.test(rawLines[index] || '');
+    isNameLine(lines[index] || '', continuation) &&
+    !/[$€£]\s?\d|^\s*[<«‹]\s/.test(rawLines[index] || '') &&
+    !SENTENCE_END.test(rawLines[index] || '');
   // How the line before goes on: not after a finished sentence, and more loosely after a line left open.
   const continues = index => {
     const before = (rawLines[index - 1] || '').trim();

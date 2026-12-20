@@ -156,9 +156,12 @@ function applyShotChoices() {
   shotChoices = null;
 }
 
-// Runs OCR, and again at 2× when the text is small, then reads raised cents again (raised-cents.js). Returns the
-// text, and the boxes of the words read with confidence in the colour image's pixels (text, not photo, for the
-// photo finder). canvas is null where the browser can't draw the image.
+// Tesseract's automatic page layout, used for names on screenshots wider than tall (readLayout).
+const WIDE_PAGE_MODE = '3';
+
+// Runs OCR, and again at 2× when the text is small, then reads raised cents and big unread prices again
+// (raised-cents.js). Returns the text, and the boxes of the words read with confidence in the colour image's
+// pixels (text, not photo, for the photo finder). canvas is null where the browser can't draw the image.
 async function recognizeScreenshot(worker, file, isCurrent) {
   const canvas = await imageCanvas(file).catch(error => {
     console.warn('Screenshot couldn’t be drawn', error);
@@ -190,11 +193,47 @@ async function recognizeScreenshot(worker, file, isCurrent) {
       console.warn('Raised cents couldn’t be read', error);
       return text;
     });
+  if (page && isCurrent()) {
+    const before = text;
+    text = await withUnreadPrices(worker, page, result?.data, lineHeight(result?.data), text).catch(error => {
+      console.warn('Unread prices couldn’t be read', error);
+      return before;
+    });
+  }
+  // Layout is read at full size even when small text was enlarged: on the enlarged page it found 15 of 29
+  // new-desktop titles, not 14, for 33 s a shot instead of 27 s.
+  const layoutText = canvas && canvas.width > canvas.height && isCurrent() ? await readLayout(worker, ink || canvas) : '';
   const scale = scaled ? 2 : 1;
   const textBoxes = ocrWords(result?.data)
     .filter(word => word.confidence >= TEXT_CONFIDENCE && /[\p{L}\p{N}]{2}/u.test(word.text || ''))
     .map(({ bbox }) => ({ x0: bbox.x0 / scale, y0: bbox.y0 / scale, x1: bbox.x1 / scale, y1: bbox.y1 / scale }));
-  return { canvas, result, scaled, text, textBoxes };
+  return { canvas, result, scaled, text, layoutText, textBoxes };
+}
+
+// Reads a wide (desktop) page again with automatic page layout (psm 3). One text block runs a desktop page's
+// columns together, mixing the title with menus and prices, but this read splits big prices ("$1 1 89"), so only
+// its names are used. Always sets the worker back. A failed read gives '' (names come from the first read).
+async function readLayout(worker, page) {
+  try {
+    await worker.setParameters({ tessedit_pageseg_mode: WIDE_PAGE_MODE });
+    return String((await worker.recognize(page))?.data?.text || '');
+  } catch (error) {
+    console.warn('Screenshot layout couldn’t be read', error);
+    return '';
+  } finally {
+    await worker.setParameters(OCR_DEFAULTS).catch(error => console.warn('OCR settings couldn’t be reset', error));
+  }
+}
+
+// Options from the read: prices from the single-block text, names from the layout text first (when there is one),
+// then the single-block names it didn't find.
+function readOptions(text, layoutText) {
+  const options = screenshotOptions(text);
+  if (!layoutText) return options;
+  const names = screenshotOptions(layoutText).names;
+  const seen = new Set(names.map(name => name.text.toLowerCase()));
+  const more = options.names.filter(name => !seen.has(name.text.toLowerCase()));
+  return { ...options, names: [...names, ...more].slice(0, 3) };
 }
 
 function screenshotPhotos(canvas, textBoxes = []) {
@@ -260,8 +299,8 @@ async function readScreenshot(file) {
     if (!isCurrent()) return;
     $('lookup-progress').textContent = 'Reading your screenshot…';
     const started = Date.now();
-    const { canvas, result, scaled, text, textBoxes } = await recognizeScreenshot(worker, file, isCurrent);
-    const options = screenshotOptions(text);
+    const { canvas, result, scaled, text, layoutText, textBoxes } = await recognizeScreenshot(worker, file, isCurrent);
+    const options = readOptions(text, layoutText);
     const found = {
       name: options.names[0]?.text || '',
       price: options.prices[0]?.value ?? null,

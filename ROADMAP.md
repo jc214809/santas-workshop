@@ -11,7 +11,6 @@ Work that's been spotted but not started. Remove an item in the PR that finishes
 ## Fixes
 
 - **Big desktop prices.** On full-size desktop shots, a large or bold price is often not read at all (Costco "$59⁹⁹" reads "57 o"; also Dell, True Value, Coach, Schnucks, Shoe Carnival). Reading the whole shot at half size fixes some, but re-reading only the tall lines at half size was a wash (it broke IKEA and Lands' End sizes). Try a whole-shot half-size second read when no price is found. The same goes for big app prices with raised cents at full size: Home Depot "$174⁰⁰" reads "$474.00", Best Buy "$649⁹⁹" reads "*649*", and others come out as "$QQoo" or "79%" (9 of the 33 app shots).
-- **Failing Cloudflare Workers Builds check.** A Cloudflare Workers Builds check runs on PRs and fails. The Worker is actually deployed by the manual *Deploy product details API* workflow. Either fix the Cloudflare build settings or disconnect the repo from Workers Builds.
 - **README "Add a gift" section.** It still describes the local Python helper (`fetch_product.py --serve`), but the app calls the Cloudflare Worker. Rewrite it for the Worker and the add-from-screenshot flow.
 - **Restore-backup confirmation.** Restoring a backup asks with the browser's `confirm()` pop-up (`src/main.js`). Replace it with an in-app dialog, like the editor's inline delete question.
 - **Edit person summary casing.** `personSummary` in `src/editor/editor.js` says "3 gifts · 2 bought". The list headers now say "3 Gifts · 2 Bought" (Title Case). Make them match.

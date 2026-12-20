@@ -83,6 +83,7 @@ const warnings = [];
 const infos = [];
 const docListeners = {};
 const ocrCalls = [];
+const ocrSettings = [];
 let ocrLineHeight = 40;
 const context = vm.createContext({
   console: { ...console, warn: (...args) => warnings.push(args), info: (...args) => infos.push(args) },
@@ -95,6 +96,9 @@ const context = vm.createContext({
       }
       ocrWorkers++;
       return {
+        async setParameters(parameters) {
+          ocrSettings.push({ ...parameters, readsBefore: ocrCalls.length });
+        },
         async recognize(image) {
           ocrCalls.push(image);
           if (ocrGate) await ocrGate;
@@ -1709,6 +1713,15 @@ async function choicesShown() {
     ['Beats Studio Pro Wireless Headphones\nDoorbuster\n*1 $139.99 (0) 99 4 payments starting at\n$35.00', 'Beats Studio Pro Wireless Headphones', 139.99],
     // A bar naming a department twice is a menu.
     ['Deals YourPicks New Black Friday Deals Our Holiday\nCozy Soft Moments Throw Blanket\n$39.98', 'Cozy Soft Moments Throw Blanket', 39.98],
+    // "How you'll get it: Store Pickup" is delivery furniture, not a name.
+    ["Acrylic Paint Art Set by Artist's\nLoft™\nItem # 10746380\nYk kkh 4.7 (52) Write AReview\nHow you'll get it: Store Pickup", "Acrylic Paint Art Set by Artist's Loft", null],
+    // Walmart's "Price when purchased online" and Lands' End's "High Quality" badge are labels, not names.
+    ['Price when purchased online\nSony WH-1000XM5 Wireless Headphones', 'Sony WH-1000XM5 Wireless Headphones', null],
+    ["High Quality\nWomen's Petite Max 600 Down Long Maxi Coat", "Women's Petite Max 600 Down Long Maxi Coat", null],
+    // A description sentence under a title in capitals isn't part of it, or the title.
+    ['ADIDAS X COCA-COLA SAMBA OG SHOES\nSAMBA OG shoes in collaboration with Coca-Cola.\n\n$100', 'ADIDAS X COCA-COLA SAMBA OG SHOES', 100],
+    // Spec lists, and a wrapped piece of one with an unopened ")", aren't names.
+    ['Inland PLA 3D Printer Filament 1.0 kg Spool\nFilament Fabrication)\nApple M5 Pro 18-Core CPU; 48GB Unified Memory; 1TB Drive', 'Inland PLA 3D Printer Filament 1.0 kg Spool', null],
   ];
   for (const [text, name, price] of storePages) {
     const found = context.test.parseScreenshotText(text);
@@ -1999,6 +2012,17 @@ async function choicesShown() {
   const flatWord = { ...anchorWord, bbox: { x0: 40, y0: 30, x1: 116, y1: 80 } };
   assert.equal(raisedPriceBoxes(glyphImage([...dollarGlyphs, [94, 30, 22, 50]]), [flatWord], 30).length, 0);
   assert.equal(raisedPriceBoxes(glyphImage([...dollarGlyphs, [94, 58, 10, 22], [107, 58, 10, 22]]), [flatWord], 30).length, 0);
+  // Big raised prices OCR reads with ordinary cents and wrong dollars ("$474.00" for "$174⁰⁰") or a "$" read as a
+  // mark ("*649*", "\"79%") are measured too; a tall word counts even on a line with no "$" ("*1 1 4°%° 4 payments").
+  for (const text of ['$474.00', '*649*', '"79%', '4°%°', '$QQoo'])
+    assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text, line: `${text} O\n` }], 30).length, 1, text);
+  assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '*1', line: '*1 1 4 payments starting at\n' }], 30).length, 1);
+  assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '*1', line: '*1 1 4 payments starting at\n' }], 40).length, 0);
+  assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: 'Size' }], 30).length, 0);
+  // A small top-aligned glyph right after the cents is the next word ("$104⁹⁴/bundle"), not a third cents digit.
+  const slashed = raisedPriceBoxes(glyphImage([...dollarGlyphs, [94, 30, 10, 22], [107, 30, 10, 22], [120, 30, 6, 20]]), [anchorWord], 30);
+  assert.equal(slashed.length, 1);
+  assert.ok(slashed[0].cents.left + slashed[0].cents.width <= 121, 'the slash is left out of the cents');
   // The worker reads each box with a digits-only whitelist and is set back to normal afterwards.
   const settings = [];
   const reads = [];
@@ -2037,6 +2061,33 @@ async function choicesShown() {
   assert.equal(settings.at(-1).tessedit_char_whitelist, '');
   // Without a worker that takes settings (the test stand-in), the text is used as read.
   assert.equal(await withRaisedCents({}, pricePage, ocrData, 30), ocrData.text);
+
+  // Big prices OCR read nothing for (Costco "$59⁹⁹", Dell "$19.99"): rows of tall glyphs no confident word covers
+  // are read again; only a "$" read is kept, on its own line after the nearest word above it.
+  const unreadPriceRows = vm.runInContext('unreadPriceRows', context);
+  const titleWord = { text: 'Mouse', confidence: 95, bbox: { x0: 40, y0: 2, x1: 120, y1: 20 }, line: 'Dell Mouse\n' };
+  const unreadImage = glyphImage([[40, 30, 20, 50], [64, 30, 22, 50], [90, 30, 22, 50], [116, 30, 10, 22], [129, 30, 10, 22]]);
+  const unreadRows = unreadPriceRows(unreadImage, [titleWord], 30);
+  assert.equal(unreadRows.length, 1);
+  assert.equal(unreadRows[0].raised, true);
+  assert.equal(unreadPriceRows(unreadImage, [titleWord], 40).length, 0, 'not tall enough');
+  const readWord = { text: '$5999', confidence: 90, bbox: { x0: 38, y0: 28, x1: 140, y1: 82 }, line: '$5999\n' };
+  assert.equal(unreadPriceRows(unreadImage, [readWord], 30).length, 0, 'OCR read it');
+  const unreadPage = { width: priceW, height: priceH, getContext: () => ({ getImageData: () => unreadImage }) };
+  const unreadData = { blocks: [{ paragraphs: [{ lines: [{ text: 'Dell Mouse\n', words: [titleWord] }] }] }] };
+  const withUnreadPrices = vm.runInContext('withUnreadPrices', context);
+  const unreadWorker = { async setParameters(parameters) { settings.push(parameters); }, recognize: async () => ({ data: { text: '$5999\n' } }) };
+  settings.length = 0;
+  assert.equal(await withUnreadPrices(unreadWorker, unreadPage, unreadData, 30, 'Dell Mouse\nCompare\n'), 'Dell Mouse\n$59.99\nCompare\n');
+  assert.equal(settings.at(-1).tessedit_pageseg_mode, '6', 'the worker is set back to its defaults');
+  unreadWorker.recognize = async () => ({ data: { text: '5999' } });
+  assert.equal(await withUnreadPrices(unreadWorker, unreadPage, unreadData, 30, 'Dell Mouse\n'), 'Dell Mouse\n', 'no "$", no price');
+  assert.equal(await withUnreadPrices({}, unreadPage, unreadData, 30, 'Dell Mouse\n'), 'Dell Mouse\n');
+  // A price OCR read as a low-confidence word the raised-cents pass measures isn't read a second time.
+  unreadWorker.recognize = async () => ({ data: { text: '$17.40' } });
+  const lowWord = { ...readWord, confidence: 20 };
+  const lowData = { blocks: [{ paragraphs: [{ lines: [{ text: 'Dell Mouse\n', words: [titleWord] }, { text: '$5999\n', words: [lowWord] }] }] }] };
+  assert.equal(await withUnreadPrices(unreadWorker, unreadPage, lowData, 30, 'Dell Mouse\n$59.99\n'), 'Dell Mouse\n$59.99\n');
 
 
   // Photos: http(s) links, or an inline JPEG that fits a cell; nothing else.
@@ -2107,9 +2158,17 @@ async function choicesShown() {
   resetForm();
   form.elements.url.value = '';
   ocrCalls.length = 0;
+  ocrSettings.length = 0;
   ocrLineHeight = 13;
   await context.test.readScreenshot(shotFile);
-  assert.equal(ocrCalls.length, 2, 'small text is read twice');
+  assert.equal(ocrCalls.length, 3, 'small text is read twice, then a wide shot once more for its layout');
+  // The layout read (psm 3) comes last, at full size, and the worker is set back to its defaults.
+  assert.equal(JSON.stringify(ocrSettings[0]), JSON.stringify({ tessedit_pageseg_mode: '3', readsBefore: 2 }));
+  assert.equal(
+    JSON.stringify(ocrSettings[1]),
+    JSON.stringify({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '6', readsBefore: 3 })
+  );
+  assert.equal(ocrCalls[2], ocrCalls[0], 'the full-size grey page');
   // Text is read from a grey copy (each pixel's darkest channel); the photo still comes from the colour image.
   const greyPixel = [...ocrCalls[0].put.data.slice(4 * (60 * W + 60), 4 * (60 * W + 60) + 4)];
   const colourPixel = [...pixels.slice(4 * (60 * W + 60), 4 * (60 * W + 60) + 4)];
@@ -2138,9 +2197,34 @@ async function choicesShown() {
   resetForm();
   form.elements.imageUrl.value = 'https://example.com/kept.jpg';
   ocrCalls.length = 0;
+  ocrSettings.length = 0;
   ocrLineHeight = 40;
+  context.createImageBitmap = async () => ({ width: W, height: W + 1, close() {} });
   await context.test.readScreenshot(shotFile);
   assert.equal(ocrCalls.length, 1);
+  assert.equal(ocrSettings.length, 0, 'a tall (phone) shot is read once, as one block, the default');
+  // Names come from the layout read first (desktop columns kept apart), prices only from the single-block read.
+  const readOptions = vm.runInContext('readOptions', context);
+  const blockText = 'Home Toys Gifts Sale LEGO Classic Creative Suitcase Free pickup today\n$1189 reg $15.89\n';
+  const layoutText = 'Home Toys Gifts Sale\nLEGO Classic Creative Suitcase 10713\n$1 1 89\n';
+  const merged = readOptions(blockText, layoutText);
+  assert.equal(merged.names[0].text, 'LEGO Classic Creative Suitcase 10713');
+  assert.equal(JSON.stringify(merged.prices), JSON.stringify(context.test.screenshotOptions(blockText).prices));
+  assert.ok(merged.names.length <= 3);
+  assert.equal(JSON.stringify(readOptions(blockText, '')), JSON.stringify(context.test.screenshotOptions(blockText)));
+  assert.notEqual(context.test.screenshotOptions(blockText).names[0]?.text, merged.names[0].text, 'the layout read changes the name');
+  // A failed layout read gives no text, and the worker is still set back.
+  const layoutSettings = [];
+  const failingWorker = {
+    async setParameters(parameters) {
+      layoutSettings.push(parameters);
+    },
+    async recognize() {
+      throw Error('layout failed');
+    },
+  };
+  assert.equal(await vm.runInContext('readLayout', context)(failingWorker, {}), '');
+  assert.equal(layoutSettings.at(-1).tessedit_pageseg_mode, '6');
   assert.equal(form.elements.imageUrl.value, 'https://example.com/kept.jpg');
   delete context.createImageBitmap;
 
