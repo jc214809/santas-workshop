@@ -12,7 +12,7 @@ const NOT_NAME = [
   /\b(looking for|help you find|search|sign in|log in|departments|hover image|zoom|questions?|answers?|write a review|ask something|assistant)\b/i,
   /^(colou?r|size|fit|style|flavou?r|scent|formats?|by|item|model|sku|part|mfr)\b|^shop\s/i,
   /\b(get gifts|drive-thru|curbside|arrives?|pickup time|powered by|notifications?)\b|\bup to \d+%?$/i,
-  /\b(highly rated|rated by|interest-free|payments? of|use cookies|cookie (settings|preferences|policy)|governed by|privacy|learn more|prequalify|credit card(holders?)?|click for|ways to (save|pay)|afterpay|klarna|(today['’]?s|our|regular|sale|list|black friday|member) price|how many|would you like|^free (engraving|shipping|returns|delivery|pickup)\b|availab(le|ility)|sustainability|gift guide|starting at|share information|how to get|how you['’]ll get|write an? ?review|^get it (free|by|today|tomorrow)\b|purchased online|^high quality$)\b/i,
+  /\b(highly rated|rated by|interest-free|payments? of|use cookies|cookie (settings|preferences|policy)|governed by|privacy|learn more|prequalify|credit card(holders?)?|click for|ways to (save|pay)|afterpay|klarna|(today['’]?s|our|regular|sale|list|black friday|member) price|how many|would you like|^free (engraving|shipping|returns|delivery|pickup)\b|availab(le|ility)|sustainability|gift guide|starting at|share information|how to get|how you['’]ll get|write an? ?review|^get it (free|by|today|tomorrow)\b|purchased online|^high quality$|started debugging|online price|out of stock|last day to order|ask gemini|ask mylow|see if you qualify)\b/i,
   /^visit the\b.*\bstore\b/i,
   /\b(item|model|part|mfr|sku)\s*(#|number|:)/i,
   // A spec list ("Apple M5 Pro 18-Core CPU; 48GB Unified Memory; 1TB …") or a wrapped piece of one, with a ")"
@@ -42,6 +42,12 @@ const WAS_BEFORE = /\b(was|reg|regular|list|compare at|comp\.?|original|msrp|ret
 const WAS_AFTER = /^\s*reg(ular)?\b\.?(?!\s*[:$\d])/i;
 const PER_UNIT_AFTER = /^\s*(\/\s?(oz|0z|ea|ct|lb|count|unit|each|fl)|per\b|ea\.)/i;
 const CONDITIONAL_AFTER = /^\s*(with|vith|w\/)\s/i;
+// A web address in a line: the browser's address bar.
+const URL_LINE = /\b[a-z0-9-]+\.(com|net|org|us)\/\S/i;
+// An account balance in the header ("Account $199.81") or a protection plan ("2 Year Plan - $49.99").
+const NOT_ITEM_BEFORE = /\b(account|plan)\s*[-–:]?\s*$/i;
+// The line under a price that needs a promo code, as OCR reads it: "WITH CODE: HOLIDAYS", "W/ITU CADE:".
+const WITH_CODE = /\b(with|w\/?it[hu])\s+c[ao]de\b/i;
 const BULK_BEFORE = /\b(or more|buy \d+)\b.{0,8}$/i;
 const THRESHOLD_BEFORE = /\b(over|any|every|free|spend|orders?|=)\s*$/i;
 const THRESHOLD_AFTER = /^\s*(gift card|purchase|or more|\+|off\b)/i;
@@ -414,6 +420,7 @@ function amountKind(before, after, separator) {
       REVIEWS_AFTER.test(after) ||
       CONDITIONAL_AFTER.test(after) ||
       BULK_BEFORE.test(before) ||
+      NOT_ITEM_BEFORE.test(before) ||
       THRESHOLD_BEFORE.test(before) ||
       THRESHOLD_AFTER.test(after),
     instalment: INSTALMENT_ANY.test(before) || INSTALMENT_AFTER.test(after),
@@ -439,7 +446,8 @@ function priceOptions(rawLines, amountOf) {
   rawLines.forEach((text, line) => {
     let onLine = 0;
     const matches = [...text.matchAll(new RegExp(AMOUNT.source, 'g'))];
-    const otherProducts = PROMO_LINE.test(text) || matches.length >= CAROUSEL_ROW;
+    // The address bar's line ("landsend.com/products/… Mm $1 =)") holds icons OCR reads as amounts.
+    const otherProducts = PROMO_LINE.test(text) || matches.length >= CAROUSEL_ROW || URL_LINE.test(text);
     for (const [index, match] of matches.entries()) {
       const value = amountOf(match);
       const before = text.slice(0, match.index);
@@ -450,8 +458,14 @@ function priceOptions(rawLines, amountOf) {
       // can lose it too ("Sales tax $113"). And a was price comes right before the lower price it's cut to ("$19.95 $11.97").
       const next = matches[index + 1];
       const droppedPoint = matches.length > 1 && !match[3] && value !== Number(match[1].replace(/,/g, ''));
-      // "$64.95 $29.22" over "WITH CODE: …": the lower one needs a code, so the first isn't a was price.
-      const withCode = /^\W*with code\b/i.test(rawLines.slice(line + 1).find(other => other.trim()) || '');
+      // "$64.95 $29.22" over "WITH CODE: …": the lower one needs a code, so the first isn't a was price, and the
+      // second is a side price. OCR adds marks before it and misreads it ("X WITH CODE", "W/ITU CADE:").
+      const withCode = rawLines
+        .slice(line + 1)
+        .filter(other => other.trim())
+        .slice(0, 2)
+        .some(other => WITH_CODE.test(other));
+      const codePrice = withCode && index > 0;
       const cutTo =
         next &&
         !withCode &&
@@ -476,7 +490,7 @@ function priceOptions(rawLines, amountOf) {
         onLine ? 1 : 0,
         0, // largest: set below
         was ? 1 : 0,
-        kind.side || otherProducts || (phone && line <= HEADER_LINES) ? 1 : 0,
+        kind.side || codePrice || otherProducts || (phone && line <= HEADER_LINES) ? 1 : 0,
         kind.instalment ? 1 : 0,
         0, // picked size or colour: set below
       ]);

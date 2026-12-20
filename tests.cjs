@@ -1785,6 +1785,15 @@ async function choicesShown() {
     // Walmart's "Price when purchased online" and Lands' End's "High Quality" badge are labels, not names.
     ['Price when purchased online\nSony WH-1000XM5 Wireless Headphones', 'Sony WH-1000XM5 Wireless Headphones', null],
     ["High Quality\nWomen's Petite Max 600 Down Long Maxi Coat", "Women's Petite Max 600 Down Long Maxi Coat", null],
+    // A price that needs a promo code isn't the target, even with OCR debris around "WITH CODE".
+    ["Plus Size Supima Cotton Long Sleeve V-Neck T-shirt\n7 = $44.95 $26.97\nEe: N\n) GEE WITH CODE: HOLIDAYS", 'Plus Size Supima Cotton Long Sleeve V-Neck T-shirt', 44.95],
+    ["Women's Petite Max 600 Down Long Maxi Coat\n$64.95 $38.97\nW/ITU CADE: UAL INAVE 3)", "Women's Petite Max 600 Down Long Maxi Coat", 64.95],
+    // A header account balance, a protection plan and the address bar's icons aren't the price.
+    ['Departments Columbus, Morse Account $199.81\nNinja Fireside360 Outdoor Heater\n$339.00', 'Ninja Fireside360 Outdoor Heater', 339],
+    ['WHOOP Peak Membership Fitness Tracker\n2 Year Plan - $49.99 3 Year Plan - $69.99\nToday $199.00', 'WHOOP Peak Membership Fitness Tracker', 199],
+    ['landsend.com/products/womens-coat Mm $1 =)\nWomen\'s Down Long Maxi Coat\n$299.95', "Women's Down Long Maxi Coat", 299.95],
+    // Browser and chat furniture: Chrome's debugging bar and Ask Gemini button, a store's chat.
+    ['"ChatGPT" started debugging this browser Cancel\nAsk Gemini\nAnker 32W USB-C Wall Charger\n$19.99', 'Anker 32W USB-C Wall Charger', 19.99],
     // A description sentence under a title in capitals isn't part of it, or the title.
     ['ADIDAS X COCA-COLA SAMBA OG SHOES\nSAMBA OG shoes in collaboration with Coca-Cola.\n\n$100', 'ADIDAS X COCA-COLA SAMBA OG SHOES', 100],
     // Spec lists, and a wrapped piece of one with an unopened ")", aren't names.
