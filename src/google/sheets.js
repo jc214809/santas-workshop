@@ -45,7 +45,16 @@ function sheets(current, path, options, sheetId = current.sheetId) {
 }
 
 // The SantaWorkshop tab's properties and rows; signature is the rows as JSON, for spotting changes made elsewhere.
-async function readRemote(current, sheetId = current.sheetId) {
+// A save passes the tab it already knows (from the last read or write), so it reads only the rows: one request.
+// If that tab has gone (deleted or renamed elsewhere), the rows read fails and a full read reports what's there.
+async function readRemote(current, sheetId = current.sheetId, knownTab = null) {
+  if (knownTab) {
+    try {
+      return await readRows(current, sheetId, knownTab);
+    } catch (error) {
+      if (error.status !== 400) throw error;
+    }
+  }
   const meta = await sheets(
     current,
     '?fields=sheets.properties(title,sheetId,gridProperties(rowCount))',
@@ -54,6 +63,10 @@ async function readRemote(current, sheetId = current.sheetId) {
   );
   const tab = meta.sheets?.find(sheet => sheet.properties.title === 'SantaWorkshop')?.properties;
   if (!tab) return { tab: null, rows: [], signature: '' };
+  return readRows(current, sheetId, tab);
+}
+
+async function readRows(current, sheetId, tab) {
   const data = await sheets(current, '/values/' + encodeURIComponent("'SantaWorkshop'!A:B"), undefined, sheetId);
   const rows = data.values || [];
   return { tab, rows, signature: JSON.stringify(rows) };
@@ -119,16 +132,18 @@ async function saveToSheet(next, message, action = null) {
     if ($('editor').open) $('edit-status').textContent = 'Saving to Google Sheets…';
     const snapshot = validate(next);
     const { shared, mine } = splitList(snapshot);
-    const remote = await readRemote(current);
+    const remote = await readRemote(current, current.sheetId, current.tab);
     if (remote.signature !== current.signature) {
       remoteChanged = true;
       throw Error('Your Google Sheet changed elsewhere. Sync, then reapply your changes.');
     }
     const rows = encodeRows(shared);
-    const saveShared = () =>
-      writeWorkbook(current, current.sheetId, rows, remote, () => {
+    const saveShared = async () => {
+      current.tab = null; // re-read the tab's properties next time if this write fails
+      current.tab = await writeWorkbook(current, current.sheetId, rows, remote, () => {
         current.signature = '[]';
       });
+    };
     const known = current.private?.ids || new Set();
     const privateGains = [...recordIds(mine)].some(id => !known.has(id));
     if (privateGains) {
@@ -148,16 +163,23 @@ async function saveToSheet(next, message, action = null) {
 
 // Rewrites one workbook's tab, adding the tab first if it's missing (onTabAdded records its empty signature).
 // Rows past the new list's end are cleared (written empty) when the old list was longer.
+// Returns the tab as it now stands, so the next save can skip reading its properties.
 async function writeWorkbook(current, sheetId, rows, remote, onTabAdded) {
   const count = Math.max(rows.length, remote.rows.length);
   let requests;
-  if (remote.tab) requests = updateTabRequests(remote.tab, rows, count);
-  else {
+  let tab;
+  if (remote.tab) {
+    requests = updateTabRequests(remote.tab, rows, count);
+    const rowCount = Math.max(remote.tab.gridProperties.rowCount, count);
+    tab = { ...remote.tab, gridProperties: { ...remote.tab.gridProperties, rowCount } };
+  } else {
     const tabId = await addWorkbookTab(current, count, sheetId);
     onTabAdded();
     requests = [writeRows(tabId, rows, count)];
+    tab = { title: 'SantaWorkshop', sheetId: tabId, gridProperties: { rowCount: Math.max(MIN_TAB_ROWS, count) } };
   }
   await sheets(current, ':batchUpdate', { method: 'POST', body: JSON.stringify({ requests }) }, sheetId);
+  return tab;
 }
 
 // When the tab comes back into view, one read spots edits made elsewhere (another device, or the Sheet itself) so the

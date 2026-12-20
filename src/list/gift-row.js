@@ -15,7 +15,8 @@ function storeLogo(url) {
   const { hostname } = new URL(link);
   const icon = new URL('/favicon.ico', link).href;
   const fallback = FAVICON_SERVICE + encodeURIComponent(hostname);
-  const onError = "if(this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback=''}else this.remove()";
+  const onError =
+    "if(this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback=''}else this.remove()";
   return `<img class="store-logo" src="${esc(icon)}" data-fallback="${esc(fallback)}" alt="" width="16" height="16" loading="lazy" referrerpolicy="no-referrer" onerror="${onError}">`;
 }
 
@@ -26,7 +27,9 @@ function sharedChips(gift, personId) {
     .filter(id => id !== personId)
     .map(id => state.recipients.find(person => person.id === id)?.name)
     .filter(Boolean);
-  const chips = others.map(name => `<span class="share-chip" title="${esc(name)}">${esc(name.charAt(0).toUpperCase())}</span>`);
+  const chips = others.map(
+    name => `<span class="share-chip" title="${esc(name)}">${esc(name.charAt(0).toUpperCase())}</span>`
+  );
   const label = `Shared with ${others.join(', ')}, split ${gift.recipientIds.length} ways`;
   return `<span class="gift-shared" role="img" aria-label="${esc(label)}">${chips.join('')}</span>`;
 }
@@ -79,13 +82,81 @@ function giftHTML(gift, personal = false, personId = null) {
   );
 }
 
-// Moves a gift to its next status through the normal save path.
-async function advanceStatus(id, personal) {
-  if (!isConnected() || busy) return false;
-  const next = clone(state);
-  const gift = next[personal ? 'watchlist' : 'gifts'].find(item => item.id === id);
+// Status pill clicks change the list straight away and save in the background. Clicks within STATUS_SAVE_MS of
+// each other (on one gift or several) go out as one save; a failed save puts every unsaved status back.
+const STATUS_SAVE_MS = 700;
+const pendingStatuses = new Map(); // `${listName}:${id}` → { listName, id, from, to }, oldest click first
+let pendingSession = null;
+let statusTimer = null;
+
+const hasPendingStatuses = () => pendingStatuses.size > 0 && pendingSession === session;
+
+// Leaving the tab (switching apps on a phone, closing it) sends queued statuses now rather than after the wait.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && hasPendingStatuses()) saveStatuses();
+});
+
+// Moves a gift to its next status in the open list and queues the save. Returns whether anything changed.
+function advanceStatus(id, personal) {
+  if (!isConnected()) return false;
+  if (pendingSession !== session) pendingStatuses.clear();
+  const listName = personal ? 'watchlist' : 'gifts';
+  const gift = state[listName].find(item => item.id === id);
   const status = gift && nextStatus(gift);
   if (!status) return false;
+  const key = `${listName}:${id}`;
+  const from = pendingStatuses.get(key)?.from ?? gift.status;
+  pendingStatuses.set(key, { listName, id, from, to: status });
+  pendingSession = session;
   gift.status = status;
-  return saveToSheet(next, `Marked ${status.toLowerCase()}.`);
+  render();
+  scheduleStatusSave(STATUS_SAVE_MS);
+  return true;
+}
+
+function scheduleStatusSave(delay) {
+  clearTimeout(statusTimer);
+  statusTimer = setTimeout(saveStatuses, delay);
+}
+
+// Sets each queued gift to the given side of its change (to: the clicked status, from: what was saved).
+function applyStatuses(changes, side) {
+  for (const change of changes) {
+    const gift = state?.[change.listName].find(item => item.id === change.id);
+    if (gift) gift.status = change[side];
+  }
+}
+
+// Saves the queued statuses as one write. Waits while another save is in flight; that save already carries them
+// (it was cloned from the open list), so this one only confirms. Resolves true when they were saved.
+async function saveStatuses() {
+  clearTimeout(statusTimer);
+  if (!hasPendingStatuses()) return true;
+  if (pendingSession !== session || !isConnected()) {
+    pendingStatuses.clear();
+    return false;
+  }
+  if (busy) {
+    scheduleStatusSave(STATUS_SAVE_MS);
+    return false;
+  }
+  const batch = [...pendingStatuses.values()];
+  pendingStatuses.clear();
+  applyStatuses(batch, 'to'); // a Sync since the click may have replaced the list
+  const message =
+    batch.length === 1 ? `Marked ${batch[0].to.toLowerCase()}.` : `Updated the status of ${batch.length} gifts.`;
+  const current = session;
+  const saved = await saveToSheet(clone(state), message);
+  // Clicks made while this save was in flight are still queued: keep them on the list the save just set.
+  const later = [...pendingStatuses.values()];
+  if (saved) applyStatuses(later, 'to');
+  else if (current === session) {
+    // Later clicks first: their "from" is this batch's "to", so this batch's "from" wins where both touch a gift.
+    applyStatuses(later, 'from');
+    applyStatuses(batch, 'from');
+    pendingStatuses.clear();
+    clearTimeout(statusTimer);
+  }
+  render();
+  return saved;
 }

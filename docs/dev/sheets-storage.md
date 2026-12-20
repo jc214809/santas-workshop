@@ -50,9 +50,15 @@
 
 - Every change goes through `saveToSheet(next, message)` → `syncTask`:
   - It sets `busy`, disables the editor's controls, and re-renders.
-  - It re-reads the tab and compares it with `current.signature` (the JSON of the last rows read or written). A mismatch aborts with "The workbook changed elsewhere…".
+  - It re-reads the tab's rows and compares them with `current.signature` (the JSON of the last rows read or written). A mismatch aborts with "The workbook changed elsewhere…".
+  - One read per save: the tab's properties (sheet ID, row count) are kept on `current.tab` (and `current.private.tab`) from sign-in, Sync and the last write, so only the rows are fetched (`readRemote(current, id, knownTab)`). If that rows read gets a 400 (tab deleted or renamed elsewhere), it falls back to reading the properties too. The kept tab is cleared before each write, so a failed write re-reads it next time.
   - It rewrites every row and clears any leftover rows from a longer previous list. It appends grid rows if needed.
-- `state` updates only after the write succeeds.
+- `state` updates only after the write succeeds, except for status pills (below).
+- **Status pills (`advanceStatus`, `saveStatuses` in `src/list/gift-row.js`):** a click changes `state` and re-renders at once, and queues the change (`pendingStatuses`, keyed by list and gift, remembering the saved status `from`). `STATUS_SAVE_MS` (700 ms) after the last click, one `saveToSheet` sends them all: "Marked delivered." for one gift, "Updated the status of N gifts." for several. The header reads "Saving…" while any are queued.
+  - A save already in flight (`busy`) makes it wait and try again. Clicks made during a save stay queued and are put back on the list the save sets.
+  - If the save fails, every queued and in-flight status goes back to `from`.
+  - Hiding the tab (`visibilitychange` → hidden) sends the queue at once. A queue from a session that has ended is dropped, never saved to the next one.
+  - Closing the tab within the wait, before the hide fires, can still lose a click.
 - Two saves at the same moment can still overlap, because Sheets has no compare-and-set.
 
 ## People only you see (`src/google/private.js`)

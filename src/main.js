@@ -147,6 +147,7 @@ $('load-shared').onclick = $('sync-now').onclick = () =>
     const next = await loadLists(current, remote);
     if (current !== session) return;
     current.signature = remote.signature;
+    current.tab = remote.tab;
     state = next;
     remoteChanged = false;
     const warning = privateWarning(current);

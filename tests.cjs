@@ -134,8 +134,10 @@ const context = vm.createContext({
     querySelectorAll() {
       return [];
     },
+    // Several files can listen for one event; the test calls them all.
     addEventListener(type, fn) {
-      docListeners[type] = fn;
+      const earlier = docListeners[type];
+      docListeners[type] = earlier ? (...args) => (earlier(...args), fn(...args)) : fn;
     },
   },
   localStorage: {
@@ -301,7 +303,7 @@ assert.ok(scripts.length > 5, 'index.html lists the src/ scripts');
 for (const file of scripts)
   vm.runInContext(fs.readFileSync(__dirname + '/' + file, 'utf8'), context, { filename: file });
 vm.runInContext(
-  '\n globalThis.test={icon,openDialog,validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null},christmasCountdown,ringColor,advanceStatus,priceText,giftHTML,sortGifts,budgetBar,saveEditor,onEditorInput,showFieldError,clearFieldError,pasteScreenshot,showLookupFields,overviewBar,mergeLists,autoSignIn,currentState:()=>state,currentSession:()=>session};',
+  '\n globalThis.test={icon,openDialog,validate,emptyList,totals,validURL,esc,saveToSheet,openEditor,fetchProductDetails,finishChoices,parseScreenshotText,screenshotOptions,readScreenshot,findPhotoBox,validImage,showWay,cleanProductURL,readInvite,addEditor,setView:v=>{view=v;render()},currentView:()=>view,forgetDrive:()=>{session.drive=null},forgetOcr:()=>{ocrWorker=null},christmasCountdown,ringColor,advanceStatus,saveStatuses,priceText,giftHTML,sortGifts,budgetBar,saveEditor,onEditorInput,showFieldError,clearFieldError,pasteScreenshot,showLookupFields,overviewBar,mergeLists,autoSignIn,currentState:()=>state,currentSession:()=>session};',
   context
 );
 
@@ -651,16 +653,81 @@ async function choicesShown() {
   assert.equal(element('editor').open, true);
   assert.equal(prevented, 1);
   element('editor').open = false;
-  // The pill moves a gift to the next status through the normal save; Wrapped and unknown ids do nothing.
-  assert.equal(await context.test.advanceStatus('lego', false), true);
+  // The pill changes the list at once and saves in the background. Quick clicks (one gift or several) go out as one
+  // save, which reads the Sheet once (its rows; the tab's properties are known) and writes once.
+  const { advanceStatus, saveStatuses } = context.test;
+  const giftStatus = id => context.test.currentState().gifts.find(gift => gift.id === id).status;
+  const realFetch = context.fetch;
+  const sheetCalls = [];
+  context.fetch = (url, options = {}) => {
+    if (url.startsWith('https://sheets.googleapis.com/'))
+      sheetCalls.push(url.includes('/values/') ? 'read rows' : url.includes(':batchUpdate') ? 'write' : 'read tab');
+    return realFetch(url, options);
+  };
+  assert.equal(advanceStatus('lego', false), true);
   assert.match(element('cards').innerHTML, /pill-purchased" data-status="lego"/);
+  assert.equal(element('storage-state').textContent, 'Saving…');
+  assert.equal(advanceStatus('lego', false), true);
   // Delivered comes before Wrapped: gifts arrive, then get wrapped.
-  assert.equal(await context.test.advanceStatus('lego', false), true);
   assert.match(element('cards').innerHTML, /pill-delivered" data-status="lego"[^>]*title="Mark wrapped"/);
-  assert.equal(await context.test.advanceStatus('lego', false), true);
+  assert.equal(advanceStatus('tv', false), true);
+  assert.deepEqual(sheetCalls, []); // nothing sent until the clicks stop
+  assert.equal(await saveStatuses(), true);
+  assert.deepEqual(sheetCalls, ['read rows', 'write']);
+  assert.equal(element('notice').textContent, 'Updated the status of 2 gifts.');
+  assert.equal(element('storage-state').textContent, '✓ Saved');
+  assert.equal(giftStatus('lego'), 'Delivered');
+  assert.equal(giftStatus('tv'), 'Delivered');
+  assert.equal(await saveStatuses(), true); // nothing queued: no request
+  assert.deepEqual(sheetCalls, ['read rows', 'write']);
+  // A failed save puts every unsaved status back (here the Sheet changed elsewhere).
+  const revision = rows[0][1];
+  advanceStatus('lego', false);
+  advanceStatus('tv', false);
+  rows[0][1] = 'edited-elsewhere';
+  assert.equal(await saveStatuses(), false);
+  assert.equal(giftStatus('lego'), 'Delivered');
+  assert.equal(giftStatus('tv'), 'Delivered');
+  assert.match(element('cards').innerHTML, /pill-delivered" data-status="lego"/);
+  assert.equal(element('storage-state').textContent, 'Changed elsewhere');
+  rows[0][1] = revision;
+  await element('sync-now').onclick();
+  // A click while a save is in flight stays on the list and goes out next: here when the tab is hidden.
+  sheetCalls.length = 0;
+  advanceStatus('lego', false);
+  const inFlight = saveStatuses();
+  advanceStatus('tv', false);
+  assert.equal(await saveStatuses(), false); // waits for the save in flight
+  assert.equal(await inFlight, true);
+  assert.equal(element('notice').textContent, 'Marked wrapped.');
+  assert.equal(giftStatus('tv'), 'Wrapped');
+  assert.equal(element('storage-state').textContent, 'Saving…');
+  context.document.visibilityState = 'hidden';
+  docListeners.visibilitychange();
+  await new Promise(resolve => setImmediate(resolve));
+  delete context.document.visibilityState;
+  assert.deepEqual(sheetCalls, ['read rows', 'write', 'read rows', 'write']);
+  assert.equal(element('storage-state').textContent, '✓ Saved');
   assert.match(element('cards').innerHTML, /<span class="pill pill-wrapped">Wrapped<\/span>/);
-  assert.equal(await context.test.advanceStatus('lego', false), false);
-  assert.equal(await context.test.advanceStatus('missing', false), false);
+  // If the remembered tab has gone (its rows read fails with 400), the save reads the tab's properties again.
+  sheetCalls.length = 0;
+  let tabGone = true;
+  context.fetch = (url, options = {}) => {
+    if (url.includes('/values/') && tabGone) {
+      tabGone = false;
+      sheetCalls.push('read rows (400)');
+      return { ok: false, status: 400, json: async () => ({ error: { message: 'Unable to parse range' } }) };
+    }
+    if (url.startsWith('https://sheets.googleapis.com/'))
+      sheetCalls.push(url.includes('/values/') ? 'read rows' : url.includes(':batchUpdate') ? 'write' : 'read tab');
+    return realFetch(url, options);
+  };
+  assert.equal(await saveToSheet(context.test.currentState(), 'Saved'), true);
+  assert.deepEqual(sheetCalls, ['read rows (400)', 'read tab', 'read rows', 'write']);
+  context.fetch = realFetch;
+  // Wrapped and unknown ids do nothing.
+  assert.equal(advanceStatus('lego', false), false);
+  assert.equal(advanceStatus('missing', false), false);
   // Folding a person is remembered in localStorage, and broken stored data falls back to everything open.
   element('cards').onclick(target('data-collapse', { collapse: 'mom' }));
   assert.equal(storage.get('santas-workshop-collapsed'), '["mom"]');
