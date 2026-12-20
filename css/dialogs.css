@@ -1,0 +1,173 @@
+/* The shared dialog shape, form fields and footers, and the Share list dialog. */
+
+/* Every dialog is the same shape: a header, a body and a footer that stays visible while the body scrolls.
+   On phones the dialog becomes a full-height sheet. */
+dialog {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 0;
+  width: min(560px, calc(100% - 30px));
+  max-height: 90vh;
+  color: var(--text);
+}
+
+dialog>form {
+  padding: var(--space-5) var(--space-5) 0;
+}
+
+dialog::backdrop {
+  background: var(--overlay);
+  backdrop-filter: blur(3px);
+}
+
+.dialog-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--space-4);
+}
+
+.dialog-head button {
+  border: 0;
+}
+
+form label {
+  display: block;
+  font-size: var(--text-sm);
+  margin: var(--space-3) 0 var(--space-1);
+}
+
+form label input,
+form label select,
+form label textarea {
+  display: block;
+  margin-top: var(--space-1);
+}
+
+/* A field with a hint below it: the label keeps its own spacing. */
+.field .help {
+  margin: var(--space-1) 0 0;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+
+/* A titled group of fields (Item, For, Status). */
+.form-group {
+  border: 0;
+  padding: 0;
+  margin: 14px 0 0;
+  display: grid;
+  gap: 10px;
+}
+
+.form-group legend {
+  font-weight: 700;
+  color: var(--primary);
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+/* Footer order is Delete (left), then Cancel and the main action (right). */
+.dialog-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin: var(--space-5) calc(-1 * var(--space-5)) 0;
+  padding: var(--space-3) var(--space-5);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+.dialog-actions .danger {
+  margin-right: auto;
+}
+
+.delete-confirm {
+  align-items: center;
+}
+
+.delete-confirm p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.share-heading {
+  font-size: var(--text-sm);
+  margin: var(--space-4) 0 var(--space-2);
+}
+
+.share-people {
+  list-style: none;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.share-people li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  background: var(--surface-muted);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-2);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.share-people small {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+#share-status:empty {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  dialog {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  dialog[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Home Screen app (viewport-fit=cover): keep headers below the notch and footers above the home indicator. */
+  dialog>form {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding-top: max(var(--space-5), env(safe-area-inset-top));
+  }
+
+  .dialog-actions {
+    margin-top: auto;
+    padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+  }
+
+  .field-row {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  /* A fieldset won't shrink below its content unless min-width is 0, which would stop a row of person chips
+     scrolling sideways. */
+  .form-group {
+    min-width: 0;
+  }
+}

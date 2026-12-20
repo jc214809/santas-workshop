@@ -1,0 +1,260 @@
+/* The add/edit dialog's own controls: the ways to add (link, screenshot, by hand), the link box with Get details,
+   person chips, status segments, money fields and the photo preview. */
+
+.add-ways {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-1);
+  padding: var(--space-1);
+  background: var(--surface-muted);
+  border-radius: var(--radius-md);
+  margin: var(--space-1) 0 var(--space-2);
+}
+
+.add-way {
+  background: transparent;
+  border-color: transparent;
+  font-size: var(--text-sm);
+  padding: var(--space-2) var(--space-2);
+}
+
+.add-way[aria-pressed=true] {
+  background: var(--surface);
+  border-color: var(--border);
+  box-shadow: 0 1px 3px var(--shadow-ink);
+}
+
+#edit-form:not(.link-only) :is(.add-ways, #way-shot) {
+  display: none;
+}
+
+.link-only .dialog-actions [type=submit] {
+  display: none;
+}
+
+.drop-zone {
+  display: grid;
+  gap: var(--space-1);
+  place-content: center;
+  justify-items: center;
+  width: 100%;
+  min-height: 132px;
+  margin-top: var(--space-3);
+  border: 2px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  text-align: center;
+  font-weight: 400;
+}
+
+.drop-zone strong {
+  font-size: var(--text-sm);
+  color: var(--primary);
+}
+
+.drop-zone span {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.drop-zone:hover,
+.drop-zone.dragging {
+  border-color: var(--success);
+  background: var(--primary-soft);
+}
+
+/* Under the drop zone, full width: the way to paste on a phone. */
+.paste-screenshot {
+  width: 100%;
+  margin-top: var(--space-2);
+}
+
+.link-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0;
+}
+
+/* The label's usual bottom margin left the button (aligned to the row's end) 4px below the box it belongs to. */
+.link-group label {
+  margin-bottom: 0;
+}
+
+.link-group input {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* The link box and Get details read as one control. The gold ring looked out of place on the box, so a focused
+   box only darkens its border (still a visible cue, and the blinking caret shows where typing goes). Get details
+   keeps an inset ring for keyboard users, inside its edge so it doesn't run over the box. */
+.link-group input:focus,
+.link-group input:focus-visible {
+  outline: none;
+  box-shadow: none;
+  border-color: var(--primary);
+}
+
+.link-group .fetch-product:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 3px var(--focus);
+}
+
+.link-group .fetch-product {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: var(--primary);
+  align-self: end;
+}
+
+.edit-photo {
+  margin: 0 0 var(--space-3);
+  display: flex;
+  justify-content: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-2);
+}
+
+.edit-photo img {
+  max-width: 100%;
+  max-height: 160px;
+  object-fit: contain;
+}
+
+/* "For": a .form-group (dialogs.css) of person chips. */
+.recipient-picks legend {
+  font-size: var(--text-sm);
+}
+
+.recipient-picks .help {
+  margin: var(--space-2) 0;
+}
+
+.person-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Person chips and status segments: the checkbox or radio is hidden and its span is what you see and tap. */
+.person-chip input,
+.segment input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.person-chip,
+.segment {
+  position: relative;
+  cursor: pointer;
+}
+
+.person-chip span,
+.segment span {
+  display: block;
+  padding: var(--space-2) 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  font-weight: 600;
+}
+
+.person-chip input:checked + span,
+.segment input:checked + span {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.person-chip input:focus-visible + span,
+.segment input:focus-visible + span {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-1);
+}
+
+.segment span {
+  text-align: center;
+  padding: var(--space-2) var(--space-1);
+  font-size: var(--text-sm);
+  border-radius: var(--radius-md);
+}
+
+/* A dollar field: "$" inside the box. */
+.money {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  padding-left: 10px;
+}
+
+.money input {
+  border: 0;
+  flex: 1;
+  min-width: 0;
+}
+
+.more-details {
+  margin-top: 14px;
+}
+
+.more-details summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--primary);
+  margin-bottom: 10px;
+}
+
+@media (max-width: 600px) {
+  /* "or drag one here · paste with ⌘V" doesn't apply on a phone; the Paste screenshot button does that job. */
+  .drop-zone span {
+    display: none;
+  }
+
+  /* Person and status chips: the span carries the 44px tap target. */
+  .person-chip span,
+  .segment span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--tap-target);
+  }
+
+  /* Person chips ("For" and "Who is it for?") are one row you swipe sideways, like the status chips, instead of
+     wrapping onto several lines. Padding (taken back by the negative margin) leaves room for the focus outline. */
+  .person-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    padding: var(--space-1);
+    margin: calc(-1 * var(--space-1));
+  }
+
+  .person-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .person-chip {
+    flex: none;
+    scroll-snap-align: start;
+  }
+
+  .person-chip span {
+    white-space: nowrap;
+  }
+}

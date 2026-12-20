@@ -1,0 +1,282 @@
+/* Step 2 of the add dialog: the product lookup (moving bar, then what we found), the screenshot choices and the
+   finish questions. */
+
+/* The lookup is step 2 of the same dialog: the form steps aside instead of a card floating over it. Step 2 sits
+   beside the form, not in it, so it needs the dialog's own padding. */
+.lookup-tracker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  padding: var(--space-5);
+  z-index: 1;
+}
+
+#editor:has(.lookup-tracker:not([hidden])) #edit-form {
+  display: none;
+}
+
+/* Not a scroll box: the dialog scrolls (one here clipped the bottom edge of its last button). */
+.lookup-ticket {
+  width: 100%;
+}
+
+.lookup-ticket h2 {
+  margin: 0;
+}
+
+.lookup-ticket p {
+  margin: var(--space-2) 0 var(--space-3);
+}
+
+.lookup-ticket>button {
+  width: 100%;
+}
+
+#lookup-manual,
+#lookup-screenshot {
+  width: 100%;
+  margin-bottom: var(--space-2);
+}
+
+/* What we found: one compact card with the photo, name, store and price. */
+.lookup-preview {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  background: var(--surface-muted);
+  border-radius: var(--radius-lg);
+  padding: 10px;
+  margin-bottom: var(--space-4);
+}
+
+/* While the lookup runs, the preview slot holds a moving bar instead of an empty card. */
+.lookup-preview.pending {
+  padding: 0;
+  background: none;
+}
+
+.lookup-thumb {
+  width: 64px;
+  height: 64px;
+  flex: none;
+  display: grid;
+  place-content: center;
+  object-fit: contain;
+  background: var(--surface);
+  border-radius: var(--radius-sm);
+}
+
+.lookup-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.lookup-missing {
+  color: var(--warning-strong);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.lookup-loading {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+}
+
+.lookup-loading span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 40%;
+  border-radius: inherit;
+  background: var(--primary);
+  animation: lookup-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes lookup-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+/* Reduced motion: a full bar that fades in and out instead of sliding. */
+@media (prefers-reduced-motion: reduce) {
+  .lookup-loading span {
+    width: 100%;
+    animation: lookup-pulse 1.6s ease-in-out infinite alternate;
+  }
+
+  @keyframes lookup-pulse {
+    from {
+      opacity: 0.25;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+
+.lookup-finish {
+  display: grid;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+#finish-error:empty {
+  display: none;
+}
+
+.finish-step {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* Screenshot choices and finish questions: radio rows in bordered groups. */
+label.pick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+  min-height: 32px;
+  font-size: var(--text-sm);
+}
+
+label.pick input {
+  display: inline;
+  margin: 0;
+  width: 18px;
+  height: 18px;
+}
+
+.choice-group {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  margin: 0;
+  padding: var(--space-2) var(--space-3) var(--space-2);
+}
+
+.choice-group legend {
+  font-weight: 700;
+  padding: 0 var(--space-1);
+}
+
+.choice-group .help {
+  margin: var(--space-1) 0 0;
+}
+
+.legend-note {
+  font-weight: 400;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+input.paid-other {
+  width: 100%;
+  margin: var(--space-1) 0 var(--space-2);
+}
+
+.shot-choices {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.choice-cards {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-1);
+}
+
+.choice-cards .pick {
+  margin: 0;
+  align-items: flex-start;
+  padding: var(--space-2) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  line-height: 1.35;
+}
+
+.choice-cards .pick input {
+  flex: none;
+  margin-top: var(--space-1);
+}
+
+.choice-cards .pick span {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.choice-chips,
+.choice-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-1);
+}
+
+.choice-chips .pick {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  min-height: 0;
+}
+
+.choice-photos .pick {
+  margin: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: var(--text-xs);
+  min-width: 76px;
+  justify-content: center;
+}
+
+.pick-photo {
+  width: 128px;
+  height: 128px;
+  object-fit: contain;
+  background: var(--surface);
+  border-radius: var(--radius-sm);
+}
+
+:is(.choice-cards,
+.choice-chips,
+.choice-photos) .pick:has(input:checked) {
+  border-color: var(--success);
+  background: var(--primary-soft);
+  box-shadow: 0 0 0 1px var(--success);
+}
+
+@media (max-width: 600px) {
+  /* The lookup panel (step 2) clears the notch and home indicator in a Home Screen app. */
+  .lookup-tracker {
+    padding-top: max(var(--space-5), env(safe-area-inset-top));
+    padding-bottom: max(var(--space-5), env(safe-area-inset-bottom));
+  }
+
+  /* Checkbox and radio rows: the whole label is the tap target. */
+  label.pick {
+    min-height: var(--tap-target);
+  }
+
+  /* A fieldset won't shrink below its content unless min-width is 0, which would stop the person chips scrolling. */
+  .choice-group {
+    min-width: 0;
+  }
+}

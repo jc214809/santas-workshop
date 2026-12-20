@@ -1,0 +1,424 @@
+/* Base: fonts, design tokens, element defaults, buttons, form controls, toast and shared helpers. Loads first. */
+
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600&display=swap');
+
+:root {
+  /* Colour roles. Pine is the main colour; red means danger (or a small brand accent); gold is the focus ring. */
+  --surface: #fff;
+  --surface-page: #f7f8f4;
+  --surface-muted: #eef2ec;
+  --border: #dce3dc;
+  --border-strong: #cbd7ce;
+  --text: #203c35;
+  --text-muted: #56675f;
+  --primary: #123c32;
+  --primary-hover: #0c2a23;
+  --primary-soft: #e5ede5;
+  --on-primary: #fff;
+  --on-primary-muted: #d6e0d9;
+  --on-primary-faint: #ffffff0d;
+  --on-primary-border: #ffffff40;
+  --on-primary-dots: #fff2;
+  --link: #23634f;
+  --accent: #ac3541;
+  --accent-hover: #892b35;
+  --accent-soft: #f3e9e7;
+  --danger: #a52e38;
+  --danger-soft: #f8e9ea;
+  --danger-on-primary: #ff9a9a;
+  --warning: #d6ad62;
+  --warning-soft: #faf0d8;
+  --warning-strong: #7c5c21;
+  --gold-light: #e5cb92;
+  --success: #23634f;
+  --success-soft: #e7efe7;
+  --focus: #bc8530;
+  --overlay: #0a251f99;
+  --shadow-ink: #0a251f1f;
+  --shadow-ink-strong: #0a251f55;
+
+  /* The hero illustration's colours. */
+  --scene-tree-1: #2c6a52;
+  --scene-tree-2: #2a624b;
+  --scene-tree-3: #245942;
+  --scene-shadow: #0e302c55;
+  --scene-shade: #0002;
+  --scene-star: #edce88;
+  --scene-trunk: #b29565;
+  --scene-gold: #dbb96b;
+  --scene-red: #c75b60;
+  --scene-present-red: #ae4046;
+  --scene-present-tan: #d6b575;
+  --scene-present-green: #729d85;
+  --scene-ribbon: #e5bf74;
+  --scene-ribbon-light: #f1dfb6;
+  --scene-snow: #e6cf9f;
+
+  /* Spacing, corners and type scales. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-md: 16px;
+  --text-lg: 20px;
+  --text-xl: 28px;
+  --text-hero: 58px;
+  --text-emoji: 44px;
+  --control-height: 40px;
+  --control-height-sm: 32px;
+  --tap-target: 44px;
+  --select-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23203c35' stroke-width='1.5'/%3E%3C/svg%3E");
+  /* Status pills */
+  --status-searching-bg: #fbefcf;
+  --status-searching-fg: #6b4a07;
+  --status-purchased-bg: #dcebfa;
+  --status-purchased-fg: #164b7e;
+  --status-delivered-bg: #f3e2b3;
+  --status-delivered-fg: #5e4504;
+  --status-wrapped-bg: #d8efe0;
+  --status-wrapped-fg: #145a35;
+  --row-art: 64px;
+}
+
+/* Narrower screens: a smaller hero title; phones also get a smaller gift emoji. */
+@media (max-width: 900px) {
+  :root {
+    --text-hero: 47px;
+  }
+}
+
+@media (max-width: 600px) {
+  :root {
+    --text-hero: 43px;
+    --text-emoji: 36px;
+  }
+}
+
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  /* viewport-fit=cover lets the page run under the notch in landscape; keep content beside it. 0 everywhere else. */
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+  background: var(--surface-page);
+  color: var(--text);
+  font: 16px/1.6 'DM Sans', system-ui, sans-serif;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Buttons: secondary (outline) by default; .primary, .danger and .text-button are the other variants,
+   .small is the compact size. Phones get a 44px tap target. */
+
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--primary);
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+button:hover {
+  background: var(--primary-soft);
+}
+
+button.small {
+  min-height: var(--control-height-sm);
+  padding: var(--space-1) var(--space-3);
+}
+
+button.primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+button.primary:hover {
+  background: var(--primary-hover);
+}
+
+button.danger {
+  background: transparent;
+  border-color: transparent;
+  color: var(--danger);
+}
+
+button.danger:hover {
+  background: var(--danger-soft);
+}
+
+button.text-button {
+  background: transparent;
+  border-color: transparent;
+  color: var(--link);
+  text-decoration: underline;
+  padding-inline: var(--space-2);
+}
+
+button:disabled {
+  opacity: .5;
+  cursor: wait;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.icon {
+  width: 1.25em;
+  height: 1.25em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+[data-icon] {
+  display: inline-flex;
+}
+
+main {
+  max-width: 1280px;
+  padding: 0 var(--space-6);
+  margin: auto;
+}
+
+.eyebrow {
+  font-size: var(--text-xs);
+  letter-spacing: 2px;
+  font-weight: 700;
+  margin: 0 0 var(--space-3);
+}
+
+h1,
+h2,
+h3 {
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+/* Playfair Display is for page and dialog titles only; everything else, numbers included, is DM Sans. */
+h1,
+h2 {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+h1 {
+  font-size: var(--text-hero);
+  margin: 0 0 var(--space-4);
+  letter-spacing: -1.2px;
+}
+
+h1 em {
+  color: var(--gold-light);
+  font-weight: 500;
+}
+
+h2 {
+  font-size: var(--text-xl);
+  margin: 0;
+}
+
+input,
+select,
+textarea {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+  width: 100%;
+  background: var(--surface);
+  color: var(--text);
+}
+
+select {
+  appearance: none;
+  background-image: var(--select-caret);
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  padding-right: var(--space-6);
+}
+
+h3 {
+  font-size: var(--text-lg);
+  margin: 0;
+}
+
+.empty {
+  padding: var(--space-5);
+  color: var(--text-muted);
+}
+
+/* Toast: one message at the bottom of the page. It stays in the page while empty so screen readers keep the live
+   region; hidden toasts are invisible and can't be clicked. */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-5);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--space-4));
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: var(--text-sm);
+  box-shadow: 0 12px 30px var(--shadow-ink-strong);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, var(--space-4));
+}
+
+.toast.visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+}
+
+.toast p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.toast button {
+  color: var(--on-primary);
+  border-color: transparent;
+  background: transparent;
+}
+
+.toast button:hover {
+  background: var(--on-primary-faint);
+}
+
+.toast .text-button {
+  color: var(--gold-light);
+}
+
+.toast .icon-btn {
+  padding: var(--space-1);
+  min-width: var(--control-height-sm);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .toast {
+    transition: opacity 0.2s, transform 0.2s;
+  }
+}
+
+@media (max-width: 600px) {
+  /* Above the bottom tab bar. */
+  .toast {
+    bottom: calc(var(--tap-target) + var(--space-6) + env(safe-area-inset-bottom));
+  }
+}
+
+.field-error {
+  margin: var(--space-1) 0 0;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
+[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.empty-state {
+  grid-column: 1 / -1;
+  padding: var(--space-6) var(--space-5);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  text-align: center;
+}
+
+.empty-state p {
+  margin: var(--space-2) 0 var(--space-4);
+  color: var(--text-muted);
+}
+
+.empty-state + .empty-state {
+  margin-top: var(--space-4);
+}
+
+.help {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+@media (max-width: 600px) {
+  button {
+    min-height: var(--tap-target);
+  }
+
+  /* iOS Safari zooms the page when a field under 16px gets focus. :is() keeps this above rules like
+     `.toolbar-select select`. */
+  :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+    font-size: var(--text-md);
+    min-height: var(--tap-target);
+  }
+
+  /* Room at the end of the page for the tab bar and the + button, plus the home indicator in a Home Screen app. */
+  main {
+    padding: 0 var(--space-4) calc(140px + env(safe-area-inset-bottom));
+  }
+}
