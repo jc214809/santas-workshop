@@ -25,7 +25,7 @@ Deploy:
 
 ## Hard rules
 
-- Keep it buildless: plain `index.html` + `styles.css` + classic scripts under `src/` with relative asset paths. No frameworks, packages, modules or build tooling without a clear reason. Prettier (`npx --yes prettier@3.3.3 --write "js/*.js" tests.cjs index.html`, config `.prettierrc.json`) is run on demand; there's no `package.json`.
+- Keep it buildless: plain `index.html` + stylesheets under `css/` + classic scripts under `src/` with relative asset paths. No frameworks, packages, modules or build tooling without a clear reason. Prettier (`npx --yes prettier@3.3.3 --write "js/*.js" tests.cjs index.html`, config `.prettierrc.json`) is run on demand; there's no `package.json`.
 - Never put a client secret, API key or Cloudflare token in the repo. The Google OAuth client ID (`DEFAULT_CLIENT` in `src/google/signin.js`) is public by design (shared with Disney Planning).
 - The repo and site are public. Never commit gift data, workbook IDs, exported JSON backups or screenshots showing someone's list.
 - Every user-supplied string rendered to HTML goes through `esc()`, and every link through `validURL()` (http/https only). The one exception is gift photos: `validImage()` also allows an inline `data:image/jpeg;base64` thumbnail (≤ `PHOTO_MAX` chars) cropped from a screenshot.
@@ -55,7 +55,7 @@ Read the note before changing its area. Update it in the same PR.
 | --- | --- |
 | Product link lookup: Worker, allowlist, extraction, Target rendered price, client tracker, add from screenshot (Tesseract.js) | `docs/dev/product-lookup.md` |
 | Google sign-in, finding the workbook in Drive, workbook format, save/conflict flow, hidden people (private workbook) | `docs/dev/sheets-storage.md` |
-| UI refresh: design tokens, buttons, dialogs, layout, list rows, add/edit flows (phased plan) | `docs/dev/ui-plan.md` |
+| UI refresh: design tokens, buttons, dialogs, layout, list rows, add/edit flows (phased plan); how the `css/` files are split and ordered | `docs/dev/ui-plan.md` |
 
 ## File map
 
@@ -80,7 +80,7 @@ Read the note before changing its area. Update it in the same PR.
 | `src/google/sharing.js` | Add editor (`addEditor`, `driveRequest`) |
 | `src/main.js` | Load-time wiring (list buttons, tabs, import/export, refresh, sign-out) and the first `render()` |
 | `.prettierrc.json` | Prettier settings |
-| `styles.css` | Design tokens in `:root` (colour roles, spacing, radius, type scales; use them, no literals), one button system (`.primary`, `.danger`, `.text-button`, `.small`), shared dialog shape, CSS tree scene, lookup tracker |
+| `css/` | Stylesheets, one per feature, linked from `index.html` in cascade order: `base.css` (design tokens in `:root`: colour roles, spacing, radius, type scales; use them, no literals; one button system `.primary`, `.danger`, `.text-button`, `.small`; form controls, toast), `header.css`, `hero.css` (tree scene, season strip), `overview.css` (overview card, spending summary), `list.css`, `dialogs.css` (shared dialog shape), `editor.css`, `lookup.css`, `sign-in.css`. Each file ends with its own media queries |
 | `src/core/icons.js`, `src/core/dialog.js` | `icon(name)` inline SVGs (and `data-icon` slots in static HTML); `openDialog()` opens a dialog on its first field; field-level validation errors |
 | `icon.svg`, `favicon-32.png`, `apple-touch-icon.png` | Brand mark: header logo and SVG favicon; PNG fallback and 180px iOS home-screen icon rendered from it. Re-render the PNGs if the SVG changes |
 | `tests.cjs` | Dependency-free app tests |

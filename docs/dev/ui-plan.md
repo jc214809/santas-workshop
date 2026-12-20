@@ -149,6 +149,17 @@ A review at iPhone 14 Pro (393 px) and 17 Pro (402 px) widths led to these chang
 - **Safe areas.** `viewport-fit=cover` is in the viewport meta, so `env(safe-area-inset-*)` is real on iPhone. The top bar, full-screen dialogs and the lookup panel clear the notch, and `.dialog-actions` clears the home indicator. `body` pads by the left/right insets so landscape content stays beside the notch. Code-only: the desktop preview frame can't show insets (see ROADMAP "Live UI on a phone").
 - **Everywhere:** a gap above the person summary in the person editor, and a lock on a hidden person's Spending card.
 
+## Stylesheets
+
+The CSS lives in `css/`, one file per feature, each linked from `index.html` with a plain `<link>` (no `@import` chains, no build). The link order is the cascade order: `base.css`, `header.css`, `hero.css`, `overview.css`, `list.css`, `dialogs.css`, `editor.css`, `lookup.css`, `sign-in.css`.
+
+- **`base.css`** loads first: the Google Fonts `@import`, every token in `:root` (plus the smaller `--text-hero`/`--text-emoji` at 900 and 600 px), element defaults, the button system, form controls, the toast, `.help`, `.sr-only` and `[hidden]` (`display: none !important`, so no other rule needs its own `[hidden]` copy). The phone rules that apply everywhere (44 px buttons, 16 px fields, `main`'s bottom padding) are here too.
+- **One rule per thing.** Each selector's styles are in one rule, with its phone (≤ 600 px) and narrow (≤ 900 px) changes in media blocks at the end of the same file. Don't add a later "override" block; change the rule itself.
+- **Order between files.** A rule in a later file beats an equally specific rule in an earlier one. Only `base.css` relies on that (feature files restyle buttons and inputs it sets up). `.recipient-picks` is also a `.form-group` (`dialogs.css`), so `editor.css` only adds its legend size and hint margin.
+- **Where a new rule goes:** the file of the feature whose markup it styles. A new file needs a `<link>` in `index.html` in the right place, and a line in CLAUDE.md's file map.
+
+The split (December 2026) folded the old Phase 2/3/4 and "Merge fixes" override blocks into their base rules. Its before/after check compared every element's computed style, box and screenshot in 26 app states at 9 widths from 393 to 1280 px, with hover and focus forced on and with reduced motion. It found no visible change. The only computed differences were properties with no effect: offsets on the static lookup panel, corner radius on boxes with no border or background, flex settings on grid containers, `vertical-align` on flex items, and `transition-property` on rows that have no transition. The rules it removed: ones that never won (the 44 px `.spend-pick` column on phones, the old two-column `.cards` and `.recipient-head` padding, the 84 px gift art), rules for markup that's gone (`.gift`, `.wide`, `.lookup-fields`, `.section-heading .eyebrow`), and repeats of a value already set (`[hidden]` copies, `.dialog-head h2`, `.add-panel .help`, the phone `h2` size, a reduced-motion `transition: none`).
+
 ## Checking a phase
 
 - **Tests:** `find src -name '*.js' -exec node --check {} +`, `node tests.cjs`, `node tests/worker.test.cjs`, `node tests/claude_md.test.cjs` and `python3 -m py_compile fetch_product.py`.

@@ -1,0 +1,272 @@
+/* Overview card (money, budget bar, counts) and the spending summary: above the list on phones, a sidebar on wide
+   screens. */
+
+/* The overview card: two money figures, a budget bar, then the gift counts. */
+.stats {
+  margin: var(--space-4) 0 var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: 0 1px 3px var(--shadow-ink);
+}
+
+.stats-money,
+.stats-counts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+
+.stat strong {
+  display: block;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.35;
+}
+
+.stat-spent strong,
+.stat-left strong {
+  font-size: var(--text-xl);
+}
+
+.stat-left {
+  text-align: right;
+}
+
+.stats-bar {
+  height: 8px;
+  margin: var(--space-3) 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+
+.stats-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+}
+
+.stats-bar.over span {
+  background: var(--danger);
+}
+
+/* The counts sit on a quieter line under a divider, number and label side by side. */
+.stats-counts {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.stat-count {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+.stat-count strong {
+  font-size: var(--text-lg);
+}
+
+.stat-count + .stat-count {
+  justify-content: flex-end;
+}
+
+.stat-warning {
+  display: inline-block;
+  margin: var(--space-3) 0 0;
+  padding: var(--space-1) 10px;
+  border-radius: var(--radius-pill);
+  background: var(--warning-soft);
+  color: var(--warning-strong);
+  font-size: var(--text-sm);
+}
+
+.spending-summary {
+  margin: 0 0 var(--space-4);
+}
+
+.spend-title {
+  font-size: var(--text-md);
+  margin: 0 0 var(--space-2);
+}
+
+.spend-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--space-2);
+}
+
+.spend-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  min-width: 0;
+}
+
+.spend-card.over {
+  border-color: var(--danger);
+  box-shadow: inset 3px 0 0 var(--danger);
+}
+
+/* A whole card is one button that filters the list to that person. */
+.spend-pick {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.spend-ring {
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-pill);
+  display: grid;
+  place-items: center;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.spend-ring::before {
+  content: "";
+  grid-area: 1/1;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+}
+
+.spend-ring span {
+  grid-area: 1/1;
+}
+
+.spend-card h4 {
+  margin: 0;
+  font-size: var(--text-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spend-card p {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.spend-card p.spend-over {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+/* Wide screens: spending is a sticky sidebar beside the list instead of a block above it. */
+@media (min-width: 901px) {
+  .workspace:has(> .spending-summary:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 280px;
+    column-gap: var(--space-5);
+    align-items: start;
+  }
+
+  .workspace > * {
+    grid-column: 1;
+  }
+
+  .workspace > .spending-summary {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    position: sticky;
+    top: var(--space-4);
+    max-height: calc(100vh - 2 * var(--space-4));
+    overflow-y: auto;
+    margin: 0;
+  }
+
+  .spending-summary .spend-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  /* A compact overview. */
+  .stats {
+    margin: 0 0 var(--space-2);
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .stat-spent strong,
+  .stat-left strong {
+    font-size: var(--text-lg);
+  }
+
+  .stat small {
+    font-size: var(--text-xs);
+  }
+
+  .stats-bar {
+    height: 6px;
+    margin: var(--space-2) 0;
+  }
+
+  .stats-counts {
+    padding-top: var(--space-2);
+  }
+
+  .stat-count strong {
+    font-size: var(--text-md);
+  }
+
+  .stat-count small {
+    font-size: var(--text-sm);
+  }
+
+  .workspace {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .spending-summary {
+    order: 1;
+    margin: var(--space-3) 0 0;
+  }
+
+  .spend-cards {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+
+  .spend-card {
+    padding: var(--space-2);
+  }
+
+  .spend-ring {
+    width: 44px;
+    height: 44px;
+  }
+
+  .spend-ring::before {
+    width: 34px;
+    height: 34px;
+  }
+}

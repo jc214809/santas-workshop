@@ -1,0 +1,76 @@
+/* Signing in: the "Signing you in with Google…" line and the sign-in dialog's workbook picker. */
+
+/* "Signing you in with Google…" while the remembered sign-in runs: a small spinner before the words. */
+#sign-in-message.busy {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+#sign-in-message.busy::before {
+  content: '';
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: sign-in-spin 0.8s linear infinite;
+}
+
+@keyframes sign-in-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #sign-in-message.busy::before {
+    animation-duration: 2.4s;
+  }
+}
+
+#workbook-choices {
+  margin-bottom: var(--space-2);
+}
+
+.workbook-list {
+  list-style: none;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.workbook-list button {
+  width: 100%;
+  text-align: left;
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.workbook-list button:hover,
+.workbook-list button:focus-visible {
+  border-color: currentColor;
+}
+
+.workbook-list small {
+  opacity: .75;
+}
+
+.other-list {
+  margin: var(--space-3) 0;
+}
+
+.other-list summary {
+  cursor: pointer;
+  color: var(--success);
+  font-weight: 600;
+}

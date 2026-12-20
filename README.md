@@ -16,7 +16,7 @@ A complete, buildless Christmas shopping app for GitHub Pages. Open on a phone o
 
 ## GitHub Pages deployment
 
-1. Put `index.html`, `styles.css`, the `src/` folder, the icon files (`icon.svg`, `favicon-32.png`, `apple-touch-icon.png`), `.nojekyll` and this README in the repository root on `main`.
+1. Put `index.html`, the `css/` and `src/` folders, the icon files (`icon.svg`, `favicon-32.png`, `apple-touch-icon.png`), `.nojekyll` and this README in the repository root on `main`.
 2. In GitHub, open **Settings → Pages**.
 3. Select **Deploy from a branch**, choose **main**, choose **/ (root)** and Save.
 4. Wait for GitHub’s Pages deployment to finish. For this repository the site is `https://jc214809.github.io/santas-workshop/`.
@@ -85,7 +85,7 @@ The website and source are public. The current source ships without gift data. O
 ## Files and validation
 
 - `index.html`: accessible structure and dialogs.
-- `styles.css`: responsive festive design.
+- `css/`: the responsive festive design, one stylesheet per feature (tokens and shared controls in `base.css`), loaded in order by `index.html`.
 - `icon.svg`: the gift logo, used in the header and as the browser-tab icon. `favicon-32.png` and `apple-touch-icon.png` are PNG copies for older browsers and iPhone home screens.
 - `src/`: the app's scripts in feature folders (`core/`, `list/`, `editor/`, `screenshot/`, `google/`, plus `main.js`), one job per file (data validation, rendering, the editor, product lookup, screenshots, Google sign-in, Sheets storage and sharing), loaded in order by `index.html`. See `CLAUDE.md` for the file map.
 - `fetch_product.py`: standard-library local helper for product URL fetching and optional JSON backup imports.

@@ -1,0 +1,309 @@
+/* Signed-out hero with its tree scene, and the signed-in season strip (countdown, Add gift, Add a person). */
+
+.hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  overflow: hidden;
+  min-height: 405px;
+  border-radius: var(--radius-lg);
+  background: var(--primary);
+  color: var(--surface);
+  background-image: radial-gradient(circle at 95% 10%, var(--on-primary-dots) 1px, transparent 2px), radial-gradient(circle at 30% 70%, var(--on-primary-dots) 1px, transparent 2px);
+  background-size: 69px 91px, 97px 79px;
+}
+
+.hero-copy {
+  padding: var(--space-7) var(--space-7);
+  z-index: 1;
+}
+
+.hero .eyebrow {
+  color: var(--gold-light);
+}
+
+.hero-copy>p:not(.eyebrow) {
+  color: var(--on-primary-muted);
+  font-size: var(--text-sm);
+}
+
+.hero-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+
+.hero .hero-actions>.primary {
+  background: var(--gold-light);
+  border-color: var(--gold-light);
+  color: var(--primary);
+}
+
+.hero .hero-actions>.primary:hover {
+  background: var(--warning);
+}
+
+.hero .hero-actions>button:not(.primary) {
+  background: var(--on-primary-faint);
+  border-color: var(--on-primary-border);
+  color: var(--surface);
+}
+
+.tree-scene {
+  position: relative;
+  min-height: 405px;
+  align-self: end;
+}
+
+.tree {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: solid transparent;
+  border-right: solid transparent;
+  border-bottom: solid var(--scene-tree-1);
+  filter: drop-shadow(0 7px 1px var(--scene-shadow));
+}
+
+.t1 {
+  top: 72px;
+  border-left-width: 72px;
+  border-right-width: 72px;
+  border-bottom-width: 105px;
+  z-index: 3;
+}
+
+.t2 {
+  top: 116px;
+  border-left-width: 100px;
+  border-right-width: 100px;
+  border-bottom-width: 140px;
+  z-index: 2;
+  border-bottom-color: var(--scene-tree-2);
+}
+
+.t3 {
+  top: 174px;
+  border-left-width: 130px;
+  border-right-width: 130px;
+  border-bottom-width: 155px;
+  z-index: 1;
+  border-bottom-color: var(--scene-tree-3);
+}
+
+.star {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 32px;
+  color: var(--scene-star);
+  font-size: var(--text-hero);
+  z-index: 4;
+}
+
+.trunk {
+  position: absolute;
+  top: 300px;
+  left: calc(50% - 12px);
+  width: 24px;
+  height: 46px;
+  background: var(--scene-trunk);
+}
+
+.ornament {
+  position: absolute;
+  border-radius: var(--radius-pill);
+  width: 13px;
+  height: 13px;
+  z-index: 4;
+  background: var(--scene-gold);
+  box-shadow: inset -3px -3px var(--scene-shade);
+}
+
+.o1 {
+  top: 148px;
+  left: 45%;
+}
+
+.o2 {
+  top: 211px;
+  left: 56%;
+  background: var(--scene-red);
+}
+
+.o3 {
+  top: 263px;
+  left: 36%;
+  background: var(--scene-red);
+}
+
+.o4 {
+  top: 287px;
+  left: 64%;
+}
+
+.present {
+  position: absolute;
+  border-radius: var(--radius-sm);
+  z-index: 5;
+  bottom: 51px;
+  background: var(--scene-present-red);
+  width: 76px;
+  height: 62px;
+  left: 27%;
+  transform: rotate(-7deg);
+}
+
+.present:after {
+  content: '';
+  position: absolute;
+  background: var(--scene-ribbon);
+  left: 43%;
+  width: 13%;
+  height: 100%;
+}
+
+.present:before {
+  content: '';
+  position: absolute;
+  background: var(--scene-ribbon);
+  top: 32%;
+  height: 13%;
+  width: 100%;
+}
+
+.p2 {
+  left: 49%;
+  bottom: 46px;
+  background: var(--scene-present-tan);
+  width: 65px;
+  height: 82px;
+  transform: rotate(5deg);
+}
+
+.p2:before,
+.p2:after {
+  background: var(--scene-ribbon-light);
+}
+
+.p3 {
+  left: 64%;
+  bottom: 47px;
+  background: var(--scene-present-green);
+  width: 52px;
+  height: 45px;
+  transform: rotate(9deg);
+}
+
+.snow {
+  position: absolute;
+  color: var(--scene-snow);
+  font-size: var(--text-xl);
+}
+
+.s1 {
+  top: 79px;
+  left: 16%;
+}
+
+.s2 {
+  top: 190px;
+  right: 14%;
+  font-size: var(--text-lg);
+}
+
+.s3 {
+  top: 26px;
+  right: 24%;
+  font-size: var(--text-lg);
+}
+
+.scene-caption {
+  position: absolute;
+  bottom: 15px;
+  width: 100%;
+  text-align: center;
+  letter-spacing: 2px;
+  color: var(--on-primary-muted);
+  font-size: var(--text-xs);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .snow {
+    animation: twinkle 4s ease-in-out infinite;
+  }
+
+  .s2 {
+    animation-delay: 1s;
+  }
+
+  @keyframes twinkle {
+    50% {
+      opacity: .35;
+      transform: scale(.8);
+    }
+  }
+}
+
+.season-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+}
+
+.season-strip p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.season-strip .hero-actions {
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .hero-copy {
+    padding: var(--space-6);
+  }
+
+  .tree-scene {
+    transform: scale(.9);
+    transform-origin: center bottom;
+  }
+}
+
+@media (max-width: 600px) {
+  .hero {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+
+  .hero-copy {
+    padding: 30px var(--space-5) var(--space-2);
+  }
+
+  .tree-scene {
+    height: 230px;
+    min-height: 230px;
+    transform: scale(.65);
+    transform-origin: center top;
+    margin-bottom: -70px;
+    width: 100%;
+  }
+
+  .tree-scene .scene-caption {
+    display: none;
+  }
+
+  .season-strip .hero-actions {
+    display: none;
+  }
+
+  .season-strip {
+    margin: var(--space-2) 0;
+  }
+}
