@@ -326,7 +326,7 @@ function renderPersonSelect(personal) {
 
 // "Changed elsewhere" comes from a refused save or the check when the tab comes back into view (sheets.js).
 function syncLabel() {
-  if (busy) return 'Saving…';
+  if (busy || hasPendingStatuses()) return 'Saving…';
   return remoteChanged ? 'Changed elsewhere' : '✓ Saved';
 }
 

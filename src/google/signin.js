@@ -119,6 +119,7 @@ async function onSignInToken(result, requested, auto = null) {
     if (!current.sheetId) current.sheetId = await createWorkbook(current);
     if (!remote) remote = await readRemote(current);
     current.signature = remote.signature;
+    current.tab = remote.tab;
     state = await loadLists(current, remote);
     rememberWorkbook(key, current.sheetId);
     keepSignIn(current, result.scope);

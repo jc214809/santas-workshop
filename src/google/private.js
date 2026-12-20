@@ -63,7 +63,7 @@ const rowsBody = list => JSON.stringify(encodeRows(list).slice(1));
 const recordIds = list => new Set([...list.recipients, ...list.gifts].map(record => record.id));
 
 // Finds this account's private workbook for the open shared one and reads it. Sets current.private:
-// { ready, id, signature, ids } when known (id '' = none yet), or { ready: false, reason } when it couldn't be checked.
+// { ready, id, signature, ids, body, tab } when known (id '' = none yet), or { ready: false, reason } when it couldn't be checked.
 // Never throws for a Drive problem: the shared list still opens, with hiding turned off.
 async function loadPrivate(current) {
   if (!current.drive) {
@@ -84,7 +84,7 @@ async function loadPrivate(current) {
     const remote = await readRemote(current, id);
     const mine = remote.rows.length ? readPrivateRows(remote.rows) : emptyList();
     const body = remote.rows.length ? JSON.stringify(remote.rows.slice(1)) : rowsBody(emptyList());
-    current.private = { ready: true, id, signature: remote.signature, ids: recordIds(mine), body };
+    current.private = { ready: true, id, signature: remote.signature, ids: recordIds(mine), body, tab: remote.tab };
     return mine;
   } catch (error) {
     if (current !== session) throw error;
@@ -137,7 +137,7 @@ async function savePrivate(current, mine) {
   if (!status.id && !ids.size) return;
   let remote = { tab: null, rows: [], signature: '' };
   if (status.id) {
-    remote = await readRemote(current, status.id);
+    remote = await readRemote(current, status.id, status.tab);
     if (remote.signature !== status.signature) {
       remoteChanged = true;
       throw Error('Your private workbook changed elsewhere. Sync, then reapply your changes.');
@@ -146,9 +146,10 @@ async function savePrivate(current, mine) {
     status.id = await createPrivateWorkbook(current);
     status.signature = '';
   }
-  await writeWorkbook(current, status.id, rows, remote, () => {
+  status.tab = null; // re-read the tab's properties next time if this write fails
+  const tab = await writeWorkbook(current, status.id, rows, remote, () => {
     status.signature = '[]';
   });
   if (current !== session) return;
-  Object.assign(status, { signature: JSON.stringify(rows), ids, body });
+  Object.assign(status, { signature: JSON.stringify(rows), ids, body, tab });
 }
