@@ -1824,6 +1824,8 @@ async function choicesShown() {
     // A bookstore's format and price beside the title: the title goes on under the price, without the format.
     ['Whale Harbor (2026 B&N Hardcover\n$29.00\nBook of the Year)\nBy Mary Beth Keane\nY x % KY 71 | Write a Review', 'Whale Harbor (2026 B&N Book of the Year)', 29],
     ['The Christmas Stocking ~~ Paperback\n$17.99\nMurders\nBy Denzil Meyrick', 'The Christmas Stocking Murders', 17.99],
+    // A column right of the title ("You save", "Price when purchased online") ran into its lines.
+    ['Visit the LEGO Store Now $16.00\nLEGO Classic Creative Suitcase 10713 Building Set with Yousave $3.99\nSorting Storage Case (213 Pieces) Price when purchased online ()', 'LEGO Classic Creative Suitcase 10713 Building Set with Sorting Storage Case (213 Pieces)', 16],
     // Grocery and store furniture over the title.
     ['SNAP EBT Eligible\nKroger® Boneless Skinless Chicken Breasts\n$9.99\nLocated in AISLE 7 Everyday Low Price', 'Kroger® Boneless Skinless Chicken Breasts', 9.99],
   ];
@@ -1834,7 +1836,7 @@ async function choicesShown() {
   for (const line of ["Men's Running Shoes.", 'Gift Set of five, 3 lbs.']) assert.ok(!sentenceEnd.test(line), line);
   // Desktop furniture is never a name; a menu counts "iPad" as capitalised; a size with a fraction is a title's.
   const isNameLine = vm.runInContext('isNameLine', context);
-  for (const line of ['Hear overview and reviews 00:56', 'Actual Color: Mussel Gray', 'Most Orders Ship within 24 Hours', '5th gen Visit the Amazon Echo Store', 'Save 20% with Trade-In', 'Low Price Guarantee', 'Pack Size: Single', 'Collect 29 points with IKEA Family', 'IKEA Family price', 'How do you want your item', 'Explore what you can get', 'Black Friday savings thru 11/30', 'Columbus Morse My Items Account'])
+  for (const line of ['Hear overview and reviews 00:56', 'Actual Color: Mussel Gray', 'Most Orders Ship within 24 Hours', '5th gen Visit the Amazon Echo Store', 'Save 20% with Trade-In', 'Low Price Guarantee', 'Pack Size: Single', 'Collect 29 points with IKEA Family', 'IKEA Family price', 'How do you want your item', 'Explore what you can get', 'Black Friday savings thru 11/30', 'Columbus Morse My Items Account', 'Universal Smart Integration: Stream content from Apple/Android devices', '3 Free shipping © Free 90-day returns', 'Freeshipping © Free Holiday returns'])
     assert.ok(!isNameLine(line), line);
   assert.ok(vm.runInContext('isMenuLine', context)('Store Mac iPad iPhone Watch Vision AirPods TV & Home Entertainment Accessories Support'));
   for (const line of ['Soft toy, shark, 39 ¼ "', 'Soft toy, shark, 39 % "', 'Side table, black-brown, 21 5/8x215/8 "'])
@@ -2329,6 +2331,11 @@ async function choicesShown() {
   assert.equal(JSON.stringify(merged.prices), JSON.stringify(context.test.screenshotOptions(blockText).prices));
   assert.ok(merged.names.length <= 3);
   assert.equal(JSON.stringify(readOptions(blockText, '')), JSON.stringify(context.test.screenshotOptions(blockText)));
+  // A piece of the bookmarks bar that the layout read split off is no name.
+  const barBlock = 'Item page\nshop.example.com/p/tech-helix-short-sleeve\nFamily Photos | Home Server Notes... Garden Planner Weekly Budget Recipes... Maps Music Travel All Bookmarks\nTech Helix Short Sleeve Shirt\n$35.00\n';
+  const barLayout = 'Family Photos Home Server Garden Planner Weekly Budget\n\nSign in\n\nTech Helix Short Sleeve Shirt\n$35.00\n';
+  assert.equal(readOptions(barBlock, barLayout).names[0].text, 'Tech Helix Short Sleeve Shirt');
+  assert.ok(!readOptions(barBlock, barLayout).names.some(name => name.text.startsWith('Family Photos')));
   // A layout piece of a title the single block read whole gives way to the whole title.
   const wholeBlock = 'Beats Solo 4 — On-Ear Wireless Headphones — Slate Blue\n$129.99\n';
   const pieceLayout = 'Beats Solo 4 — On-Ear Wireless\n\n\nHeadphones — Slate Blue\n$129.99\n';

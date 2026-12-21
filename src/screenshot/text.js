@@ -16,7 +16,9 @@ const NOT_NAME = [
   // A series link or an option picker under the title ("More from the KALLAX series", "Choose cover: Grann black").
   /^more from\b|^(choose|select)\s[\p{L} ]{2,15}:/iu,
   // Store and payment furniture: fulfilment toggles, aisle, benefits, protection plans, badges.
-  /\bpickup\b.*\bdelivery\b|\bsnap\b.*\beligible\b|\bebt\b|\blocated in aisle\b|\beveryday low price\b|^learn\b|\bbrowse all\b|\bshow more\b|\border within\b|\bcover this product\b|\bdaily cash\b|\bsold (&|and) shipped\b|\bamazon['’]s choice\b|\bperfect for gifting\b|\bcustomer favou?rite\b|\bconvenient returns\b|\bprice adjustment\b|^pay with\b|^all natural$|\bcollect\b.*\bpoints\b|\bfamily price\b|\bthru \d|\bcolou?r:|\bmy items\b|\bwithin \d+ hours\b|\bhow do you want\b|\bhear overview\b|\bsize:|\btrade-in\b|\bprice guarantee\b|\bexplore what\b/i,
+  /\bpickup\b.*\bdelivery\b|\bsnap\b.*\beligible\b|\bebt\b|\blocated in aisle\b|\beveryday low price\b|^learn\b|\bbrowse all\b|\bshow more\b|\border within\b|\bcover this product\b|\bdaily cash\b|\bsold (&|and) shipped\b|\bamazon['’]s choice\b|\bperfect for gifting\b|\bcustomer favou?rite\b|\bconvenient returns\b|\bprice adjustment\b|^pay with\b|^all natural$|\bcollect\b.*\bpoints\b|\bfamily price\b|\bthru \d|\bcolou?r:|\bmy items\b|\bwithin \d+ hours\b|\bhow do you want\b|\bhear overview\b|\bsize:|\btrade-in\b|\bprice guarantee\b|\bexplore what\b|\bfree\s?(shipping|holiday returns|\d+-day returns)\b/i,
+  // A feature bullet: a short label, a colon, then a sentence ("Universal Smart Integration: Stream content from …").
+  /^[\p{Lu}][\p{L} ]{2,30}:\s+\S+(\s+\p{Ll}+){2}/u,
   // A store line ("Pickup at Hilliard/Rome Rd", "Delivery to 43230").
   /^(pickup|pick up|delivery|delivering|ship(ping)?)\s(at|to|from)\b/i,
   // A nutrition strip ("Sugar Sodium SatFat Protein").
@@ -57,6 +59,9 @@ const WAS_AFTER = /^\s*(reg(ular)?\b\.?(?!\s*[:$\d])|save\s*\$)/i;
 const PER_UNIT_AFTER = /^\s*(\/\s?(oz|0z|ea|ct|lb|count|unit|each|fl)|per\b|ea\.)/i;
 const CONDITIONAL_AFTER = /^\s*(with|vith|w\/)\s/i;
 // A price at the end of a line, after other text.
+// Words from a column right of a title, at its line's end: Walmart's "You save $111.00" and "Price when purchased
+// online".
+const SIDE_TAIL = /\s+(you ?save\s*\$\s?[\d.,]+|price when purchased on\S*).*$/i;
 const TRAILING_PRICE = /(?<=\S)\s+\$\s?\d[\d,]*(?:\.\d{2})?\s*$/;
 // A web address in a line: the browser's address bar.
 const URL_LINE = /\b[a-z0-9-]+\.(com|net|org|us)\/\S/i;
@@ -345,6 +350,13 @@ function nameOptions(lines, rawLines, skipUntil = -1, mainPrice = -1) {
   // It starts a name but never carries one on ("Ready in 2 hours or Delivered for $5.99" under a title).
   const priceSplit = new Set();
   rawLines = rawLines.map((raw, index) => {
+    // A column right of the title that OCR ran into its lines ("… Smart TV (V@D50R- Yousave $111.00" / "10) Price
+    // when purchased online"): the title's line goes on without it, and may carry a title on.
+    const side = raw.replace(SIDE_TAIL, '');
+    if (side !== raw && side.trim() && isNameLine(cleanOcrLine(side), true)) {
+      lines[index] = cleanOcrLine(side);
+      return side;
+    }
     const name = raw.replace(TRAILING_PRICE, '');
     // A price label ("Estimated Value $24.99", "Sales tax $1.13") or lead-in ("Ready in 2 hours or Delivered for
     // $5.99") isn't a title: it needs 3+ words, no was-price word or "for/from/at…" at its end, and no charge word.

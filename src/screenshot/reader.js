@@ -234,7 +234,18 @@ function readOptions(text, layoutText) {
   // "Beats Solo 4 — On-Ear Wireless Headphones — Slate Blue") gives way to the whole one.
   const whole = name =>
     options.names.find(other => other.text.length > name.text.length && other.text.toLowerCase().includes(name.text.toLowerCase())) || name;
-  const names = screenshotOptions(layoutText).names.map(whole);
+  // The layout read splits the bookmarks bar under the address bar into pieces; a piece is no name. The single
+  // block finds the bar (browserBar), so a layout name with nearly all its words on that line is left out.
+  const rawLines = text.split('\n');
+  const bar = browserBar(rawLines);
+  // Only the bookmarks line: the tab above the address bar holds the product's own name.
+  const address = rawLines.findIndex(line => WEB_ADDRESS.test(line));
+  const barWords = new Set((bar.end > address ? rawLines[bar.end] : '').toLowerCase().split(/\s+/).filter(Boolean));
+  const inBar = name => {
+    const words = name.text.toLowerCase().split(/\s+/);
+    return barWords.size > 0 && words.filter(word => barWords.has(word)).length >= words.length * 0.7;
+  };
+  const names = screenshotOptions(layoutText).names.filter(name => !inBar(name)).map(whole);
   const seen = new Set(names.map(name => name.text.toLowerCase()));
   const more = options.names.filter(name => !seen.has(name.text.toLowerCase()));
   return { ...options, names: [...names, ...more].slice(0, 3) };
