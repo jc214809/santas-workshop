@@ -62,8 +62,6 @@ const TRAILING_PRICE = /(?<=\S)\s+\$\s?\d[\d,]*(?:\.\d{2})?\s*$/;
 const URL_LINE = /\b[a-z0-9-]+\.(com|net|org|us)\/\S/i;
 // An account balance in the header ("Account $199.81") or a protection plan ("2 Year Plan - $49.99").
 const NOT_ITEM_BEFORE = /\b(account|plan)\s*[-–:]?\s*$/i;
-// The line under a price that needs a promo code, as OCR reads it: "WITH CODE: HOLIDAYS", "W/ITU CADE:".
-const WITH_CODE = /\b(with|w\/?it[hu])\s+c[ao]de\b/i;
 const BULK_BEFORE = /\b(or more|buy \d+)\b.{0,8}$/i;
 const THRESHOLD_BEFORE = /\b(over|any|every|free|spend|orders?|=)\s*$/i;
 const THRESHOLD_AFTER = /^\s*(gift card|purchase|or more|\+|off\b)/i;
@@ -526,17 +524,8 @@ function priceOptions(rawLines, amountOf) {
       // can lose it too ("Sales tax $113"). And a was price comes right before the lower price it's cut to ("$19.95 $11.97").
       const next = matches[index + 1];
       const droppedPoint = matches.length > 1 && !match[3] && value !== Number(match[1].replace(/,/g, ''));
-      // "$64.95 $29.22" over "WITH CODE: …": the lower one needs a code, so the first isn't a was price, and the
-      // second is a side price. OCR adds marks before it and misreads it ("X WITH CODE", "W/ITU CADE:").
-      const withCode = rawLines
-        .slice(line + 1)
-        .filter(other => other.trim())
-        .slice(0, 2)
-        .some(other => WITH_CODE.test(other));
-      const codePrice = withCode && index > 0;
       const cutTo =
         next &&
-        !withCode &&
         !text.slice(match.index + match[0].length, next.index).trim() &&
         amountOf(next) < value &&
         amountOf(next) >= value * MARKDOWN_FLOOR;
@@ -560,7 +549,7 @@ function priceOptions(rawLines, amountOf) {
         onLine ? 1 : 0,
         0, // largest: set below
         was ? 1 : 0,
-        kind.side || codePrice || otherProducts || (phone && line <= HEADER_LINES) ? 1 : 0,
+        kind.side || otherProducts || (phone && line <= HEADER_LINES) ? 1 : 0,
         kind.instalment ? 1 : 0,
         0, // picked size or colour: set below
       ]);

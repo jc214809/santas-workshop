@@ -1764,8 +1764,8 @@ async function choicesShown() {
     // A down payment ("$99 & payments starting at") and a misread rating before a review count aren't the price.
     ['Beats Studio Pro Wireless Headphones\n$99 & poyments starting at\n$139.99 $35.00', 'Beats Studio Pro Wireless Headphones', 139.99],
     ['Classic Clog Kids Lined\n$123.45 45 (28392 Reviews)\n$49.99', 'Classic Clog Kids Lined', 49.99],
-    // A lower price that needs a code doesn't make the first a was price.
-    ['Unisex Sweater Fleece Shirt Jacket\n© Write a Review\n2 $64.95 $29.22\nWITH CODE: EVERGREEN', 'Unisex Sweater Fleece Shirt Jacket', 64.95],
+    // A lower price with a code is the price to pay; the first is its was price.
+    ['Unisex Sweater Fleece Shirt Jacket\n© Write a Review\n2 $64.95 $29.22\nWITH CODE: EVERGREEN', 'Unisex Sweater Fleece Shirt Jacket', 29.22],
     // OCR lost the "$" at a line's start, or read it as "S".
     ['Armor All Complete Car Care Gift Pack\n(0) Write a review\n34.99 rer kit Reg-39.99\nADD TO CART', 'Armor All Complete Car Care Gift Pack', 34.99],
     ['Chunky Double Knit Throw Blanket\nS58.41 $15 in 4 interest-free', 'Chunky Double Knit Throw Blanket', 58.41],
@@ -1785,9 +1785,9 @@ async function choicesShown() {
     // Walmart's "Price when purchased online" and Lands' End's "High Quality" badge are labels, not names.
     ['Price when purchased online\nSony WH-1000XM5 Wireless Headphones', 'Sony WH-1000XM5 Wireless Headphones', null],
     ["High Quality\nWomen's Petite Max 600 Down Long Maxi Coat", "Women's Petite Max 600 Down Long Maxi Coat", null],
-    // A price that needs a promo code isn't the target, even with OCR debris around "WITH CODE".
-    ["Plus Size Supima Cotton Long Sleeve V-Neck T-shirt\n7 = $44.95 $26.97\nEe: N\n) GEE WITH CODE: HOLIDAYS", 'Plus Size Supima Cotton Long Sleeve V-Neck T-shirt', 44.95],
-    ["Women's Petite Max 600 Down Long Maxi Coat\n$64.95 $38.97\nW/ITU CADE: UAL INAVE 3)", "Women's Petite Max 600 Down Long Maxi Coat", 64.95],
+    // The same with OCR debris around "WITH CODE".
+    ["Plus Size Supima Cotton Long Sleeve V-Neck T-shirt\n7 = $44.95 $26.97\nEe: N\n) GEE WITH CODE: HOLIDAYS", 'Plus Size Supima Cotton Long Sleeve V-Neck T-shirt', 26.97],
+    ["Women's Petite Max 600 Down Long Maxi Coat\n$64.95 $38.97\nW/ITU CADE: UAL INAVE 3)", "Women's Petite Max 600 Down Long Maxi Coat", 38.97],
     // A header account balance, a protection plan and the address bar's icons aren't the price.
     ['Departments Columbus, Morse Account $199.81\nNinja Fireside360 Outdoor Heater\n$339.00', 'Ninja Fireside360 Outdoor Heater', 339],
     ['WHOOP Peak Membership Fitness Tracker\n2 Year Plan - $49.99 3 Year Plan - $69.99\nToday $199.00', 'WHOOP Peak Membership Fitness Tracker', 199],
