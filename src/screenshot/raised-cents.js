@@ -10,8 +10,9 @@ const RAISED_CENTS_SHARE = 0.68;
 // Words that may be a price with raised cents: "$", "$39", "39°", "$34%", "$1999", a "$" read as a mark ("*649*",
 // "\"79%", "4°%°"), big cents read as ordinary ones with the wrong dollars ("$474.00" for "$174⁰⁰"), and digits
 // read as round letters after a "$" ("$QQoo" for "$99⁰⁰"). The glyphs decide: an ordinary "$12.99" has no raised
-// cents, so it is left as read.
-const PRICE_ANCHOR = /^(?:[*"'“”]?[$S]?\d{0,4}(?:[.,:]\d{2})?[°%*'"“”]{0,3}|\$[\dOoQ]{2,6})$/;
+// cents, so it is left as read. A raised "$" can read as a digit before the dollars ("34999" for "$49⁹⁹"), and
+// the cents can follow a dash ("39-00" for "$139⁰⁰").
+const PRICE_ANCHOR = /^(?:[*"'“”]?[$S]?\d{0,5}(?:[.,:-]\d{2})?[°%*'"“”]{0,3}|\$[\dOoQ]{2,6})$/;
 // A word this many text lines tall may be a price even on a line with no "$" or two-digit number (Best Buy's
 // "*1 1 4°%°" for "$114⁹⁹").
 const TALL_ANCHOR_SCALE = 1.5;

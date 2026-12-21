@@ -1812,6 +1812,20 @@ async function choicesShown() {
     ['ADIDAS X COCA-COLA SAMBA OG SHOES\nSAMBA OG shoes in collaboration with Coca-Cola.\n\n$100', 'ADIDAS X COCA-COLA SAMBA OG SHOES', 100],
     // Spec lists, and a wrapped piece of one with an unopened ")", aren't names.
     ['Inland PLA 3D Printer Filament 1.0 kg Spool\nFilament Fabrication)\nApple M5 Pro 18-Core CPU; 48GB Unified Memory; 1TB Drive', 'Inland PLA 3D Printer Filament 1.0 kg Spool', null],
+    // IKEA: a family name in capitals above the title starts it; a size and a slash of options are title words;
+    // the series link and option picker under it aren't names.
+    ['... > Storage & organization » Room dividers\nKALLAX\nShelf unit, white, 57 7/8x57 5/8 "\nMore from the KALLAX series\n% % & kr Jr 2666\n| $179.99\nChoose color: White ce', 'KALLAX Shelf unit, white, 57 7/8x57 5/8 "', 179.99],
+    ['... > Armchairs & accent chairs » Leather armchairs\nPOANG\nArmchair, black/Grann black\nMore from the POANG series\n* hx Kx Ir 14\n-\n$299.00\nChoose cover: Grann black', 'POANG Armchair, black/Grann black', 299],
+    // A store line with a slash isn't the title.
+    ['Pickup at Main/Elm St\nLEGO(R) Classic Creative Suitcase 10713\n$19.99', 'Classic Creative Suitcase 10713', 19.99],
+    // Brand initials start a title; dashes join its parts.
+    ["UA Freedom Motion\nWomen's Ankle Leggings - $49.97 $55\nFast-Drying 9% OFF", 'UA Freedom Motion', 49.97],
+    ['Disney Store / Toys & Plush\nLIMITED TIME OFFER\nStitch Plush — Lilo & Stitch — Mini\nBean Bag — 6"\n* kK kA 460)\n$1409 $11.99\nPay with VISA @&Pay PayPal’ Dfsszp GIFT carD', 'Stitch Plush — Lilo & Stitch — Mini Bean Bag — 6"', 11.99],
+    // A bookstore's format and price beside the title: the title goes on under the price, without the format.
+    ['Whale Harbor (2026 B&N Hardcover\n$29.00\nBook of the Year)\nBy Mary Beth Keane\nY x % KY 71 | Write a Review', 'Whale Harbor (2026 B&N Book of the Year)', 29],
+    ['The Christmas Stocking ~~ Paperback\n$17.99\nMurders\nBy Denzil Meyrick', 'The Christmas Stocking Murders', 17.99],
+    // Grocery and store furniture over the title.
+    ['SNAP EBT Eligible\nKroger® Boneless Skinless Chicken Breasts\n$9.99\nLocated in AISLE 7 Everyday Low Price', 'Kroger® Boneless Skinless Chicken Breasts', 9.99],
   ];
   // A sentence's end: 5+ words or a wrapped piece starting lowercase; not a short title OCR put a "." after.
   const sentenceEnd = vm.runInContext('SENTENCE_END', context);
@@ -2109,7 +2123,8 @@ async function choicesShown() {
   assert.equal(raisedPriceBoxes(glyphImage([...dollarGlyphs, [94, 58, 10, 22], [107, 58, 10, 22]]), [flatWord], 30).length, 0);
   // Big raised prices OCR reads with ordinary cents and wrong dollars ("$474.00" for "$174⁰⁰") or a "$" read as a
   // mark ("*649*", "\"79%") are measured too; a tall word counts even on a line with no "$" ("*1 1 4°%° 4 payments").
-  for (const text of ['$474.00', '*649*', '"79%', '4°%°', '$QQoo'])
+  // A raised "$" read as a digit ("34999" for "$49⁹⁹") and cents after a dash ("39-00" for "$139⁰⁰") too.
+  for (const text of ['$474.00', '*649*', '"79%', '4°%°', '$QQoo', '34999', '39-00'])
     assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text, line: `${text} O\n` }], 30).length, 1, text);
   assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '*1', line: '*1 1 4 payments starting at\n' }], 30).length, 1);
   assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '*1', line: '*1 1 4 payments starting at\n' }], 40).length, 0);

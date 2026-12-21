@@ -12,7 +12,13 @@ const NOT_NAME = [
   /\b(looking for|help you find|search|sign in|log in|departments|hover image|zoom|questions?|answers?|write a review|ask something|assistant)\b/i,
   /^(colou?r|size|fit|style|flavou?r|scent|formats?|by|item|model|sku|part|mfr)\b|^shop\s/i,
   /\b(get gifts|drive-thru|curbside|arrives?|pickup time|powered by|notifications?)\b|\bup to \d+%?$/i,
-  /\b(highly rated|rated by|interest-free|payments? of|use cookies|cookie (settings|preferences|policy)|governed by|privacy|learn more|prequalify|credit card(holders?)?|click for|ways to (save|pay)|afterpay|klarna|(today['’]?s|our|regular|sale|list|black friday|member) price|how many|would you like|^free (engraving|shipping|returns|delivery|pickup)\b|availab(le|ility)|sustainability|gift guide|starting at|share information|how to get|how you['’]ll get|write an? ?review|^get it (free|by|today|tomorrow)\b|purchased online|^high quality$|started debugging|online price|out of stock|last day to order|ask gemini|ask mylow|see if you qualify|last chance|tech specs|by title,? author|new colou?rs|^best ?seller$|free standard shipping|price valid|while suppl(y|ies) lasts?|^(today|only) at\b|pricing policy|shipping by|store finder|gift cards|change your mind|return within)\b/i,
+  /\b(highly rated|rated by|interest-free|payments? of|use cookies|cookie (settings|preferences|policy)|governed by|privacy|learn more|prequalify|credit card(holders?)?|click for|ways to (save|pay)|afterpay|klarna|(today['’]?s|our|regular|sale|list|black friday|member) price|how many|would you like|^free (engraving|shipping|returns|delivery|pickup)\b|availab(le|ility)|sustainability|gift guide|starting at|share information|how to get|how you['’]ll get|write an? ?review|^get it (free|by|today|tomorrow)\b|purchased online|^high quality$|started debugging|online price|out of stock|last day to order|ask gemini|ask mylow|see if you qualify|last chance|tech specs|by title,? author|new colou?rs|^best ?seller$|free standard shipping|price valid|while suppl(y|ies) lasts?|^(today|only) at\b|pricing policy|shipping by|store finder|gift cards|change your mind|return within|view in 3d|enter zip)\b/i,
+  // A series link or an option picker under the title ("More from the KALLAX series", "Choose cover: Grann black").
+  /^more from\b|^(choose|select)\s[\p{L} ]{2,15}:/iu,
+  // Store and payment furniture: fulfilment toggles, aisle, benefits, protection plans, badges.
+  /\bpickup\b.*\bdelivery\b|\bsnap\b.*\beligible\b|\bebt\b|\blocated in aisle\b|\beveryday low price\b|^learn\b|\bbrowse all\b|\bshow more\b|\border within\b|\bcover this product\b|\bdaily cash\b|\bsold (&|and) shipped\b|\bamazon['’]s choice\b|\bperfect for gifting\b|\bcustomer favou?rite\b|\bconvenient returns\b|\bprice adjustment\b|^pay with\b|^all natural$/i,
+  // A store line ("Pickup at Hilliard/Rome Rd", "Delivery to 43230").
+  /^(pickup|pick up|delivery|delivering|ship(ping)?)\s(at|to|from)\b/i,
   // A nutrition strip ("Sugar Sodium SatFat Protein").
   /\b(sugar|sodium|protein|calories)\b.*\b(sodium|protein|sat ?fat|calories)\b/i,
   // A store picker ("In-Store Schnucks 11th Street Change").
@@ -213,22 +219,33 @@ function isNameLine(line, continuation = false) {
   // A title's words may sit between sizes ("Philips 65\" Class 7875 Series 4K UltraHD").
   // A model number ("Dell Pro 5 Mouse - MS3320W") is short words and digits: when nearly every mark is a letter or
   // digit, spaces don't count against it. OCR debris ("emm—— BY Pair it with (3) J") has other marks.
+  // A size ("57 7/8x57 5/8 \"", "21 5/8x21 5/8") is part of a title, so it doesn't count against its letters.
+  line = line.replace(DIMENSIONS, ' ').trim();
   const marks = line.replace(/\s/g, '');
   const tidy = (line.match(/[\p{L}\p{N}]/gu) || []).length >= marks.length * 0.9;
   const enough = letters >= (tidy ? marks.length : line.length) * 0.6;
   return enough && /\p{L}{2,}[\s\S]*\s\p{L}{2,}/u.test(line);
 }
 
+// A size in inches: "57 7/8x57 5/8 \"", "31 1/2x11x41 3/4", "46 1/2x30 3/4\"".
+const DIMENSIONS = /\d+(\s\d\/\d+)?\s?(x\s?\d+(\s\d\/\d+)?)+\s?["”]?/g;
+
 // OCR of a photo comes out as short scraps ("o Uo py Ev", "CoosScooC OQ mmm"): most of a name's words are real.
 function wordy(line) {
   const words = line.split(' ');
-  return words.filter(realWord).length >= words.length * 0.7;
+  // Brand initials start a title ("UA Charged", "UA Freedom Motion"): two capitals before a capitalised real word.
+  const initials = /^\p{Lu}{2}$/u.test(words[0]) && /^\p{Lu}\p{Ll}/u.test(words[1] || '') && realWord(words[1]) ? 1 : 0;
+  return words.filter(realWord).length + initials >= words.length * 0.7;
 }
 
 // A word with a digit, a short word that's real, or three letters or more with a vowel and no jumbled capitals.
 function realWord(word) {
   const bare = word.replace(/^[^\p{L}\p{N}&+-]+|[^\p{L}\p{N}]+$/gu, '');
+  // A dash between a title's parts ("Stitch Plush – Lilo & Stitch – Mini", "Keyboard - AW420K").
+  if (/^[-–—]$/.test(word)) return true;
   if (/\d/.test(bare) || SHORT_WORDS.test(bare)) return true;
+  // Options joined by a slash ("black/Grann", "natural/beige/Vissle") are words each.
+  if (/^\p{L}+(\/\p{L}+)+$/u.test(bare)) return bare.split('/').every(part => SHORT_WORDS.test(part) || realWord(part));
   return /^\p{L}[\p{L}'’.-]{2,}$/u.test(bare) && /[aeiouy]/i.test(bare) && !/\p{Ll}\p{Lu}.*\p{Ll}\p{Lu}/u.test(bare);
 }
 
@@ -270,6 +287,9 @@ function isProse(line) {
   return words.length >= PROSE_WORDS && words.filter(word => /^\p{Ll}/u.test(word)).length >= words.length * 0.5;
 }
 
+// A book format read from the column beside a title, at its line's end ("… Hardcover", "… ~~ Paperback").
+const FORMAT_TAIL = /\s+\W{0,3}\s*(hardcover|paperback|board book|ebook|audiobook|audio cd|mass market paperback|other format)$/i;
+
 // Joins a name broken over lines that OCR set apart: a word hyphenated at the line's end ("Wide-" + "Mouth …"),
 // and a two-column title whose right column holds only the price (". . $18.00" between its lines, maybe with a
 // blank line after it). The joined
@@ -297,6 +317,15 @@ function joinBrokenNames(lines, rawLines) {
     if (/\p{L}-$/u.test(rawLines[i].trim()) && next - i <= 2 && /^\p{L}/u.test(joined[next])) {
       joined[next] = joined[i] + '-' + joined[next];
       joined[i] = '';
+    } else if (FORMAT_TAIL.test(rawLines[i] || '') && amounts(rawLines[next]).length === 1) {
+      // A bookstore's format and price sit in a column beside the title ("Whale Harbor (2026 B&N   Hardcover" /
+      // "$29.00" / "Book of the Year)"): the title goes on under the price, without the format word.
+      const after = nextText(next);
+      const head = joined[i].replace(FORMAT_TAIL, '');
+      if (after > 0 && after - next <= 2 && isNameLine(head + ' ' + joined[after], true)) {
+        joined[after] = head + ' ' + joined[after];
+        joined[i] = joined[next] = '';
+      } else joined[i] = head;
     } else if (priceOnly(rawLines[next] || '') && !/[.!]$/.test(joined[i])) {
       const after = nextText(next);
       if (after > 0 && after - next <= 2 && isNameLine(joined[after], true)) {
@@ -388,8 +417,9 @@ function nameOptions(lines, rawLines, skipUntil = -1, mainPrice = -1) {
       const said = new Set(lines.slice(start, index).join(' ').toLowerCase().split(/[^\p{L}\p{N}]+/u));
       return lines[index].toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).every(word => said.has(word));
     };
-    // A speck OCR read between a title's lines ("\"n") doesn't end it.
+    // A speck OCR read between a title's lines ("\"n") doesn't end it. A short price ("$95") isn't a speck.
     const speck = index => (rawLines[index] || '').trim().length > 0 && (rawLines[index] || '').trim().length <= 3 &&
+      !/[$€£]\s?\d/.test(rawLines[index] || '') &&
       !/\p{L}{2}/u.test(lines[index] || '');
     for (;;) {
       if (end + 1 < lines.length && continues(end + 1) && !repeats(end + 1)) end++;
@@ -405,6 +435,11 @@ function nameOptions(lines, rawLines, skipUntil = -1, mainPrice = -1) {
       start = end;
       continue;
     }
+    // A product family in capitals on its own line just above ("KALLAX" over "Shelf unit, white, …") starts the
+    // name. Only a single word of 4+ letters right above a title that starts in sentence case, not a badge.
+    const family = (rawLines[start - 1] || '').trim();
+    if (/^\p{Lu}{4,}$/u.test(cleanOcrLine(family).normalize('NFD').replace(/\p{M}/gu, '')) && !BADGE.test(family) && /^\p{Lu}[\p{Ll}-]+,?\s\p{Ll}/u.test(block[0]))
+      block[0] = cleanOcrLine(family) + ' ' + block[0];
     const run = option(block, end);
     const meta = metaNearby(rawLines, start, end) ? 1 : 0;
     run.f[5] = nearby;
