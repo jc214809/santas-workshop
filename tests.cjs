@@ -1826,6 +1826,8 @@ async function choicesShown() {
     ['The Christmas Stocking ~~ Paperback\n$17.99\nMurders\nBy Denzil Meyrick', 'The Christmas Stocking Murders', 17.99],
     // A column right of the title ("You save", "Price when purchased online") ran into its lines.
     ['Visit the LEGO Store Now $16.00\nLEGO Classic Creative Suitcase 10713 Building Set with Yousave $3.99\nSorting Storage Case (213 Pieces) Price when purchased online ()', 'LEGO Classic Creative Suitcase 10713 Building Set with Sorting Storage Case (213 Pieces)', 16],
+    // A sponsored ad and a trial offer ("Try 30 days for just $1!") hold other products' prices.
+    ['Toniebox Lite now $47.99 Hottest toy for the holidays Sponsored\nGreat Value Classic Medium Roast Instant Coffee, 12 oz\nTry 30 days for just $1! Choose a plan at checkout.\nNow $8.48', 'Great Value Classic Medium Roast Instant Coffee, 12 oz', 8.48],
     // Grocery and store furniture over the title.
     ['SNAP EBT Eligible\nKroger® Boneless Skinless Chicken Breasts\n$9.99\nLocated in AISLE 7 Everyday Low Price', 'Kroger® Boneless Skinless Chicken Breasts', 9.99],
   ];
