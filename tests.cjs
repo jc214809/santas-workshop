@@ -1828,6 +1828,8 @@ async function choicesShown() {
     ['Visit the LEGO Store Now $16.00\nLEGO Classic Creative Suitcase 10713 Building Set with Yousave $3.99\nSorting Storage Case (213 Pieces) Price when purchased online ()', 'LEGO Classic Creative Suitcase 10713 Building Set with Sorting Storage Case (213 Pieces)', 16],
     // A sponsored ad and a trial offer ("Try 30 days for just $1!") hold other products' prices.
     ['Toniebox Lite now $47.99 Hottest toy for the holidays Sponsored\nGreat Value Classic Medium Roast Instant Coffee, 12 oz\nTry 30 days for just $1! Choose a plan at checkout.\nNow $8.48', 'Great Value Classic Medium Roast Instant Coffee, 12 oz', 8.48],
+    // A loyalty line ("10 stamps = $5.") isn't the price; a row of book formats isn't the title.
+    ['The Calamity Club: A Novel\nHardcover eBook Audiobook Large Print\n$18.00\nPremium Members save an extra 10% and all\nMembers collect stamps to save with Rewards. 10\nstamps = $5.', 'The Calamity Club: A Novel', 18],
     // Grocery and store furniture over the title.
     ['SNAP EBT Eligible\nKroger® Boneless Skinless Chicken Breasts\n$9.99\nLocated in AISLE 7 Everyday Low Price', 'Kroger® Boneless Skinless Chicken Breasts', 9.99],
   ];
@@ -1838,7 +1840,7 @@ async function choicesShown() {
   for (const line of ["Men's Running Shoes.", 'Gift Set of five, 3 lbs.']) assert.ok(!sentenceEnd.test(line), line);
   // Desktop furniture is never a name; a menu counts "iPad" as capitalised; a size with a fraction is a title's.
   const isNameLine = vm.runInContext('isNameLine', context);
-  for (const line of ['Hear overview and reviews 00:56', 'Actual Color: Mussel Gray', 'Most Orders Ship within 24 Hours', '5th gen Visit the Amazon Echo Store', 'Save 20% with Trade-In', 'Low Price Guarantee', 'Pack Size: Single', 'Collect 29 points with IKEA Family', 'IKEA Family price', 'How do you want your item', 'Explore what you can get', 'Black Friday savings thru 11/30', 'Columbus Morse My Items Account', 'Universal Smart Integration: Stream content from Apple/Android devices', '3 Free shipping © Free 90-day returns', 'Freeshipping © Free Holiday returns'])
+  for (const line of ['Hear overview and reviews 00:56', 'Actual Color: Mussel Gray', 'Most Orders Ship within 24 Hours', '5th gen Visit the Amazon Echo Store', 'Save 20% with Trade-In', 'Low Price Guarantee', 'Pack Size: Single', 'Collect 29 points with IKEA Family', 'IKEA Family price', 'How do you want your item', 'Explore what you can get', 'Black Friday savings thru 11/30', 'Columbus Morse My Items Account', 'Universal Smart Integration: Stream content from Apple/Android devices', '3 Free shipping © Free 90-day returns', 'Freeshipping © Free Holiday returns', 'Hardcover eBook Audiobook Large Print', 'Paperback'])
     assert.ok(!isNameLine(line), line);
   assert.ok(vm.runInContext('isMenuLine', context)('Store Mac iPad iPhone Watch Vision AirPods TV & Home Entertainment Accessories Support'));
   for (const line of ['Soft toy, shark, 39 ¼ "', 'Soft toy, shark, 39 % "', 'Side table, black-brown, 21 5/8x215/8 "'])

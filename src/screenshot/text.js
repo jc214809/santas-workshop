@@ -17,6 +17,8 @@ const NOT_NAME = [
   /^more from\b|^(choose|select)\s[\p{L} ]{2,15}:/iu,
   // Store and payment furniture: fulfilment toggles, aisle, benefits, protection plans, badges.
   /\bpickup\b.*\bdelivery\b|\bsnap\b.*\beligible\b|\bebt\b|\blocated in aisle\b|\beveryday low price\b|^learn\b|\bbrowse all\b|\bshow more\b|\border within\b|\bcover this product\b|\bdaily cash\b|\bsold (&|and) shipped\b|\bamazon['’]s choice\b|\bperfect for gifting\b|\bcustomer favou?rite\b|\bconvenient returns\b|\bprice adjustment\b|^pay with\b|^all natural$|\bcollect\b.*\bpoints\b|\bfamily price\b|\bthru \d|\bcolou?r:|\bmy items\b|\bwithin \d+ hours\b|\bhow do you want\b|\bhear overview\b|\bsize:|\btrade-in\b|\bprice guarantee\b|\bexplore what\b|\bfree\s?(shipping|holiday returns|\d+-day returns)\b/i,
+  // A row of book formats ("Hardcover eBook Audiobook Large Print", "Paperback").
+  /^(\W*(hardcover|paperback|ebook|audiobook|large print|audio cd|nook book|board book|mass market|other formats?)\W*)+$/i,
   // A feature bullet: a short label, a colon, then a sentence ("Universal Smart Integration: Stream content from …").
   /^[\p{Lu}][\p{L} ]{2,30}:\s+\S+(\s+\p{Ll}+){2}/u,
   // A store line ("Pickup at Hilliard/Rome Rd", "Delivery to 43230").
@@ -72,7 +74,7 @@ const THRESHOLD_BEFORE = /\b(over|any|every|free|spend|orders?|=)\s*$/i;
 const THRESHOLD_AFTER = /^\s*(gift card|purchase|or more|\+|off\b)/i;
 // A promo banner's amounts ("Buy $150 in gift cards", "Earn a $200 statement credit", "$2.95 & $4.95 gifts") are
 // never the item's price.
-const PROMO_LINE = /\b(gift cards?|promo|statement credit|off your|sampler|gifts details|limited time only|earn an?|bonus|sponsored|try \d+ days)\b/i;
+const PROMO_LINE = /\b(gift cards?|promo|statement credit|off your|sampler|gifts details|limited time only|earn an?|bonus|sponsored|try \d+ days|stamps)\b/i;
 // A was price is cut to at least this share of it; a much smaller amount beside a price is a monthly payment in
 // the next column ("$139.99 $35.00").
 const MARKDOWN_FLOOR = 0.4;
