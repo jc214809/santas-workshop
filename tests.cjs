@@ -1832,6 +1832,13 @@ async function choicesShown() {
   for (const line of ['SAMBA OG shoes in collaboration with Coca-Cola.', '. one-of-a-kind candy experience.'])
     assert.ok(sentenceEnd.test(line), line);
   for (const line of ["Men's Running Shoes.", 'Gift Set of five, 3 lbs.']) assert.ok(!sentenceEnd.test(line), line);
+  // Desktop furniture is never a name; a menu counts "iPad" as capitalised; a size with a fraction is a title's.
+  const isNameLine = vm.runInContext('isNameLine', context);
+  for (const line of ['Hear overview and reviews 00:56', 'Actual Color: Mussel Gray', 'Most Orders Ship within 24 Hours', '5th gen Visit the Amazon Echo Store', 'Save 20% with Trade-In', 'Low Price Guarantee', 'Pack Size: Single', 'Collect 29 points with IKEA Family', 'IKEA Family price', 'How do you want your item', 'Explore what you can get', 'Black Friday savings thru 11/30', 'Columbus Morse My Items Account'])
+    assert.ok(!isNameLine(line), line);
+  assert.ok(vm.runInContext('isMenuLine', context)('Store Mac iPad iPhone Watch Vision AirPods TV & Home Entertainment Accessories Support'));
+  for (const line of ['Soft toy, shark, 39 ¼ "', 'Soft toy, shark, 39 % "', 'Side table, black-brown, 21 5/8x215/8 "'])
+    assert.ok(isNameLine(line), line);
   for (const [text, name, price] of storePages) {
     const found = context.test.parseScreenshotText(text);
     assert.equal(found.name, name, text.slice(0, 40));
@@ -2322,6 +2329,10 @@ async function choicesShown() {
   assert.equal(JSON.stringify(merged.prices), JSON.stringify(context.test.screenshotOptions(blockText).prices));
   assert.ok(merged.names.length <= 3);
   assert.equal(JSON.stringify(readOptions(blockText, '')), JSON.stringify(context.test.screenshotOptions(blockText)));
+  // A layout piece of a title the single block read whole gives way to the whole title.
+  const wholeBlock = 'Beats Solo 4 — On-Ear Wireless Headphones — Slate Blue\n$129.99\n';
+  const pieceLayout = 'Beats Solo 4 — On-Ear Wireless\n\n\nHeadphones — Slate Blue\n$129.99\n';
+  assert.equal(readOptions(wholeBlock, pieceLayout).names[0].text, 'Beats Solo 4 — On-Ear Wireless Headphones — Slate Blue');
   assert.notEqual(context.test.screenshotOptions(blockText).names[0]?.text, merged.names[0].text, 'the layout read changes the name');
   // A failed layout read gives no text, and the worker is still set back.
   const layoutSettings = [];

@@ -230,7 +230,11 @@ async function readLayout(worker, page) {
 function readOptions(text, layoutText) {
   const options = screenshotOptions(text);
   if (!layoutText) return options;
-  const names = screenshotOptions(layoutText).names;
+  // A layout name that is only a piece of a title the single block read whole ("Headphones — Slate Blue" of
+  // "Beats Solo 4 — On-Ear Wireless Headphones — Slate Blue") gives way to the whole one.
+  const whole = name =>
+    options.names.find(other => other.text.length > name.text.length && other.text.toLowerCase().includes(name.text.toLowerCase())) || name;
+  const names = screenshotOptions(layoutText).names.map(whole);
   const seen = new Set(names.map(name => name.text.toLowerCase()));
   const more = options.names.filter(name => !seen.has(name.text.toLowerCase()));
   return { ...options, names: [...names, ...more].slice(0, 3) };

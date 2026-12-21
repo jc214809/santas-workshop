@@ -16,14 +16,14 @@ const NOT_NAME = [
   // A series link or an option picker under the title ("More from the KALLAX series", "Choose cover: Grann black").
   /^more from\b|^(choose|select)\s[\p{L} ]{2,15}:/iu,
   // Store and payment furniture: fulfilment toggles, aisle, benefits, protection plans, badges.
-  /\bpickup\b.*\bdelivery\b|\bsnap\b.*\beligible\b|\bebt\b|\blocated in aisle\b|\beveryday low price\b|^learn\b|\bbrowse all\b|\bshow more\b|\border within\b|\bcover this product\b|\bdaily cash\b|\bsold (&|and) shipped\b|\bamazon['’]s choice\b|\bperfect for gifting\b|\bcustomer favou?rite\b|\bconvenient returns\b|\bprice adjustment\b|^pay with\b|^all natural$/i,
+  /\bpickup\b.*\bdelivery\b|\bsnap\b.*\beligible\b|\bebt\b|\blocated in aisle\b|\beveryday low price\b|^learn\b|\bbrowse all\b|\bshow more\b|\border within\b|\bcover this product\b|\bdaily cash\b|\bsold (&|and) shipped\b|\bamazon['’]s choice\b|\bperfect for gifting\b|\bcustomer favou?rite\b|\bconvenient returns\b|\bprice adjustment\b|^pay with\b|^all natural$|\bcollect\b.*\bpoints\b|\bfamily price\b|\bthru \d|\bcolou?r:|\bmy items\b|\bwithin \d+ hours\b|\bhow do you want\b|\bhear overview\b|\bsize:|\btrade-in\b|\bprice guarantee\b|\bexplore what\b/i,
   // A store line ("Pickup at Hilliard/Rome Rd", "Delivery to 43230").
   /^(pickup|pick up|delivery|delivering|ship(ping)?)\s(at|to|from)\b/i,
   // A nutrition strip ("Sugar Sodium SatFat Protein").
   /\b(sugar|sodium|protein|calories)\b.*\b(sodium|protein|sat ?fat|calories)\b/i,
   // A store picker ("In-Store Schnucks 11th Street Change").
   /^in-store\b.*\bchange\b/i,
-  /^visit the\b.*\bstore\b/i,
+  /\bvisit the\b.*\bstore\b/i,
   /\b(item|model|part|mfr|sku)\s*(#|number|:)/i,
   // A spec list ("Apple M5 Pro 18-Core CPU; 48GB Unified Memory; 1TB …") or a wrapped piece of one, with a ")"
   // that its line never opened ("Filament Fabrication)").
@@ -205,7 +205,7 @@ function isNameLine(line, continuation = false) {
   if (line.length < 30 && OCR_LABELS.test(line)) return false;
   if (isMenuLine(line) || (!continuation && isProse(line)) || BREADCRUMB.test(line) || SENTENCE.test(line)) return false;
   if (NOT_NAME.some(pattern => pattern.test(line))) return false;
-  if (!wordy(line)) return false;
+  if (!wordy(line) && !wordy(line.replace(DIMENSIONS, ' ').replace(/\s+/g, ' ').trim())) return false;
   const letters = (line.match(/\p{L}/gu) || []).length;
   if (continuation && /^\p{Lu}\p{Ll}{3,}$/u.test(line)) return !BADGE.test(line);
   // A wrapped line starting "with …" or "and …" carries on the title ("with (1) 2.0 Ah Battery, (1) 4.0 Ah").
@@ -225,8 +225,9 @@ function isNameLine(line, continuation = false) {
   return enough && /\p{L}{2,}[\s\S]*\s\p{L}{2,}/u.test(line);
 }
 
-// A size in inches: "57 7/8x57 5/8 \"", "31 1/2x11x41 3/4", "46 1/2x30 3/4\"".
-const DIMENSIONS = /\d+(\s\d\/\d+)?\s?(x\s?\d+(\s\d\/\d+)?)+\s?["”]?/g;
+// A size in inches: "57 7/8x57 5/8 \"", "31 1/2x11x41 3/4", "46 1/2x30 3/4\"", or one length with its inch mark
+// ("39 ¼ \"", which OCR reads "39 % \"").
+const DIMENSIONS = /\d+(\s\d\/\d+)?\s?(x\s?\d+(\s\d\/\d+)?)+\s?["”]?|\d+\s?([¼½¾⅛⅜⅝⅞%]|\s\d\/\d+)\s?["”]/g;
 
 // OCR of a photo comes out as short scraps ("o Uo py Ev", "CoosScooC OQ mmm"): most of a name's words are real.
 function wordy(line) {
@@ -263,7 +264,8 @@ function isMenuLine(line) {
   // A title in capitals has a size in it ("YETI RAMBLER 64-OZ. BOTTLE"); a menu doesn't.
   const sized = /\d\s?-?\s?(oz|0z|in|ft|pc|pk|ct|lbs?|qt|gal|ml)\b/i.test(line);
   if (words.length >= MENU_WORDS && !sized && (line.match(/\p{Lu}/gu) || []).length >= letters * 0.8) return true;
-  const capitalised = words.filter(word => /^[\p{Lu}&]/u.test(word)).length;
+  // "iPad" and "iPhone" count as capitalised in a menu ("Store Mac iPad iPhone Watch …").
+  const capitalised = words.filter(word => /^[\p{Lu}&]|^i\p{Lu}/u.test(word)).length;
   if (words.length >= TITLE_MENU_WORDS && capitalised === words.length && !/[\d()]|\s[-–—]\s/.test(line))
     return true;
   // Several departments, or fewer with one said twice ("Deals YourPicks New Black Friday Deals …").
