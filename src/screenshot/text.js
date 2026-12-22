@@ -42,7 +42,7 @@ const BREADCRUMB = /\s[>›»]\s|\s\/\s|(\s\[\p{L}.*){2}/u;
 const TRAILING_SCRAP = /\s+(\S{0,2}[<>[\]{}()|]\S{0,2}|(?!(?:pk|ct|lbs?|ft|qt|pcs?)$)[b-df-hj-np-tv-xz]{1,3})$/;
 // A description sentence: one sentence ends and another starts, or it asks a question. A unit ("3 lbs. Total")
 // isn't a sentence's end.
-const SENTENCE = /\b(?!(?:lbs|pcs|oz|pk|ct|qt|gal|in|ft|vol|approx)\.)\p{L}\p{Ll}{2,}[.!] \p{Lu}|\?/u;
+const SENTENCE = /\b(?!(?:lbs|pcs|oz|pk|ct|qt|gal|in|ft|vol|approx)\.)\p{L}\p{Ll}{2,}[.!] \p{Lu}/u;
 // A line ending a sentence: 5+ words ("… in collaboration with Coca-Cola.") or the lowercase end of a wrapped one
 // (". one-of-a-kind candy experience."). Not a unit ("Set, 3 lbs.") or a title OCR put a "." after ("Men's Running
 // Shoes.").
@@ -84,6 +84,8 @@ const MARKDOWN_FLOOR = 0.4;
 const CAROUSEL_ROW = 4;
 // What's saved is on the was price's line or at most this many lines under it.
 const SAVE_LINES = 2;
+// A line OCR made of an icon between a title's lines (". [1] .", "\"n") is at most this long, with no two letters.
+const SPECK_LENGTH = 8;
 // "Pay in 4 interest-free payments of $6.25", "or 4 payments of $24.94 with Afterpay".
 const INSTALMENT = /\b(\d)\s*(?:interest[- ]free\s+)?payments?\s+of\s*$/i;
 const INSTALMENT_ANY = /\bpayments?\s+of\s*$|\/\s?mo\b|\bper month\b/i;
@@ -238,7 +240,7 @@ function isNameLine(line, continuation = false) {
   // A box set's titles go on " / " after its first line ("The Hobbit / The" / "Fellowship of the Ring /"); a breadcrumb
   // never carries a title on.
   const crumb = continuation ? BREADCRUMB.test(line.replace(/\s\/(\s|$)/g, ' ')) : BREADCRUMB.test(line);
-  if (isMenuLine(line) || (!continuation && isProse(line)) || crumb || SENTENCE.test(line)) return false;
+  if (isMenuLine(line) || (!continuation && isProse(line)) || crumb || SENTENCE.test(line) || question(line)) return false;
   // A title starts with a capital, a digit or a brand in lower case before a capitalised word ("adidas Samba OG");
   // a wrapped description's line starts with two lower-case words and runs on ("compartments to organize, store,
   // and transport pieces"). A short line of them is a label ("days hours mins secs" over a countdown).
@@ -262,6 +264,16 @@ function isNameLine(line, continuation = false) {
   const tidy = (line.match(/[\p{L}\p{N}]/gu) || []).length >= marks.length * 0.9;
   const enough = letters >= (tidy ? marks.length : line.length) * 0.6;
   return enough && /\p{L}{2,}[\s\S]*\s\p{L}{2,}/u.test(line);
+}
+
+// A question is page talk ("Is this right?", "Need a gift sooner? Send …"), unless it's a title's first part in title
+// case with more after it ("Is This a Plum? A Peek-Through Picture Book").
+function question(line) {
+  const at = line.indexOf('?');
+  if (at < 0) return false;
+  const words = line.slice(0, at).split(' ').filter(word => /\p{L}{2,}/u.test(word) && !SHORT_WORDS.test(word));
+  const titled = words.length > 0 && words.every(word => /^\p{Lu}/u.test(word));
+  return !(titled && /\?\s+\p{Lu}/u.test(line));
 }
 
 // A size in inches: "57 7/8x57 5/8 \"", "31 1/2x11x41 3/4", "46 1/2x30 3/4\"", or one length with its inch mark
@@ -356,8 +368,12 @@ function joinBrokenNames(lines, rawLines) {
     if (!isNameLine(joined[i])) continue;
     const next = nextText(i);
     if (next < 0) break;
-    if (/\p{L}-$/u.test(rawLines[i].trim()) && next - i <= 2 && /^\p{L}/u.test(joined[next])) {
-      joined[next] = joined[i] + '-' + joined[next];
+    // A word hyphenated at the line's end goes on in the next text line, maybe past the price alone on a line of its
+    // own in the column beside it ("Is This a Plum? A Peek-" / "$19.99" / "Through Picture Book").
+    const lonePrice = new RegExp('^\\s*' + AMOUNT.source + '\\s*$').test(rawLines[next] || '');
+    const rest = lonePrice && nextText(next) - next <= 2 ? nextText(next) : next;
+    if (/\p{L}-$/u.test(rawLines[i].trim()) && next - i <= 2 && rest > 0 && /^\p{L}/u.test(joined[rest])) {
+      joined[rest] = joined[i] + '-' + joined[rest];
       joined[i] = '';
     } else if (FORMAT_TAIL.test(rawLines[i] || '') && amounts(rawLines[next]).length === 1) {
       // A bookstore's format and price sit in a column beside the title ("Whale Harbor (2026 B&N   Hardcover" /
@@ -480,7 +496,7 @@ function nameOptions(lines, rawLines, skipUntil = -1, mainPrice = -1) {
       return lines[index].toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).every(word => said.has(word));
     };
     // A speck OCR read between a title's lines ("\"n") doesn't end it. A short price ("$95") isn't a speck.
-    const speck = index => (rawLines[index] || '').trim().length > 0 && (rawLines[index] || '').trim().length <= 3 &&
+    const speck = index => (rawLines[index] || '').trim().length > 0 && (rawLines[index] || '').trim().length <= SPECK_LENGTH &&
       !/[$€£]\s?\d/.test(rawLines[index] || '') &&
       !/\p{L}{2}/u.test(lines[index] || '');
     // After a colon a subtitle follows, and it may repeat the title's words ("… Boxed Set:" / "The Hobbit / The").

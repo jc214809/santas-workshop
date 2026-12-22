@@ -2546,6 +2546,18 @@ async function choicesShown() {
     context.test.screenshotOptions('Dell Pro 7 Backpack\nEstimated Value $84.99\n$79.99\nSave $5.00\n').prices.filter(price => price.value === 79.99).length,
     1
   );
+  // A question is page talk, unless it's a title-case first part with more after it ("Is This a Plum? A Peek-…").
+  assert.ok(isNameLine('Is This a Plum? A Peek-Through Picture Book'));
+  for (const line of ['Need a gift sooner? Send an Amazon Gift Card', 'This isn’t your usual address. Is this right?', 'Does it have a headphone jack?'])
+    assert.ok(!isNameLine(line), line);
+  // A word hyphenated at a line's end goes on past the price alone in the column beside it, and an icon read as a
+  // short line with no letters (". [1] .") doesn't end the title.
+  assert.equal(
+    context.test.screenshotOptions(
+      "Is This a Plum? A Peek-\n$19.99\nThrough Picture Book\n. [1] .\n(2026 B&N Children's Gift\nBook of the Year)\nBy Dan Ojari\n"
+    ).names[0].text,
+    "Is This a Plum? A Peek-Through Picture Book 2026 B&N Children's Gift Book of the Year)"
+  );
   // A checkout step ("Step 2 of 3") is page furniture.
   assert.ok(!isNameLine('Customize your accessory Step2of3'));
   // A failed layout read gives no text, and the worker is still set back.
