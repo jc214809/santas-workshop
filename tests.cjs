@@ -2532,6 +2532,20 @@ async function choicesShown() {
   // A store's urgent call before a title on its line ("Better Hurry!") is dropped; the title is a name.
   assert.equal(vm.runInContext('cleanOcrLine', context)("Better Hurry! Women's Petite Max 600 Down Long Maxi"), "Women's Petite Max 600 Down Long Maxi");
   assert.ok(isNameLine(vm.runInContext('cleanOcrLine', context)("Better Hurry! Women's Petite Max 600 Down Long Maxi")));
+  // A menu bar with dropdown carets as read ("… ~ Computers & Accessories ~~ Services v Support ~") is no title.
+  assert.equal(
+    context.test.screenshotOptions(
+      'Artificial Intelligence IT Infrastructure ~ Computers & Accessories ~~ Services v Support ~\n\nDell Pro 7 EcoLoop Slim Backpack 16 - CP7625S\n4.4 (153)\n'
+    ).names[0].text,
+    'Dell Pro 7 EcoLoop Slim Backpack 16 - CP7625S'
+  );
+  // A was price with what's saved under it, when the price itself wasn't read: the difference is offered first;
+  // a price on the page that equals it isn't offered twice, and a price that was read still leads.
+  assert.equal(context.test.screenshotOptions('Dell Pro 7 Backpack\nEstimated Value $84.99\nSave $5.00\n').prices[0].value, 79.99);
+  assert.equal(
+    context.test.screenshotOptions('Dell Pro 7 Backpack\nEstimated Value $84.99\n$79.99\nSave $5.00\n').prices.filter(price => price.value === 79.99).length,
+    1
+  );
   // A checkout step ("Step 2 of 3") is page furniture.
   assert.ok(!isNameLine('Customize your accessory Step2of3'));
   // A failed layout read gives no text, and the worker is still set back.

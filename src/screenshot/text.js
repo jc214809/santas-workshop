@@ -82,6 +82,8 @@ const PROMO_LINE = /\b(gift cards?|promo|statement credit|off your|sampler|gifts
 const MARKDOWN_FLOOR = 0.4;
 // A row of this many prices is a carousel of other products.
 const CAROUSEL_ROW = 4;
+// What's saved is on the was price's line or at most this many lines under it.
+const SAVE_LINES = 2;
 // "Pay in 4 interest-free payments of $6.25", "or 4 payments of $24.94 with Afterpay".
 const INSTALMENT = /\b(\d)\s*(?:interest[- ]free\s+)?payments?\s+of\s*$/i;
 const INSTALMENT_ANY = /\bpayments?\s+of\s*$|\/\s?mo\b|\bper month\b/i;
@@ -113,6 +115,9 @@ const PROSE_WORDS = 9;
 // A feature list's bullet, as OCR reads it ("+ Each image carefully selected …", "• Immersive Sound: …"): the line is
 // about the item, not its title. Not "»", an order page's icon before its item ("» Plush Reindeer Slippers …").
 const FEATURE_BULLET = /^\s*[•·*+▪●◦]\s+\S/;
+// A menu bar's dropdown carets, as read ("… Infrastructure ~ Computers & Accessories ~~ Services v Support ~"): two
+// or more between words. Cleaning cuts a line at " ~~ ", so this is checked on the line as read.
+const DROPDOWN_MENU = /(\s(~~?|v|∨|⌄)\s.*){2}/;
 // A wrapped description line has at least this many words.
 const DESCRIPTION_WORDS = 5;
 // A store's badge under a title ("Doorbuster") isn't the title's last word.
@@ -434,6 +439,7 @@ function nameOptions(lines, rawLines, skipUntil = -1, mainPrice = -1) {
     isNameLine(lines[index] || '', continuation) &&
     !/[$€£]\s?\d|^\s*[<«‹]\s/.test(rawLines[index] || '') &&
     !FEATURE_BULLET.test(rawLines[index] || '') &&
+    !DROPDOWN_MENU.test(rawLines[index] || '') &&
     !SENTENCE_END.test(rawLines[index] || '');
   // How the line before goes on: not after a finished sentence, and more loosely after a line left open.
   const continues = index => {
@@ -575,6 +581,8 @@ function priceOptions(rawLines, amountOf) {
     prices.push({ value, line, f: features });
   };
   const wholes = [];
+  const wasPrices = [];
+  const savings = [];
   // A phone shot starts with the status bar's clock ("12:58"); an amount in the app's header just under it is the
   // cart's total ("$199.81" under the cart icon).
   const phone = /^\s*\d{1,2}:\d{2}\b/.test(rawLines[0] || '');
@@ -626,6 +634,8 @@ function priceOptions(rawLines, amountOf) {
       ]);
       const count = before.match(INSTALMENT)?.[1];
       if (count && validAmount(value)) wholes.push({ value: Math.round(value * count * 100) / 100 });
+      if (was && validAmount(value)) wasPrices.push({ value, line });
+      if (/\bsave\s*$/i.test(before) && validAmount(value)) savings.push({ value, line });
       firstOnPage = false;
       // The price after a was price is the line's first live one.
       if (!was) onLine++;
@@ -635,6 +645,14 @@ function priceOptions(rawLines, amountOf) {
   for (const whole of wholes)
     if (!prices.some(price => Math.abs(price.value - whole.value) <= Math.max(0.05, whole.value * 0.01)))
       add(whole.value, -1, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  // A was price with what's saved just under it ("Estimated Value $84.99" / "Save $5.00", Dell) when OCR missed the
+  // price itself: the difference is offered (`add` skips it when the page already shows it).
+  for (const was of wasPrices)
+    for (const saved of savings) {
+      const value = Math.round((was.value - saved.value) * 100) / 100;
+      if (saved.line < was.line || saved.line - was.line > SAVE_LINES || value < was.value * MARKDOWN_FLOOR) continue;
+      add(value, was.line, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    }
   markPickedVariant(rawLines, prices, amountOf);
   const largest = Math.max(0, ...prices.map(price => price.value));
   for (const price of prices) price.f[5] = price.value === largest ? 1 : 0;
