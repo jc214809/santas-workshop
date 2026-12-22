@@ -2258,6 +2258,75 @@ async function choicesShown() {
   const lowData = { blocks: [{ paragraphs: [{ lines: [{ text: 'Dell Mouse\n', words: [titleWord] }, { text: '$5999\n', words: [lowWord] }] }] }] };
   assert.equal(await withUnreadPrices(unreadWorker, unreadPage, lowData, 30, 'Dell Mouse\n$59.99\n'), 'Dell Mouse\n$59.99\n');
 
+  // A price OCR garbled with low confidence (Barnes & Noble's "$78.00" read "800" beside a phone title) is read again
+  // in its box as a block; a whole price found there takes the word's place, so the line count stays.
+  const withGarbledPrices = vm.runInContext('withGarbledPrices', context);
+  const garbledWord = { text: '800', confidence: 16, bbox: { x0: 100, y0: 30, x1: 150, y1: 80 }, line: 'of the Rings Boxed Set: 800\n' };
+  const garbledData = words => ({ blocks: [{ paragraphs: [{ lines: [{ text: garbledWord.line, words }] }] }] });
+  const garbledWorker = {
+    async setParameters(parameters) {
+      settings.push(parameters);
+    },
+    recognize: async () => ({ data: { text: '(Paperback)\n$78.00\n' } }),
+  };
+  const garbledText = 'The Hobbit and The Lord\nof the Rings Boxed Set: 800\nThe Hobbit\n';
+  settings.length = 0;
+  assert.equal(
+    await withGarbledPrices(garbledWorker, unreadPage, garbledData([garbledWord]), garbledText),
+    'The Hobbit and The Lord\nof the Rings Boxed Set: $78.00\nThe Hobbit\n'
+  );
+  assert.equal(settings.at(-1).tessedit_char_whitelist, '', 'the worker is set back to its defaults');
+  // A confident word, or a low-confidence word that isn't digit-like, isn't read again.
+  assert.equal(await withGarbledPrices(garbledWorker, unreadPage, garbledData([{ ...garbledWord, confidence: 90 }]), garbledText), garbledText);
+  assert.equal(await withGarbledPrices(garbledWorker, unreadPage, garbledData([{ ...garbledWord, text: 'Set:' }]), garbledText), garbledText);
+  // A read with no whole price (no cents) changes nothing.
+  garbledWorker.recognize = async () => ({ data: { text: '(Paperback)\n$78\n' } });
+  assert.equal(await withGarbledPrices(garbledWorker, unreadPage, garbledData([garbledWord]), garbledText), garbledText);
+
+  // A price on a light coloured badge with dark text (Kroger's and Publix's yellow, lost on the grey copy) is found
+  // in colour and read on its own; a button with white text on a dark colour isn't a badge.
+  const badgeImage = (fill, textColour) => {
+    const width = 200;
+    const height = 100;
+    const data = new Uint8ClampedArray(width * height * 4).fill(255);
+    const set = (x, y, [red, green, blue]) => data.set([red, green, blue, 255], (y * width + x) * 4);
+    for (let y = 20; y <= 60; y++)
+      for (let x = 20; x <= 120; x++) set(x, y, x >= 40 && x <= 100 && y >= 28 && y <= 52 && x % 4 < 2 ? textColour : fill);
+    return { width, height, data };
+  };
+  const badgeBoxes = vm.runInContext('badgeBoxes', context);
+  const yellowBadge = badgeImage([245, 215, 40], [30, 30, 30]);
+  assert.equal(JSON.stringify(badgeBoxes(yellowBadge, 30)), JSON.stringify([{ x0: 20, y0: 20, x1: 120, y1: 60 }]));
+  assert.equal(badgeBoxes(badgeImage([40, 90, 200], [255, 255, 255]), 30).length, 0, 'a blue button');
+  assert.equal(badgeBoxes(yellowBadge, 60).length, 0, 'shorter than a text line');
+  // Digits as tall as the badge cut its colour into pieces side by side: they are one badge.
+  const cutBadge = badgeImage([245, 215, 40], [30, 30, 30]);
+  for (let y = 20; y <= 60; y++) for (let x = 60; x <= 63; x++) cutBadge.data.set([30, 30, 30, 255], (y * 200 + x) * 4);
+  assert.equal(JSON.stringify(badgeBoxes(cutBadge, 30)), JSON.stringify([{ x0: 20, y0: 20, x1: 120, y1: 60 }]));
+  const withBadgePrices = vm.runInContext('withBadgePrices', context);
+  const badgeCanvas = { width: 200, height: 100, getContext: () => ({ getImageData: () => yellowBadge }) };
+  const createElement = context.document.createElement;
+  context.document.createElement = () => ({ getContext: () => ({ drawImage() {} }) });
+  const badgeTitle = { text: 'Breasts', confidence: 95, bbox: { x0: 20, y0: 2, x1: 120, y1: 16 }, line: 'Chicken Breasts\n' };
+  const badgeData = { blocks: [{ paragraphs: [{ lines: [{ text: 'Chicken Breasts\n', words: [badgeTitle] }] }] }] };
+  const badgeWorker = { ...garbledWorker, recognize: async () => ({ data: { text: '$9.99\n' } }) };
+  settings.length = 0;
+  assert.equal(await withBadgePrices(badgeWorker, badgeCanvas, badgeData, 30, 'Chicken Breasts\n$3.33/lb\n'), 'Chicken Breasts\n$9.99\n$3.33/lb\n');
+  assert.equal(settings[0].tessedit_char_whitelist, '$.,0123456789');
+  assert.equal(settings.at(-1).tessedit_char_whitelist, '', 'the worker is set back to its defaults');
+  // On a page read at twice the size, word boxes are halved to match the colour image.
+  const doubled = { ...badgeTitle, bbox: { x0: 40, y0: 50, x1: 240, y1: 70 } };
+  const doubledData = { blocks: [{ paragraphs: [{ lines: [{ text: 'Chicken Breasts\n', words: [doubled] }] }] }] };
+  assert.equal(await withBadgePrices(badgeWorker, badgeCanvas, doubledData, 60, 'Chicken Breasts\nCompare\n', 2), 'Chicken Breasts\n$9.99\nCompare\n');
+  // A read that isn't a whole "$" price, or a badge OCR already read as a price, adds nothing.
+  badgeWorker.recognize = async () => ({ data: { text: 'See eligible items\n' } });
+  assert.equal(await withBadgePrices(badgeWorker, badgeCanvas, badgeData, 30, 'Chicken Breasts\n'), 'Chicken Breasts\n');
+  badgeWorker.recognize = async () => ({ data: { text: '$9.99\n' } });
+  const readBadge = { text: '$9.99', confidence: 90, bbox: { x0: 30, y0: 25, x1: 110, y1: 55 }, line: '$9.99\n' };
+  const readData = { blocks: [{ paragraphs: [{ lines: [{ text: 'Chicken Breasts\n', words: [badgeTitle] }, { text: '$9.99\n', words: [readBadge] }] }] }] };
+  assert.equal(await withBadgePrices(badgeWorker, badgeCanvas, readData, 30, 'Chicken Breasts\n$9.99\n'), 'Chicken Breasts\n$9.99\n');
+  context.document.createElement = createElement;
+
 
   // Photos: http(s) links, or an inline JPEG that fits a cell; nothing else.
   const jpeg = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
@@ -2381,6 +2450,8 @@ async function choicesShown() {
   assert.equal(JSON.stringify(merged.prices), JSON.stringify(context.test.screenshotOptions(blockText).prices));
   assert.ok(merged.names.length <= 3);
   assert.equal(JSON.stringify(readOptions(blockText, '')), JSON.stringify(context.test.screenshotOptions(blockText)));
+  // When the single block found no price at all, the layout read's prices are used (Disney's red sale price).
+  assert.equal(readOptions('Minnie Mouse Ear Headband\n4.3 (9)\n', 'Minnie Mouse Ear Headband\n$3899 $23.39\n').prices[0].value, 23.39);
   // A piece of the bookmarks bar that the layout read split off is no name.
   const barBlock = 'Item page\nshop.example.com/p/tech-helix-short-sleeve\nFamily Photos | Home Server Notes... Garden Planner Weekly Budget Recipes... Maps Music Travel All Bookmarks\nTech Helix Short Sleeve Shirt\n$35.00\n';
   const barLayout = 'Family Photos Home Server Garden Planner Weekly Budget\n\nSign in\n\nTech Helix Short Sleeve Shirt\n$35.00\n';
@@ -2458,6 +2529,9 @@ async function choicesShown() {
     context.test.screenshotOptions('Only at Apple\n\nBelkin BoostCharge Slim\n\nMagnetic Power Bank 5K with\n\nStand\n\n$49.95\n').names[0].text,
     'Belkin BoostCharge Slim Magnetic Power Bank 5K with Stand'
   );
+  // A store's urgent call before a title on its line ("Better Hurry!") is dropped; the title is a name.
+  assert.equal(vm.runInContext('cleanOcrLine', context)("Better Hurry! Women's Petite Max 600 Down Long Maxi"), "Women's Petite Max 600 Down Long Maxi");
+  assert.ok(isNameLine(vm.runInContext('cleanOcrLine', context)("Better Hurry! Women's Petite Max 600 Down Long Maxi")));
   // A checkout step ("Step 2 of 3") is page furniture.
   assert.ok(!isNameLine('Customize your accessory Step2of3'));
   // A failed layout read gives no text, and the worker is still set back.

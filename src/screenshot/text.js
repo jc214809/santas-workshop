@@ -196,10 +196,14 @@ function amountReader(raw) {
   };
 }
 
+// A store's urgent call before a title on the same line ("Better Hurry! Women's Petite Max 600 Down Long Maxi"): up to
+// three words ending in "!", then a capital.
+const URGENT_LEAD = /^(?:[\p{L}'’]+\s){0,2}[\p{L}'’]+!\s+(?=\p{Lu})/u;
 // Collapses spaces and trims OCR noise (bullets, stray symbols) from both ends of a line. A trailing star rating
 // goes, and so does a right-hand column after a wide gap OCR marks "~~" ("… to ~~ Paperback").
 const cleanOcrLine = line =>
   withoutLeadingScraps(line.replace(/\s+/g, ' ').trim())
+    .replace(URGENT_LEAD, '')
     .replace(/\s~~\s.*$/, '')
     .replace(TRAILING_RATING, '')
     .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N})\]”"']+$/gu, '')

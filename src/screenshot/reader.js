@@ -200,6 +200,13 @@ async function recognizeScreenshot(worker, file, isCurrent) {
       return before;
     });
   }
+  if (canvas && isCurrent()) {
+    const before = text;
+    text = await withBadgePrices(worker, canvas, result?.data, lineHeight(result?.data), text, scaled ? 2 : 1).catch(error => {
+      console.warn('Badge prices couldn’t be read', error);
+      return before;
+    });
+  }
   // Layout is read at full size even when small text was enlarged: on the enlarged page it found 15 of 29
   // new-desktop titles, not 14, for 33 s a shot instead of 27 s.
   const layoutText = canvas && canvas.width > canvas.height && isCurrent() ? await readLayout(worker, ink || canvas) : '';
@@ -209,6 +216,15 @@ async function recognizeScreenshot(worker, file, isCurrent) {
     .map(({ bbox }) => ({ x0: bbox.x0 / scale, y0: bbox.y0 / scale, x1: bbox.x1 / scale, y1: bbox.y1 / scale }));
   // A tall (phone) page has no layout read; its names come from the text without a side column's tails.
   const nameText = layoutText ? '' : withoutColumnTails(result?.data, text);
+  // After the side column is cut (it finds lines as read): a garbled price is put right in its line, which keeps
+  // the line count, so nameText still lines up.
+  if (page && isCurrent()) {
+    const before = text;
+    text = await withGarbledPrices(worker, page, result?.data, text).catch(error => {
+      console.warn('Garbled prices couldn’t be read', error);
+      return before;
+    });
+  }
   return { canvas, result, scaled, text, layoutText, nameText, textBoxes };
 }
 
@@ -290,6 +306,9 @@ function withoutColumnTails(data, text) {
 function readOptions(text, layoutText, nameText) {
   const options = screenshotOptions(text, nameText);
   if (!layoutText) return options;
+  // Prices come from the single block (the layout read splits big prices), unless it found none: Disney's red sale
+  // price on a grey panel ("$38.99 $23.39") was read only by the layout.
+  const prices = options.prices.length ? options.prices : screenshotOptions(layoutText).prices;
   // A layout name that is only a piece of a title the single block read whole ("Headphones — Slate Blue" of
   // "Beats Solo 4 — On-Ear Wireless Headphones — Slate Blue") gives way to the whole one.
   const whole = name =>
@@ -308,7 +327,7 @@ function readOptions(text, layoutText, nameText) {
   const names = screenshotOptions(layoutText).names.filter(name => !inBar(name)).map(whole);
   const seen = new Set(names.map(name => name.text.toLowerCase()));
   const more = options.names.filter(name => !seen.has(name.text.toLowerCase()));
-  return { ...options, names: [...names, ...more].slice(0, 3) };
+  return { ...options, prices, names: [...names, ...more].slice(0, 3) };
 }
 
 function screenshotPhotos(canvas, textBoxes = []) {

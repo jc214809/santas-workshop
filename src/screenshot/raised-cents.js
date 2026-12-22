@@ -382,3 +382,45 @@ async function withUnreadPrices(worker, page, data, lineHeight, text) {
   }
   return fixed;
 }
+
+// A price OCR garbled with low confidence ("$78.00" read "800", "$9.99" read "soo" in Barnes & Noble's column beside
+// a phone title, its box run together with "(Paperback)" above): the word's box is read again on its own as a block,
+// and a whole price found there ("$78.00") takes the word's place in its line, so the line count stays.
+const GARBLED_MAX_CONFIDENCE = 40;
+const GARBLED_MAX_WORDS = 4;
+// Only digits and the letters OCR makes of them (3+ marks), maybe a "$" and cents: no word.
+const GARBLED_PRICE = /^[$Ss§]?[\dOoQSsBgl]{2,5}(?:[.,:][\dOo]{2})?$/;
+const WHOLE_PRICE = /\$\d{1,4}[.,]\d{2}(?!\d)/g;
+
+function garbledPriceWords(words) {
+  return words
+    .filter(word => word.confidence < GARBLED_MAX_CONFIDENCE && (word.text || '').trim().length >= 3)
+    .filter(word => GARBLED_PRICE.test(word.text.trim()))
+    .sort((a, b) => b.bbox.y1 - b.bbox.y0 - (a.bbox.y1 - a.bbox.y0))
+    .slice(0, GARBLED_MAX_WORDS);
+}
+
+async function withGarbledPrices(worker, page, data, text) {
+  if (!page?.getContext || !worker?.setParameters) return text;
+  const words = garbledPriceWords(ocrWords(data));
+  if (!words.length) return text;
+  const image = { width: page.width, height: page.height };
+  let fixed = text;
+  try {
+    await worker.setParameters({ tessedit_pageseg_mode: '6' });
+    for (const word of words) {
+      const read = String((await worker.recognize(page, { rectangle: padded(word.bbox, image, 6) }))?.data?.text || '');
+      const price = read.match(WHOLE_PRICE)?.pop();
+      if (!price) continue;
+      const line = word.line.replace(/\n$/, '');
+      const at = fixed.indexOf(line);
+      const inLine = line.lastIndexOf(word.text);
+      if (at < 0 || inLine < 0) continue;
+      const changed = line.slice(0, inLine) + price.replace(',', '.') + line.slice(inLine + word.text.length);
+      fixed = fixed.slice(0, at) + changed + fixed.slice(at + line.length);
+    }
+  } finally {
+    await worker.setParameters(OCR_DEFAULTS);
+  }
+  return fixed;
+}
