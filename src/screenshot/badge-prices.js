@@ -110,7 +110,10 @@ function badgeTones(image, box) {
     for (let x = box.x0; x <= box.x1; x++) {
       const at = (y * image.width + x) * 4;
       const brightness = 0.3 * data[at] + 0.59 * data[at + 1] + 0.11 * data[at + 2];
-      if (Math.max(data[at], data[at + 1], data[at + 2]) - Math.min(data[at], data[at + 1], data[at + 2]) >= BADGE_SATURATION) {
+      if (
+        Math.max(data[at], data[at + 1], data[at + 2]) - Math.min(data[at], data[at + 1], data[at + 2]) >=
+        BADGE_SATURATION
+      ) {
         fill += brightness;
         fillCount++;
       } else {
@@ -156,11 +159,19 @@ async function withBadgePrices(worker, canvas, data, lineHeight, text, scale = 1
       if (!BADGE_PRICE.test(price)) continue;
       const height = box.y1 - box.y0;
       const above = words
-        .filter(word => word.box.y1 <= box.y0 + height / 2 && word.box.x1 >= box.x0 - height * 4 && word.box.x0 <= box.x1 + height * 4)
+        .filter(
+          word =>
+            word.box.y1 <= box.y0 + height / 2 &&
+            word.box.x1 >= box.x0 - height * 4 &&
+            word.box.x0 <= box.x1 + height * 4
+        )
         .sort((a, b) => b.box.y1 - a.box.y1)[0];
       const line = above?.line.replace(/\n$/, '');
       const at = line ? fixed.indexOf(line) : -1;
-      fixed = at < 0 ? `${fixed.replace(/\n?$/, '\n')}${price}\n` : `${fixed.slice(0, at + line.length)}\n${price}${fixed.slice(at + line.length)}`;
+      fixed =
+        at < 0
+          ? `${fixed.replace(/\n?$/, '\n')}${price}\n`
+          : `${fixed.slice(0, at + line.length)}\n${price}${fixed.slice(at + line.length)}`;
     }
   } finally {
     await worker.setParameters(OCR_DEFAULTS);
