@@ -59,8 +59,10 @@ function raisedPriceBoxes(image, words, lineHeight) {
 // A number before a fraction is a size, and one before "Ratings" or "sold" a count, not a price: Disney's
 // "Cinderella Plush Doll – 14 1/2\"", whose small raised numerator looks like raised cents, became "$1412.11", and
 // Chewy's "8687 Ratings" beside the stars "$384.86". A rating before its review count ("47 (13)") became "$8.47".
+// A size with its inch mark after a title's dash ("Cinderella Singing Doll — 11\"") became "$1.11".
 function sizeOrCount(word) {
   const text = word.text.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (/^\d{1,3}["”″]$/.test(word.text.trim()) && new RegExp(`\\s[-–—]\\s+${text}`).test(word.line)) return true;
   return new RegExp(`(^|\\s)${text}\\s+(\\d\\/\\d|\\(\\d[\\d,]*\\)|(ratings?|reviews?|answered|questions?|sold|bought)\\b)`, 'i').test(word.line);
 }
 

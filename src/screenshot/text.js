@@ -21,6 +21,8 @@ const NOT_NAME = [
   /^(\W*(hardcover|paperback|ebook|audiobook|large print|audio cd|nook book|board book|mass market|other formats?)\W*)+$/i,
   // A feature bullet: a short label, a colon, then a sentence ("Universal Smart Integration: Stream content from …").
   /^[\p{Lu}][\p{L} ]{2,30}:\s+\S+(\s+\p{Ll}+){2}/u,
+  // A checkout step ("Customize your accessory Step 2 of 3").
+  /\bstep\s?\d+\s?of\s?\d+\b/i,
   // A store line ("Pickup at Hilliard/Rome Rd", "Delivery to 43230").
   /^(pickup|pick up|delivery|delivering|ship(ping)?)\s(at|to|from)\b/i,
   // A nutrition strip ("Sugar Sodium SatFat Protein").
@@ -108,6 +110,11 @@ const DEPARTMENTS =
 const DEPARTMENT_WORDS = 4;
 // A description runs on in lower case: at least this many words, half of them starting lower case.
 const PROSE_WORDS = 9;
+// A feature list's bullet, as OCR reads it ("+ Each image carefully selected …", "• Immersive Sound: …"): the line is
+// about the item, not its title. Not "»", an order page's icon before its item ("» Plush Reindeer Slippers …").
+const FEATURE_BULLET = /^\s*[•·*+▪●◦]\s+\S/;
+// A wrapped description line has at least this many words.
+const DESCRIPTION_WORDS = 5;
 // A store's badge under a title ("Doorbuster") isn't the title's last word.
 const BADGE = /^(doorbuster|bestseller|exclusive|clearance|sale|new|limited|trending|popular)$/i;
 // A phone app's header (search bar, cart total) fills the lines up to this one under the status bar.
@@ -223,6 +230,10 @@ function isNameLine(line, continuation = false) {
   // never carries a title on.
   const crumb = continuation ? BREADCRUMB.test(line.replace(/\s\/(\s|$)/g, ' ')) : BREADCRUMB.test(line);
   if (isMenuLine(line) || (!continuation && isProse(line)) || crumb || SENTENCE.test(line)) return false;
+  // A title starts with a capital, a digit or a brand in lower case before a capitalised word ("adidas Samba OG");
+  // a wrapped description's line starts with two lower-case words and runs on ("compartments to organize, store,
+  // and transport pieces"). A short line of them is a label ("days hours mins secs" over a countdown).
+  if (!continuation && /^\p{Ll}{3,}\W*\s\p{Ll}/u.test(line) && line.split(' ').length >= DESCRIPTION_WORDS) return false;
   if (NOT_NAME.some(pattern => pattern.test(line))) return false;
   if (!wordy(line) && !wordy(line.replace(DIMENSIONS, ' ').replace(/\s+/g, ' ').trim())) return false;
   const letters = (line.match(/\p{L}/gu) || []).length;
@@ -296,6 +307,9 @@ function isMenuLine(line) {
   for (const word of words.map(word => word.toLowerCase().replace(/[^\p{L}]/gu, '')))
     if (word.length >= 3 && !SHORT_WORDS.test(word) && word !== 'the') counts[word] = (counts[word] || 0) + 1;
   const repeated = Object.values(counts).filter(count => count > 1);
+  // A bar is names in capitals ("Williams Sonoma Home WS Business to Business"); a title may say its words twice,
+  // joined by commas or "for", "with", "and" ("Sound Bar for TV, 2-in-1 Detachable Sound Bar with").
+  if (/,|\s(for|with|and)\s/.test(line) && !repeated.some(count => count >= 3)) return false;
   return repeated.length >= 2 || repeated.some(count => count >= 3);
 }
 
@@ -415,6 +429,7 @@ function nameOptions(lines, rawLines, skipUntil = -1, mainPrice = -1) {
   const nameAt = (index, continuation) =>
     isNameLine(lines[index] || '', continuation) &&
     !/[$€£]\s?\d|^\s*[<«‹]\s/.test(rawLines[index] || '') &&
+    !FEATURE_BULLET.test(rawLines[index] || '') &&
     !SENTENCE_END.test(rawLines[index] || '');
   // How the line before goes on: not after a finished sentence, and more loosely after a line left open.
   const continues = index => {
@@ -427,6 +442,12 @@ function nameOptions(lines, rawLines, skipUntil = -1, mainPrice = -1) {
     const raw = (rawLines[index] || '').trim();
     if (unclosed || /^\W{0,2}\(/.test(raw)) return !PRODUCT_META.test(raw) && nameAt(index, 'paren');
     return nameAt(index, /([,&-]|\bwith|\band)$/.test(before) ? 'open' : true);
+  };
+  // A description's sentence left open on the text line before ("… Stream content from" / "Apple/Android devices
+  // via AirPlay 2/Google Cast, and") goes on in this line, so no title starts here.
+  const sentenceGoesOn = index => {
+    const before = rawLines.slice(Math.max(0, index - 2), index).filter(line => line.trim()).pop() || '';
+    return /\s(from|to|with|and|or|for|the|of|an?|in|on|by|your)\s*$/.test(before);
   };
   const names = [];
   for (let start = skipUntil + 1; start < lines.length; start++) {
@@ -441,7 +462,7 @@ function nameOptions(lines, rawLines, skipUntil = -1, mainPrice = -1) {
       names.push(one);
       continue;
     }
-    if (!nameAt(start)) continue;
+    if (!nameAt(start) || sentenceGoesOn(start)) continue;
     let end = start;
     // A brand line under the title repeats its words ("The Big One® … Blanket" / "The Big One"): the title ends.
     const repeats = index => {
@@ -454,13 +475,18 @@ function nameOptions(lines, rawLines, skipUntil = -1, mainPrice = -1) {
       !/\p{L}{2}/u.test(lines[index] || '');
     // After a colon a subtitle follows, and it may repeat the title's words ("… Boxed Set:" / "The Hobbit / The").
     const afterColon = index => /:\s*$/.test(rawLines[index - 1] || '');
+    const blankThenOpen = index =>
+      index + 2 < lines.length && !(rawLines[index + 1] || '').trim() && /([,&]|\s-|\bwith|\band|\bfor)\s*$/.test(rawLines[index] || '');
     for (;;) {
       if (end + 1 < lines.length && continues(end + 1) && (afterColon(end + 1) || !repeats(end + 1))) end++;
       else if (speck(end + 1) && end + 2 < lines.length && nameAt(end + 2, true) && !repeats(end + 2)) end += 2;
+      // A page read with a blank line between its lines: a line left open ("… Vibrant sounding speaker," / "Great
+      // for … Designed for" / "Alexa+, Charcoal") goes on past the blank one.
+      else if (blankThenOpen(end) && nameAt(end + 2, 'open') && !repeats(end + 2)) end += 2;
       else break;
     }
     const nearby = priceNearby(start) || priceNearby(end) ? 1 : 0;
-    const block = lines.slice(start, end + 1).filter((line, i) => !speck(start + i));
+    const block = lines.slice(start, end + 1).filter((line, i) => !speck(start + i) && line.trim());
     // A brand line set apart under the title ("The Big One") only repeats it: not offered.
     const previous = names[names.length - 1]?.text.toLowerCase();
     const words = block.join(' ').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
@@ -490,13 +516,17 @@ function nameOptions(lines, rawLines, skipUntil = -1, mainPrice = -1) {
     // Some pages read with a blank line between every line, which splits a title: a one-line run one blank line
     // under this one ("Japanese Cherry Blossom" / "Gift Set") is offered joined on, placed as that line.
     const below = end + 2;
-    if (!(lines[end + 1] || '').trim() && isNameLine(lines[below] || '') && !isNameLine(lines[below + 1] || '', true)) {
+    if (!(lines[end + 1] || '').trim() && nameAt(below) && !isNameLine(lines[below + 1] || '', true)) {
       const tail = lines[below];
       if (tail.split(' ').length <= 8 && tail.length <= 60) {
-        const both = option([...block, tail], below);
+        // The joined line may itself be left open ("Magnetic Power Bank 5K with" / "Stand").
+        const tails = [tail];
+        let last = below;
+        while (blankThenOpen(last) && nameAt(last + 2, 'open')) tails.push(lines[(last += 2)]);
+        const both = option([...block, ...tails], last);
         both.f[2] = block.length; // the blank line is OCR's split, not the title's
-        both.f[5] = nearby || priceNearby(below) ? 1 : 0;
-        both.f[7] = metaNearby(rawLines, start, below) ? 1 : 0;
+        both.f[5] = nearby || priceNearby(last) ? 1 : 0;
+        both.f[7] = metaNearby(rawLines, start, last) ? 1 : 0;
         names.push(both);
       }
     }

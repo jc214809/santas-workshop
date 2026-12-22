@@ -2175,6 +2175,10 @@ async function choicesShown() {
   // A count before "Ratings" (Chewy's "8687 Ratings" beside the stars) isn't a price either.
   assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '8687', line: '4.6 8687 Ratings 38 Answered Questions\n' }], 30).length, 0);
   assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '47', line: 'Yk Kk kh 47 (13) SKU: 2004901\n' }], 30).length, 0, 'a rating');
+  // A size with its inch mark after a title's dash ("Cinderella Singing Doll — 11\"") isn't a price; a price whose
+  // raised cents read as a quote mark still is.
+  assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '11"', line: 'Cinderella Singing Doll — 11"\n' }], 30).length, 0, 'a size');
+  assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '11"', line: 'Now 11"\n' }], 30).length, 1, 'no dash');
   // A small top-aligned glyph right after the cents is the next word ("$104⁹⁴/bundle"), not a third cents digit.
   const slashed = raisedPriceBoxes(glyphImage([...dollarGlyphs, [94, 30, 10, 22], [107, 30, 10, 22], [120, 30, 6, 20]]), [anchorWord], 30);
   assert.equal(slashed.length, 1);
@@ -2430,6 +2434,32 @@ async function choicesShown() {
     "Chase and Finnegan Exclusive Edition) 2026 B&N Children's Book of the Year)"
   );
   assert.equal(context.test.screenshotOptions('Floral Square Scarf\n(0) Write a \\\\piew\n$39.50\n').names[0].text, 'Floral Square Scarf');
+  // A feature bullet ("+ Each image …") and a wrapped description line ("compartments to organize, …") start no
+  // title; a short lower-case label ("days hours mins secs") still may.
+  const bulleted = context.test.screenshotOptions(
+    'Ceaco Multipack Disney Puzzle for Children\n$10.00\nKey item features\n\n+ Bonus Poster Included With Every Set\n\ncompartments to organize, store, and transport pieces\n'
+  );
+  assert.ok(!bulleted.names.some(name => /Bonus|^compartments/.test(name.text)), JSON.stringify(bulleted.names));
+  assert.ok(isNameLine('days hours mins secs'));
+  // A line after one that leaves its sentence open ("… Stream content from") goes on with it: no title starts.
+  const openSentence = context.test.screenshotOptions('VIZIO Quantum Smart TV\n$187.00\nUniversal Smart Integration: Stream content from\n\nApple Android devices via AirPlay Google Cast\n');
+  assert.ok(!openSentence.names.some(name => name.text.startsWith('Apple Android')), JSON.stringify(openSentence.names));
+  // A title may repeat its words with a comma or "for" between; a bar of names may not.
+  assert.ok(!vm.runInContext('isMenuLine', context)('Sound Bar for TV, 2-in-1 Detachable Sound Bar with'));
+  // A page read with a blank line between its lines: a line left open goes on past the blank one, also in a title
+  // joined across one ("Belkin BoostCharge Slim" / "Magnetic Power Bank 5K with" / "Stand").
+  assert.equal(
+    context.test.screenshotOptions(
+      'Amazon Echo Dot (5th gen), Vibrant sounding speaker,\n\nGreat for bedrooms, dining rooms and offices, Designed for\n\nAlexa+, Charcoal\nVisit the Amazon Echo Store\n4.7 (203,722)\n$39.99\n'
+    ).names[0].text,
+    'Amazon Echo Dot (5th gen), Vibrant sounding speaker Great for bedrooms, dining rooms and offices, Designed for Alexa+, Charcoal'
+  );
+  assert.equal(
+    context.test.screenshotOptions('Only at Apple\n\nBelkin BoostCharge Slim\n\nMagnetic Power Bank 5K with\n\nStand\n\n$49.95\n').names[0].text,
+    'Belkin BoostCharge Slim Magnetic Power Bank 5K with Stand'
+  );
+  // A checkout step ("Step 2 of 3") is page furniture.
+  assert.ok(!isNameLine('Customize your accessory Step2of3'));
   // A failed layout read gives no text, and the worker is still set back.
   const layoutSettings = [];
   const failingWorker = {
