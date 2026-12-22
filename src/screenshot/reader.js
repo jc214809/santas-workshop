@@ -200,6 +200,13 @@ async function recognizeScreenshot(worker, file, isCurrent) {
       return before;
     });
   }
+  if (canvas && isCurrent()) {
+    const before = text;
+    text = await withBadgePrices(worker, canvas, result?.data, lineHeight(result?.data), text, scaled ? 2 : 1).catch(error => {
+      console.warn('Badge prices couldn’t be read', error);
+      return before;
+    });
+  }
   // Layout is read at full size even when small text was enlarged: on the enlarged page it found 15 of 29
   // new-desktop titles, not 14, for 33 s a shot instead of 27 s.
   const layoutText = canvas && canvas.width > canvas.height && isCurrent() ? await readLayout(worker, ink || canvas) : '';
@@ -207,7 +214,18 @@ async function recognizeScreenshot(worker, file, isCurrent) {
   const textBoxes = ocrWords(result?.data)
     .filter(word => word.confidence >= TEXT_CONFIDENCE && /[\p{L}\p{N}]{2}/u.test(word.text || ''))
     .map(({ bbox }) => ({ x0: bbox.x0 / scale, y0: bbox.y0 / scale, x1: bbox.x1 / scale, y1: bbox.y1 / scale }));
-  return { canvas, result, scaled, text, layoutText, textBoxes };
+  // A tall (phone) page has no layout read; its names come from the text without a side column's tails.
+  const nameText = layoutText ? '' : withoutColumnTails(result?.data, text);
+  // After the side column is cut (it finds lines as read): a garbled price is put right in its line, which keeps
+  // the line count, so nameText still lines up.
+  if (page && isCurrent()) {
+    const before = text;
+    text = await withGarbledPrices(worker, page, result?.data, text).catch(error => {
+      console.warn('Garbled prices couldn’t be read', error);
+      return before;
+    });
+  }
+  return { canvas, result, scaled, text, layoutText, nameText, textBoxes };
 }
 
 // Reads a wide (desktop) page again with automatic page layout (psm 3). One text block runs a desktop page's
@@ -225,15 +243,91 @@ async function readLayout(worker, page) {
   }
 }
 
+// A narrow column beside the title (Barnes & Noble's phone page: format and price to the right) ends each title
+// line with a word or two of its own after a wide gap ("The Hobbit and The Lord   Other", "Chase and Finnegan   soo").
+// A gap at least COLUMN_GAP word heights wide before at most COLUMN_TAIL_WORDS words at a line's end marks one, on
+// two lines at most two apart whose tails overlap side to side and whose rest reads as a title's line. A single
+// line's stray tail is an icon ("Dlenzp store, \Y) B": a garbled logo, would pass as a name without it), and cuts in
+// a photo's scraps reshuffled two Etsy titles.
+const COLUMN_GAP = 2;
+const COLUMN_TAIL_WORDS = 2;
+
+// The page text with those column tails cut off, for names only (prices stay in the full text, so a price in that
+// column is still read). A line that is all column between two cut lines ("Exclusive") gives its place to the title
+// line above it, so the title's lines meet. Lines keep their count, so a name's line still lines up with a price's.
+function withoutColumnTails(data, text) {
+  const lines = (data?.blocks || []).flatMap(block => (block.paragraphs || []).flatMap(paragraph => paragraph.lines || []));
+  const boxes = lines.map(line => (line.words || []).filter(word => word.bbox).sort((a, b) => a.bbox.x0 - b.bbox.x0));
+  const tails = boxes.map(words => {
+    if (words.length < 3) return null;
+    const heights = words.map(word => word.bbox.y1 - word.bbox.y0).sort((a, b) => a - b);
+    const height = heights[heights.length >> 1];
+    const at = words.findIndex((word, i) => i >= 2 && word.bbox.x0 - words[i - 1].bbox.x1 >= height * COLUMN_GAP);
+    if (at < 0 || words.length - at > COLUMN_TAIL_WORDS) return null;
+    // Beside a title: what's left reads as a title's line, not scraps of a photo ("®@e > 0 OO").
+    const head = words.slice(0, at).map(word => word.text).join(' ');
+    if (!isNameLine(cleanOcrLine(head), true)) return null;
+    const x0 = words[at].bbox.x0;
+    const x1 = Math.max(...words.slice(at).map(word => word.bbox.x1));
+    return { head, x0, x1 };
+  });
+  const overlaps = (a, b) => a && b && a.x0 < b.x1 && b.x0 < a.x1;
+  const column = tails.map((tail, index) => tail && [-2, -1, 1, 2].some(step => overlaps(tail, tails[index + step])) ? tail : null);
+  // Each OCR line's place in the text, found in order.
+  const out = text.split('\n');
+  let from = 0;
+  const place = lines.map(line => {
+    const whole = String(line.text || '').replace(/\n+$/, '');
+    const at = whole ? out.indexOf(whole, from) : -1;
+    if (at >= 0) from = at + 1;
+    return at;
+  });
+  lines.forEach((line, index) => {
+    if (column[index] && place[index] >= 0) out[place[index]] = column[index].head;
+  });
+  // A line inside the column, right under a cut line and over another, takes that title line's head.
+  lines.forEach((line, index) => {
+    const above = column[index - 1];
+    const below = column[index + 1];
+    const words = boxes[index];
+    if (!above || !below || column[index] || !words.length || place[index] < 0 || place[index - 1] < 0) return;
+    const left = Math.min(above.x0, below.x0);
+    const right = Math.max(above.x1, below.x1);
+    if (!words.every(word => word.bbox.x0 >= left - 10 && word.bbox.x1 <= right + 10)) return;
+    out[place[index]] = out[place[index - 1]];
+    out[place[index - 1]] = '';
+  });
+  return out.join('\n');
+}
+
 // Options from the read: prices from the single-block text, names from the layout text first (when there is one),
-// then the single-block names it didn't find.
-function readOptions(text, layoutText) {
-  const options = screenshotOptions(text);
+// then the single-block names it didn't find. nameText (withoutColumnTails), when given, stands in for the text's
+// names.
+function readOptions(text, layoutText, nameText) {
+  const options = screenshotOptions(text, nameText);
   if (!layoutText) return options;
-  const names = screenshotOptions(layoutText).names;
+  // Prices come from the single block (the layout read splits big prices), unless it found none: Disney's red sale
+  // price on a grey panel ("$38.99 $23.39") was read only by the layout.
+  const prices = options.prices.length ? options.prices : screenshotOptions(layoutText).prices;
+  // A layout name that is only a piece of a title the single block read whole ("Headphones — Slate Blue" of
+  // "Beats Solo 4 — On-Ear Wireless Headphones — Slate Blue") gives way to the whole one.
+  const whole = name =>
+    options.names.find(other => other.text.length > name.text.length && other.text.toLowerCase().includes(name.text.toLowerCase())) || name;
+  // The layout read splits the bookmarks bar under the address bar into pieces; a piece is no name. The single
+  // block finds the bar (browserBar), so a layout name with nearly all its words on that line is left out.
+  const rawLines = text.split('\n');
+  const bar = browserBar(rawLines);
+  // Only the bookmarks line: the tab above the address bar holds the product's own name.
+  const address = rawLines.findIndex(line => WEB_ADDRESS.test(line));
+  const barWords = new Set((bar.end > address ? rawLines[bar.end] : '').toLowerCase().split(/\s+/).filter(Boolean));
+  const inBar = name => {
+    const words = name.text.toLowerCase().split(/\s+/);
+    return barWords.size > 0 && words.filter(word => barWords.has(word)).length >= words.length * 0.7;
+  };
+  const names = screenshotOptions(layoutText).names.filter(name => !inBar(name)).map(whole);
   const seen = new Set(names.map(name => name.text.toLowerCase()));
   const more = options.names.filter(name => !seen.has(name.text.toLowerCase()));
-  return { ...options, names: [...names, ...more].slice(0, 3) };
+  return { ...options, prices, names: [...names, ...more].slice(0, 3) };
 }
 
 function screenshotPhotos(canvas, textBoxes = []) {
@@ -299,8 +393,8 @@ async function readScreenshot(file) {
     if (!isCurrent()) return;
     $('lookup-progress').textContent = 'Reading your screenshot…';
     const started = Date.now();
-    const { canvas, result, scaled, text, layoutText, textBoxes } = await recognizeScreenshot(worker, file, isCurrent);
-    const options = readOptions(text, layoutText);
+    const { canvas, result, scaled, text, layoutText, nameText, textBoxes } = await recognizeScreenshot(worker, file, isCurrent);
+    const options = readOptions(text, layoutText, nameText);
     const found = {
       name: options.names[0]?.text || '',
       price: options.prices[0]?.value ?? null,

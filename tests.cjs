@@ -1764,8 +1764,8 @@ async function choicesShown() {
     // A down payment ("$99 & payments starting at") and a misread rating before a review count aren't the price.
     ['Beats Studio Pro Wireless Headphones\n$99 & poyments starting at\n$139.99 $35.00', 'Beats Studio Pro Wireless Headphones', 139.99],
     ['Classic Clog Kids Lined\n$123.45 45 (28392 Reviews)\n$49.99', 'Classic Clog Kids Lined', 49.99],
-    // A lower price that needs a code doesn't make the first a was price.
-    ['Unisex Sweater Fleece Shirt Jacket\n© Write a Review\n2 $64.95 $29.22\nWITH CODE: EVERGREEN', 'Unisex Sweater Fleece Shirt Jacket', 64.95],
+    // A lower price with a code is the price to pay; the first is its was price.
+    ['Unisex Sweater Fleece Shirt Jacket\n© Write a Review\n2 $64.95 $29.22\nWITH CODE: EVERGREEN', 'Unisex Sweater Fleece Shirt Jacket', 29.22],
     // OCR lost the "$" at a line's start, or read it as "S".
     ['Armor All Complete Car Care Gift Pack\n(0) Write a review\n34.99 rer kit Reg-39.99\nADD TO CART', 'Armor All Complete Car Care Gift Pack', 34.99],
     ['Chunky Double Knit Throw Blanket\nS58.41 $15 in 4 interest-free', 'Chunky Double Knit Throw Blanket', 58.41],
@@ -1785,11 +1785,74 @@ async function choicesShown() {
     // Walmart's "Price when purchased online" and Lands' End's "High Quality" badge are labels, not names.
     ['Price when purchased online\nSony WH-1000XM5 Wireless Headphones', 'Sony WH-1000XM5 Wireless Headphones', null],
     ["High Quality\nWomen's Petite Max 600 Down Long Maxi Coat", "Women's Petite Max 600 Down Long Maxi Coat", null],
+    // The same with OCR debris around "WITH CODE".
+    ["Plus Size Supima Cotton Long Sleeve V-Neck T-shirt\n7 = $44.95 $26.97\nEe: N\n) GEE WITH CODE: HOLIDAYS", 'Plus Size Supima Cotton Long Sleeve V-Neck T-shirt', 26.97],
+    ["Women's Petite Max 600 Down Long Maxi Coat\n$64.95 $38.97\nW/ITU CADE: UAL INAVE 3)", "Women's Petite Max 600 Down Long Maxi Coat", 38.97],
+    // A header account balance, a protection plan and the address bar's icons aren't the price.
+    ['Departments Columbus, Morse Account $199.81\nNinja Fireside360 Outdoor Heater\n$339.00', 'Ninja Fireside360 Outdoor Heater', 339],
+    ['WHOOP Peak Membership Fitness Tracker\n2 Year Plan - $49.99 3 Year Plan - $69.99\nToday $199.00', 'WHOOP Peak Membership Fitness Tracker', 199],
+    ['landsend.com/products/womens-coat Mm $1 =)\nWomen\'s Down Long Maxi Coat\n$299.95', "Women's Down Long Maxi Coat", 299.95],
+    // Browser and chat furniture: Chrome's debugging bar and Ask Gemini button, a store's chat.
+    ['"ChatGPT" started debugging this browser Cancel\nAsk Gemini\nAnker 32W USB-C Wall Charger\n$19.99', 'Anker 32W USB-C Wall Charger', 19.99],
+    // Page furniture above a title: a promo banner, a tab bar, a store picker, a search box, badges.
+    ['Last Chance for Holiday Delivery\nTech Specs Features Compatibility R\nDell Pro 5 Mouse - MS3320W\nKk Kk kJ  4.5(5845)', 'Dell Pro 5 Mouse - MS3320W', null],
+    ['In-Store Schnucks 11th Street Change v\nHome / Shop / Product Details\n$4.99\nOreo - Double Stuf Chocolate\nSandwich Cookie, 24.9 oz', 'Oreo - Double Stuf Chocolate Sandwich Cookie, 24.9 oz', 4.99],
+    ['Ssearch by Title, Author, Keyword, ISBN\nNEW COLORS\nBest seller\nWhale Harbor A Novel\n$18.99', 'Whale Harbor A Novel', 18.99],
+    // A title with its price on its line; price-validity, store-event and nutrition lines aren't names.
+    ['View Pricing Policy »\nFrito Lay Snacks Bold Mix Variety Packs $15.89\n17 oz • $0.93/oz\nSugar Sodium SatFat Protein Quantity', 'Frito Lay Snacks Bold Mix Variety Packs', 15.89],
+    ['Price valid Dec 1, 2026 - Dec 21, 2026 or while supplies last\nDJUNGELSKOG Soft toy, brown bear\n$14.99', 'DJUNGELSKOG Soft toy, brown bear', 14.99],
+    ['Today at Apple Easton Town Center\nOnly at Apple\nMOFT Snap Field MagSafe Wallet Stand\n$49.95', 'MOFT Snap Field MagSafe Wallet Stand', 49.95],
+    // Was prices: "SAVE $8.00" after one, "Regular price:" before one, and a lower price starting the next line.
+    ['Logitech M240 Silent Bluetooth Mouse\n* Black $22.99 SAVE $8.00\n$14.99', 'Logitech M240 Silent Bluetooth Mouse', 14.99],
+    ['GOSIG GOLDEN Soft toy, dog\n$16.99 off, save $8.00\nRegular price: $24.99', 'GOSIG GOLDEN Soft toy, dog', 16.99],
+    ['Hoodie Pouch\nf $34.95 Yc % % % YK rating\nJ\\ $17.00\n50% off + extra 15% in the app', 'Hoodie Pouch', 17],
+    // A model number's digits don't count against a title, but OCR debris's marks still do.
+    ['emm—— BY Pair it with (3) J\nClassic UGGfluff Throw, 50" x 70"\n$120.00', 'Classic UGGfluff Throw, 50" x 70"', 120],
     // A description sentence under a title in capitals isn't part of it, or the title.
     ['ADIDAS X COCA-COLA SAMBA OG SHOES\nSAMBA OG shoes in collaboration with Coca-Cola.\n\n$100', 'ADIDAS X COCA-COLA SAMBA OG SHOES', 100],
     // Spec lists, and a wrapped piece of one with an unopened ")", aren't names.
     ['Inland PLA 3D Printer Filament 1.0 kg Spool\nFilament Fabrication)\nApple M5 Pro 18-Core CPU; 48GB Unified Memory; 1TB Drive', 'Inland PLA 3D Printer Filament 1.0 kg Spool', null],
+    // IKEA: a family name in capitals above the title starts it; a size and a slash of options are title words;
+    // the series link and option picker under it aren't names.
+    ['... > Storage & organization » Room dividers\nKALLAX\nShelf unit, white, 57 7/8x57 5/8 "\nMore from the KALLAX series\n% % & kr Jr 2666\n| $179.99\nChoose color: White ce', 'KALLAX Shelf unit, white, 57 7/8x57 5/8 "', 179.99],
+    ['... > Armchairs & accent chairs » Leather armchairs\nPOANG\nArmchair, black/Grann black\nMore from the POANG series\n* hx Kx Ir 14\n-\n$299.00\nChoose cover: Grann black', 'POANG Armchair, black/Grann black', 299],
+    // A store line with a slash isn't the title.
+    ['Pickup at Main/Elm St\nLEGO(R) Classic Creative Suitcase 10713\n$19.99', 'Classic Creative Suitcase 10713', 19.99],
+    // Brand initials start a title; dashes join its parts.
+    ["UA Freedom Motion\nWomen's Ankle Leggings - $49.97 $55\nFast-Drying 9% OFF", 'UA Freedom Motion', 49.97],
+    ['Disney Store / Toys & Plush\nLIMITED TIME OFFER\nStitch Plush — Lilo & Stitch — Mini\nBean Bag — 6"\n* kK kA 460)\n$1409 $11.99\nPay with VISA @&Pay PayPal’ Dfsszp GIFT carD', 'Stitch Plush — Lilo & Stitch — Mini Bean Bag — 6"', 11.99],
+    // A bookstore's format and price beside the title: the title goes on under the price, without the format.
+    ['Whale Harbor (2026 B&N Hardcover\n$29.00\nBook of the Year)\nBy Mary Beth Keane\nY x % KY 71 | Write a Review', 'Whale Harbor (2026 B&N Book of the Year)', 29],
+    ['The Christmas Stocking ~~ Paperback\n$17.99\nMurders\nBy Denzil Meyrick', 'The Christmas Stocking Murders', 17.99],
+    // A column right of the title ("You save", "Price when purchased online") ran into its lines.
+    ['Visit the LEGO Store Now $16.00\nLEGO Classic Creative Suitcase 10713 Building Set with Yousave $3.99\nSorting Storage Case (213 Pieces) Price when purchased online ()', 'LEGO Classic Creative Suitcase 10713 Building Set with Sorting Storage Case (213 Pieces)', 16],
+    // A sponsored ad and a trial offer ("Try 30 days for just $1!") hold other products' prices.
+    ['Toniebox Lite now $47.99 Hottest toy for the holidays Sponsored\nGreat Value Classic Medium Roast Instant Coffee, 12 oz\nTry 30 days for just $1! Choose a plan at checkout.\nNow $8.48', 'Great Value Classic Medium Roast Instant Coffee, 12 oz', 8.48],
+    // A loyalty line ("10 stamps = $5.") isn't the price; a row of book formats isn't the title.
+    ['The Calamity Club: A Novel\nHardcover eBook Audiobook Large Print\n$18.00\nPremium Members save an extra 10% and all\nMembers collect stamps to save with Rewards. 10\nstamps = $5.', 'The Calamity Club: A Novel', 18],
+    // Grocery and store furniture over the title.
+    ['SNAP EBT Eligible\nKroger® Boneless Skinless Chicken Breasts\n$9.99\nLocated in AISLE 7 Everyday Low Price', 'Kroger® Boneless Skinless Chicken Breasts', 9.99],
   ];
+  // A sentence's end: 5+ words or a wrapped piece starting lowercase; not a short title OCR put a "." after.
+  const sentenceEnd = vm.runInContext('SENTENCE_END', context);
+  for (const line of ['SAMBA OG shoes in collaboration with Coca-Cola.', '. one-of-a-kind candy experience.'])
+    assert.ok(sentenceEnd.test(line), line);
+  for (const line of ["Men's Running Shoes.", 'Gift Set of five, 3 lbs.']) assert.ok(!sentenceEnd.test(line), line);
+  // Desktop furniture is never a name; a menu counts "iPad" as capitalised; a size with a fraction is a title's.
+  const isNameLine = vm.runInContext('isNameLine', context);
+  for (const line of ['Hear overview and reviews 00:56', 'Actual Color: Mussel Gray', 'Most Orders Ship within 24 Hours', '5th gen Visit the Amazon Echo Store', 'Save 20% with Trade-In', 'Low Price Guarantee', 'Pack Size: Single', 'Collect 29 points with IKEA Family', 'IKEA Family price', 'How do you want your item', 'Explore what you can get', 'Black Friday savings thru 11/30', 'Columbus Morse My Items Account', 'Universal Smart Integration: Stream content from Apple/Android devices', '3 Free shipping © Free 90-day returns', 'Freeshipping © Free Holiday returns', 'Hardcover eBook Audiobook Large Print', 'Paperback'])
+    assert.ok(!isNameLine(line), line);
+  assert.ok(vm.runInContext('isMenuLine', context)('Store Mac iPad iPhone Watch Vision AirPods TV & Home Entertainment Accessories Support'));
+  // A home-improvement store's department bar is a menu, and an amount OCR finds in it (an icon or an offer) ranks
+  // below the product's price (Lowe's "Design & Ideas $99 Maintenance" over "$4.99").
+  const lowesMenu = 'Shop All Installations Deals Design & Ideas $99 Maintenance Appliances Bathroom Flooring Holiday';
+  assert.ok(vm.runInContext('isMenuLine', context)(lowesMenu));
+  assert.equal(
+    context.test.screenshotOptions(`${lowesMenu}\nRTIC Outdoors 30-fl oz Stainless Steel Insulated Tumbler - White\n$4.99\nYou save $10.99\n`).prices[0].value,
+    4.99
+  );
+  for (const line of ['Soft toy, shark, 39 ¼ "', 'Soft toy, shark, 39 % "', 'Side table, black-brown, 21 5/8x215/8 "'])
+    assert.ok(isNameLine(line), line);
   for (const [text, name, price] of storePages) {
     const found = context.test.parseScreenshotText(text);
     assert.equal(found.name, name, text.slice(0, 40));
@@ -2081,11 +2144,41 @@ async function choicesShown() {
   assert.equal(raisedPriceBoxes(glyphImage([...dollarGlyphs, [94, 58, 10, 22], [107, 58, 10, 22]]), [flatWord], 30).length, 0);
   // Big raised prices OCR reads with ordinary cents and wrong dollars ("$474.00" for "$174⁰⁰") or a "$" read as a
   // mark ("*649*", "\"79%") are measured too; a tall word counts even on a line with no "$" ("*1 1 4°%° 4 payments").
-  for (const text of ['$474.00', '*649*', '"79%', '4°%°', '$QQoo'])
+  // A raised "$" read as a digit ("34999" for "$49⁹⁹") and cents after a dash ("39-00" for "$139⁰⁰") too.
+  for (const text of ['$474.00', '*649*', '"79%', '4°%°', '$QQoo', '34999', '39-00'])
     assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text, line: `${text} O\n` }], 30).length, 1, text);
   assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '*1', line: '*1 1 4 payments starting at\n' }], 30).length, 1);
-  assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '*1', line: '*1 1 4 payments starting at\n' }], 40).length, 0);
+  assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '*1', line: '*1 1 4 payments starting at\n' }], 65).length, 0);
+  // Dollars a bit shorter than a text line still count (Amazon's "$39⁹⁹" digits stand 41 px on 44 px lines).
+  assert.equal(raisedPriceBoxes(priceImage, [anchorWord], 55).length, 1, 'dollars at 0.9 of a line');
+  // A raised price's own word can be short among many taller number words (Lowe's "99" was eighth tallest).
+  const tallDecoys = Array.from({ length: 8 }, (_, i) => ({
+    text: '$1',
+    bbox: { x0: 150, y0: 90 + i, x1: 160, y1: 119 },
+    line: '$1 off\n',
+  }));
+  const shortAnchor = { ...anchorWord, text: '98', bbox: { x0: 94, y0: 30, x1: 117, y1: 52 }, line: '98 off\n' };
+  assert.equal(raisedPriceBoxes(priceImage, [...tallDecoys, shortAnchor], 30).length, 1, 'ninth tallest anchor');
+  // A big "$" standing over the digits, above and below, is kept with the dollars, even touching the first digit
+  // (Lowe's bold "$39⁹⁸": "$3" is one glyph, taller than the "9"); the dollars read drops it.
+  const signWord = { ...anchorWord, bbox: { x0: 64, y0: 28, x1: 125, y1: 82 } };
+  const signed = raisedPriceBoxes(glyphImage([[14, 22, 48, 64], [66, 30, 30, 50], [100, 30, 10, 22], [113, 30, 10, 22]]), [signWord], 30);
+  assert.equal(signed.length, 1);
+  assert.ok(signed[0].dollars.left <= 14, 'the "$3" glyph is in the dollars box');
+  // A taller glyph that doesn't stand below the digits (a capital letter before them) isn't a "$".
+  const lettered = raisedPriceBoxes(glyphImage([[14, 5, 22, 75], [40, 30, 22, 50], [66, 30, 22, 50], [94, 30, 10, 22], [107, 30, 10, 22]]), [anchorWord], 30);
+  assert.ok(lettered[0].dollars.left > 30, 'the letter is left out');
   assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: 'Size' }], 30).length, 0);
+  // A number before a fraction is a size whose small numerator looks like raised cents ("Doll – 14 1/2\"").
+  assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '14', line: 'Cinderella Plush Doll — 14 1/2"\n' }], 30).length, 0);
+  assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '$14', line: '$14 1 week\n' }], 30).length, 1, 'no fraction');
+  // A count before "Ratings" (Chewy's "8687 Ratings" beside the stars) isn't a price either.
+  assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '8687', line: '4.6 8687 Ratings 38 Answered Questions\n' }], 30).length, 0);
+  assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '47', line: 'Yk Kk kh 47 (13) SKU: 2004901\n' }], 30).length, 0, 'a rating');
+  // A size with its inch mark after a title's dash ("Cinderella Singing Doll — 11\"") isn't a price; a price whose
+  // raised cents read as a quote mark still is.
+  assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '11"', line: 'Cinderella Singing Doll — 11"\n' }], 30).length, 0, 'a size');
+  assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '11"', line: 'Now 11"\n' }], 30).length, 1, 'no dash');
   // A small top-aligned glyph right after the cents is the next word ("$104⁹⁴/bundle"), not a third cents digit.
   const slashed = raisedPriceBoxes(glyphImage([...dollarGlyphs, [94, 30, 10, 22], [107, 30, 10, 22], [120, 30, 6, 20]]), [anchorWord], 30);
   assert.equal(slashed.length, 1);
@@ -2110,7 +2203,11 @@ async function choicesShown() {
   const withRaisedCents = vm.runInContext('withRaisedCents', context);
   assert.equal(await withRaisedCents(raisedWorker, pricePage, ocrData, 30), 'Limit 2 per order\n$39.98 0\n');
   assert.equal(reads.length, 2);
-  assert.equal(settings[0].tessedit_char_whitelist, '0123456789');
+  assert.equal(settings[0].tessedit_char_whitelist, '$0123456789', 'dollars: a big "$" may be in the box');
+  assert.equal(settings[1].tessedit_char_whitelist, '0123456789', 'cents: digits only');
+  // The dollars' "$" is dropped; read as a digit it would have been "439".
+  raisedWorker.recognize = async (page, { rectangle }) => ({ data: { text: rectangle.left < 90 ? '$39\n' : '98\n' } });
+  assert.equal(await withRaisedCents(raisedWorker, pricePage, ocrData, 30), 'Limit 2 per order\n$39.98 0\n');
   // Tesseract.js's defaults: all characters, one block (PSM 6). Another mode changes every later read.
   assert.equal(
     JSON.stringify(settings.at(-1)),
@@ -2136,7 +2233,7 @@ async function choicesShown() {
   const unreadImage = glyphImage([[40, 30, 20, 50], [64, 30, 22, 50], [90, 30, 22, 50], [116, 30, 10, 22], [129, 30, 10, 22]]);
   const unreadRows = unreadPriceRows(unreadImage, [titleWord], 30);
   assert.equal(unreadRows.length, 1);
-  assert.equal(unreadRows[0].raised, true);
+  assert.ok(unreadRows[0].raised.dollars && unreadRows[0].raised.cents, 'raised rows keep their parts');
   assert.equal(unreadPriceRows(unreadImage, [titleWord], 40).length, 0, 'not tall enough');
   const readWord = { text: '$5999', confidence: 90, bbox: { x0: 38, y0: 28, x1: 140, y1: 82 }, line: '$5999\n' };
   assert.equal(unreadPriceRows(unreadImage, [readWord], 30).length, 0, 'OCR read it');
@@ -2150,11 +2247,85 @@ async function choicesShown() {
   unreadWorker.recognize = async () => ({ data: { text: '5999' } });
   assert.equal(await withUnreadPrices(unreadWorker, unreadPage, unreadData, 30, 'Dell Mouse\n'), 'Dell Mouse\n', 'no "$", no price');
   assert.equal(await withUnreadPrices({}, unreadPage, unreadData, 30, 'Dell Mouse\n'), 'Dell Mouse\n');
+  // A raised row is read part by part: read as one line, Best Buy's "$948⁹⁹" came out "$9.48".
+  unreadWorker.recognize = async (page, { rectangle }) => ({
+    data: { text: rectangle.width > 100 ? '$9.48\n' : rectangle.left < 110 ? '$948\n' : '99\n' },
+  });
+  assert.equal(await withUnreadPrices(unreadWorker, unreadPage, unreadData, 30, 'Dell Mouse\n'), 'Dell Mouse\n$948.99\n');
   // A price OCR read as a low-confidence word the raised-cents pass measures isn't read a second time.
   unreadWorker.recognize = async () => ({ data: { text: '$17.40' } });
   const lowWord = { ...readWord, confidence: 20 };
   const lowData = { blocks: [{ paragraphs: [{ lines: [{ text: 'Dell Mouse\n', words: [titleWord] }, { text: '$5999\n', words: [lowWord] }] }] }] };
   assert.equal(await withUnreadPrices(unreadWorker, unreadPage, lowData, 30, 'Dell Mouse\n$59.99\n'), 'Dell Mouse\n$59.99\n');
+
+  // A price OCR garbled with low confidence (Barnes & Noble's "$78.00" read "800" beside a phone title) is read again
+  // in its box as a block; a whole price found there takes the word's place, so the line count stays.
+  const withGarbledPrices = vm.runInContext('withGarbledPrices', context);
+  const garbledWord = { text: '800', confidence: 16, bbox: { x0: 100, y0: 30, x1: 150, y1: 80 }, line: 'of the Rings Boxed Set: 800\n' };
+  const garbledData = words => ({ blocks: [{ paragraphs: [{ lines: [{ text: garbledWord.line, words }] }] }] });
+  const garbledWorker = {
+    async setParameters(parameters) {
+      settings.push(parameters);
+    },
+    recognize: async () => ({ data: { text: '(Paperback)\n$78.00\n' } }),
+  };
+  const garbledText = 'The Hobbit and The Lord\nof the Rings Boxed Set: 800\nThe Hobbit\n';
+  settings.length = 0;
+  assert.equal(
+    await withGarbledPrices(garbledWorker, unreadPage, garbledData([garbledWord]), garbledText),
+    'The Hobbit and The Lord\nof the Rings Boxed Set: $78.00\nThe Hobbit\n'
+  );
+  assert.equal(settings.at(-1).tessedit_char_whitelist, '', 'the worker is set back to its defaults');
+  // A confident word, or a low-confidence word that isn't digit-like, isn't read again.
+  assert.equal(await withGarbledPrices(garbledWorker, unreadPage, garbledData([{ ...garbledWord, confidence: 90 }]), garbledText), garbledText);
+  assert.equal(await withGarbledPrices(garbledWorker, unreadPage, garbledData([{ ...garbledWord, text: 'Set:' }]), garbledText), garbledText);
+  // A read with no whole price (no cents) changes nothing.
+  garbledWorker.recognize = async () => ({ data: { text: '(Paperback)\n$78\n' } });
+  assert.equal(await withGarbledPrices(garbledWorker, unreadPage, garbledData([garbledWord]), garbledText), garbledText);
+
+  // A price on a light coloured badge with dark text (Kroger's and Publix's yellow, lost on the grey copy) is found
+  // in colour and read on its own; a button with white text on a dark colour isn't a badge.
+  const badgeImage = (fill, textColour) => {
+    const width = 200;
+    const height = 100;
+    const data = new Uint8ClampedArray(width * height * 4).fill(255);
+    const set = (x, y, [red, green, blue]) => data.set([red, green, blue, 255], (y * width + x) * 4);
+    for (let y = 20; y <= 60; y++)
+      for (let x = 20; x <= 120; x++) set(x, y, x >= 40 && x <= 100 && y >= 28 && y <= 52 && x % 4 < 2 ? textColour : fill);
+    return { width, height, data };
+  };
+  const badgeBoxes = vm.runInContext('badgeBoxes', context);
+  const yellowBadge = badgeImage([245, 215, 40], [30, 30, 30]);
+  assert.equal(JSON.stringify(badgeBoxes(yellowBadge, 30)), JSON.stringify([{ x0: 20, y0: 20, x1: 120, y1: 60 }]));
+  assert.equal(badgeBoxes(badgeImage([40, 90, 200], [255, 255, 255]), 30).length, 0, 'a blue button');
+  assert.equal(badgeBoxes(yellowBadge, 60).length, 0, 'shorter than a text line');
+  // Digits as tall as the badge cut its colour into pieces side by side: they are one badge.
+  const cutBadge = badgeImage([245, 215, 40], [30, 30, 30]);
+  for (let y = 20; y <= 60; y++) for (let x = 60; x <= 63; x++) cutBadge.data.set([30, 30, 30, 255], (y * 200 + x) * 4);
+  assert.equal(JSON.stringify(badgeBoxes(cutBadge, 30)), JSON.stringify([{ x0: 20, y0: 20, x1: 120, y1: 60 }]));
+  const withBadgePrices = vm.runInContext('withBadgePrices', context);
+  const badgeCanvas = { width: 200, height: 100, getContext: () => ({ getImageData: () => yellowBadge }) };
+  const createElement = context.document.createElement;
+  context.document.createElement = () => ({ getContext: () => ({ drawImage() {} }) });
+  const badgeTitle = { text: 'Breasts', confidence: 95, bbox: { x0: 20, y0: 2, x1: 120, y1: 16 }, line: 'Chicken Breasts\n' };
+  const badgeData = { blocks: [{ paragraphs: [{ lines: [{ text: 'Chicken Breasts\n', words: [badgeTitle] }] }] }] };
+  const badgeWorker = { ...garbledWorker, recognize: async () => ({ data: { text: '$9.99\n' } }) };
+  settings.length = 0;
+  assert.equal(await withBadgePrices(badgeWorker, badgeCanvas, badgeData, 30, 'Chicken Breasts\n$3.33/lb\n'), 'Chicken Breasts\n$9.99\n$3.33/lb\n');
+  assert.equal(settings[0].tessedit_char_whitelist, '$.,0123456789');
+  assert.equal(settings.at(-1).tessedit_char_whitelist, '', 'the worker is set back to its defaults');
+  // On a page read at twice the size, word boxes are halved to match the colour image.
+  const doubled = { ...badgeTitle, bbox: { x0: 40, y0: 50, x1: 240, y1: 70 } };
+  const doubledData = { blocks: [{ paragraphs: [{ lines: [{ text: 'Chicken Breasts\n', words: [doubled] }] }] }] };
+  assert.equal(await withBadgePrices(badgeWorker, badgeCanvas, doubledData, 60, 'Chicken Breasts\nCompare\n', 2), 'Chicken Breasts\n$9.99\nCompare\n');
+  // A read that isn't a whole "$" price, or a badge OCR already read as a price, adds nothing.
+  badgeWorker.recognize = async () => ({ data: { text: 'See eligible items\n' } });
+  assert.equal(await withBadgePrices(badgeWorker, badgeCanvas, badgeData, 30, 'Chicken Breasts\n'), 'Chicken Breasts\n');
+  badgeWorker.recognize = async () => ({ data: { text: '$9.99\n' } });
+  const readBadge = { text: '$9.99', confidence: 90, bbox: { x0: 30, y0: 25, x1: 110, y1: 55 }, line: '$9.99\n' };
+  const readData = { blocks: [{ paragraphs: [{ lines: [{ text: 'Chicken Breasts\n', words: [badgeTitle] }, { text: '$9.99\n', words: [readBadge] }] }] }] };
+  assert.equal(await withBadgePrices(badgeWorker, badgeCanvas, readData, 30, 'Chicken Breasts\n$9.99\n'), 'Chicken Breasts\n$9.99\n');
+  context.document.createElement = createElement;
 
 
   // Photos: http(s) links, or an inline JPEG that fits a cell; nothing else.
@@ -2279,7 +2450,116 @@ async function choicesShown() {
   assert.equal(JSON.stringify(merged.prices), JSON.stringify(context.test.screenshotOptions(blockText).prices));
   assert.ok(merged.names.length <= 3);
   assert.equal(JSON.stringify(readOptions(blockText, '')), JSON.stringify(context.test.screenshotOptions(blockText)));
+  // When the single block found no price at all, the layout read's prices are used (Disney's red sale price).
+  assert.equal(readOptions('Minnie Mouse Ear Headband\n4.3 (9)\n', 'Minnie Mouse Ear Headband\n$3899 $23.39\n').prices[0].value, 23.39);
+  // A piece of the bookmarks bar that the layout read split off is no name.
+  const barBlock = 'Item page\nshop.example.com/p/tech-helix-short-sleeve\nFamily Photos | Home Server Notes... Garden Planner Weekly Budget Recipes... Maps Music Travel All Bookmarks\nTech Helix Short Sleeve Shirt\n$35.00\n';
+  const barLayout = 'Family Photos Home Server Garden Planner Weekly Budget\n\nSign in\n\nTech Helix Short Sleeve Shirt\n$35.00\n';
+  assert.equal(readOptions(barBlock, barLayout).names[0].text, 'Tech Helix Short Sleeve Shirt');
+  assert.ok(!readOptions(barBlock, barLayout).names.some(name => name.text.startsWith('Family Photos')));
+  // A layout piece of a title the single block read whole gives way to the whole title.
+  const wholeBlock = 'Beats Solo 4 — On-Ear Wireless Headphones — Slate Blue\n$129.99\n';
+  const pieceLayout = 'Beats Solo 4 — On-Ear Wireless\n\n\nHeadphones — Slate Blue\n$129.99\n';
+  assert.equal(readOptions(wholeBlock, pieceLayout).names[0].text, 'Beats Solo 4 — On-Ear Wireless Headphones — Slate Blue');
   assert.notEqual(context.test.screenshotOptions(blockText).names[0]?.text, merged.names[0].text, 'the layout read changes the name');
+
+  // A side column beside a phone page's title (Barnes & Noble: format and price on the right) puts a word at the end
+  // of each title line after a wide gap. Names come from the text without those tails; prices still from all of it.
+  const withoutColumnTails = vm.runInContext('withoutColumnTails', context);
+  const ocrLine = (...words) => ({
+    text: words.map(([text]) => text).join(' ') + '\n',
+    words: words.map(([text, x0, x1, height = 56]) => ({ text, bbox: { x0, y0: 0, x1, y1: height } })),
+  });
+  const columnData = {
+    blocks: [{ paragraphs: [{ lines: [
+      ocrLine(['Dlenzp', 100, 268], ['store,', 280, 407], ['B', 560, 600]),
+      ocrLine(['The', 50, 167], ['Unlikely', 189, 459], ['Tale', 476, 609], ['of', 632, 699], ['BN', 1101, 1154]),
+      ocrLine(['Exclusive', 940, 1150, 30]),
+      ocrLine(['Chase', 52, 247], ['and', 270, 393], ['Finnegan', 412, 719], ['soo', 922, 1155, 106]),
+      ocrLine(['By', 50, 100], ['Jane', 120, 230], ['Doe', 250, 340]),
+    ] }] }],
+  };
+  const columnText = 'Dlenzp store, B\nThe Unlikely Tale of BN\nExclusive\nChase and Finnegan soo\nBy Jane Doe\n$9.99\n';
+  assert.equal(
+    withoutColumnTails(columnData, columnText),
+    'Dlenzp store, B\n\nThe Unlikely Tale of\nChase and Finnegan\nBy Jane Doe\n$9.99\n',
+    'tails cut, the column line gives its place to the title, a single stray tail stays'
+  );
+  const columnOptions = readOptions(columnText, '', withoutColumnTails(columnData, columnText));
+  assert.equal(columnOptions.names[0].text, 'The Unlikely Tale of Chase and Finnegan');
+  assert.equal(columnOptions.prices[0].value, 9.99);
+  assert.equal(withoutColumnTails({}, columnText), columnText, 'no words, no change');
+  // A names text with other lines than the text is ignored.
+  assert.equal(JSON.stringify(context.test.screenshotOptions(columnText, 'x')), JSON.stringify(context.test.screenshotOptions(columnText)));
+
+  // A box set's title goes on after its colon even when the subtitle repeats its words, and its " / " lines aren't
+  // a breadcrumb once a title has started; a breadcrumb still never starts one.
+  const boxSet = context.test.screenshotOptions(
+    'Books / Science Fiction & Fantasy /\nBestseller\nThe Hobbit and The Lord\nof the Rings Boxed Set:\nThe Hobbit / The\nFellowship of the Ring\nBy J. R. R. Tolkien\n$78.00\n'
+  );
+  assert.equal(boxSet.names[0].text, 'The Hobbit and The Lord of the Rings Boxed Set The Hobbit / The Fellowship of the Ring');
+  assert.ok(!boxSet.names.some(name => name.text.startsWith('Books')));
+  // A title's parenthetical wrapped onto lines of its own continues it; a review count "(0)" doesn't.
+  assert.equal(
+    context.test.screenshotOptions("Chase and Finnegan\n(B&N Exclusive Edition)\n(2026 B&N Children's\nBook of the Year)\n$9.99\n").names[0].text,
+    "Chase and Finnegan Exclusive Edition) 2026 B&N Children's Book of the Year)"
+  );
+  assert.equal(context.test.screenshotOptions('Floral Square Scarf\n(0) Write a \\\\piew\n$39.50\n').names[0].text, 'Floral Square Scarf');
+  // A feature bullet ("+ Each image …") and a wrapped description line ("compartments to organize, …") start no
+  // title; a short lower-case label ("days hours mins secs") still may.
+  const bulleted = context.test.screenshotOptions(
+    'Ceaco Multipack Disney Puzzle for Children\n$10.00\nKey item features\n\n+ Bonus Poster Included With Every Set\n\ncompartments to organize, store, and transport pieces\n'
+  );
+  assert.ok(!bulleted.names.some(name => /Bonus|^compartments/.test(name.text)), JSON.stringify(bulleted.names));
+  assert.ok(isNameLine('days hours mins secs'));
+  // A line after one that leaves its sentence open ("… Stream content from") goes on with it: no title starts.
+  const openSentence = context.test.screenshotOptions('VIZIO Quantum Smart TV\n$187.00\nUniversal Smart Integration: Stream content from\n\nApple Android devices via AirPlay Google Cast\n');
+  assert.ok(!openSentence.names.some(name => name.text.startsWith('Apple Android')), JSON.stringify(openSentence.names));
+  // A title may repeat its words with a comma or "for" between; a bar of names may not.
+  assert.ok(!vm.runInContext('isMenuLine', context)('Sound Bar for TV, 2-in-1 Detachable Sound Bar with'));
+  // A page read with a blank line between its lines: a line left open goes on past the blank one, also in a title
+  // joined across one ("Belkin BoostCharge Slim" / "Magnetic Power Bank 5K with" / "Stand").
+  assert.equal(
+    context.test.screenshotOptions(
+      'Amazon Echo Dot (5th gen), Vibrant sounding speaker,\n\nGreat for bedrooms, dining rooms and offices, Designed for\n\nAlexa+, Charcoal\nVisit the Amazon Echo Store\n4.7 (203,722)\n$39.99\n'
+    ).names[0].text,
+    'Amazon Echo Dot (5th gen), Vibrant sounding speaker Great for bedrooms, dining rooms and offices, Designed for Alexa+, Charcoal'
+  );
+  assert.equal(
+    context.test.screenshotOptions('Only at Apple\n\nBelkin BoostCharge Slim\n\nMagnetic Power Bank 5K with\n\nStand\n\n$49.95\n').names[0].text,
+    'Belkin BoostCharge Slim Magnetic Power Bank 5K with Stand'
+  );
+  // A store's urgent call before a title on its line ("Better Hurry!") is dropped; the title is a name.
+  assert.equal(vm.runInContext('cleanOcrLine', context)("Better Hurry! Women's Petite Max 600 Down Long Maxi"), "Women's Petite Max 600 Down Long Maxi");
+  assert.ok(isNameLine(vm.runInContext('cleanOcrLine', context)("Better Hurry! Women's Petite Max 600 Down Long Maxi")));
+  // A menu bar with dropdown carets as read ("… ~ Computers & Accessories ~~ Services v Support ~") is no title.
+  assert.equal(
+    context.test.screenshotOptions(
+      'Artificial Intelligence IT Infrastructure ~ Computers & Accessories ~~ Services v Support ~\n\nDell Pro 7 EcoLoop Slim Backpack 16 - CP7625S\n4.4 (153)\n'
+    ).names[0].text,
+    'Dell Pro 7 EcoLoop Slim Backpack 16 - CP7625S'
+  );
+  // A was price with what's saved under it, when the price itself wasn't read: the difference is offered first;
+  // a price on the page that equals it isn't offered twice, and a price that was read still leads.
+  assert.equal(context.test.screenshotOptions('Dell Pro 7 Backpack\nEstimated Value $84.99\nSave $5.00\n').prices[0].value, 79.99);
+  assert.equal(
+    context.test.screenshotOptions('Dell Pro 7 Backpack\nEstimated Value $84.99\n$79.99\nSave $5.00\n').prices.filter(price => price.value === 79.99).length,
+    1
+  );
+  // A question is page talk, unless it's a title-case first part with more after it ("Is This a Plum? A Peek-…").
+  assert.ok(isNameLine('Is This a Plum? A Peek-Through Picture Book'));
+  for (const line of ['Need a gift sooner? Send an Amazon Gift Card', 'This isn’t your usual address. Is this right?', 'Does it have a headphone jack?'])
+    assert.ok(!isNameLine(line), line);
+  // A word hyphenated at a line's end goes on past the price alone in the column beside it, and an icon read as a
+  // short line with no letters (". [1] .") doesn't end the title.
+  assert.equal(
+    context.test.screenshotOptions(
+      "Is This a Plum? A Peek-\n$19.99\nThrough Picture Book\n. [1] .\n(2026 B&N Children's Gift\nBook of the Year)\nBy Dan Ojari\n"
+    ).names[0].text,
+    "Is This a Plum? A Peek-Through Picture Book 2026 B&N Children's Gift Book of the Year)"
+  );
+  // A checkout step ("Step 2 of 3") is page furniture.
+  assert.ok(!isNameLine('Customize your accessory Step2of3'));
   // A failed layout read gives no text, and the worker is still set back.
   const layoutSettings = [];
   const failingWorker = {
