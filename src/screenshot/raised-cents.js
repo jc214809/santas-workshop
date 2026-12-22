@@ -2,9 +2,9 @@
 // Store prices with raised cents ("$39⁹⁸"): OCR reads the big dollars and loses or garbles the small cents, so
 // the price's glyphs are measured on the page and each part is read again on its own.
 
-// A price's dollar digits stand at least a text line tall. A line's box includes ascenders and descenders, so
-// ordinary digits stand about 0.7 of it.
-const RAISED_MIN_SCALE = 1;
+// A price's dollar digits stand at least 0.8 of a text line. A line's box includes ascenders and descenders, so
+// ordinary digits stand about 0.7 of it; Amazon's "$39⁹⁹" digits stand 41 px on a page of 44 px lines.
+const RAISED_MIN_SCALE = 0.8;
 // Cents are under this share of the dollar digits' height, and their tops line up with the dollars' tops.
 const RAISED_CENTS_SHARE = 0.68;
 // Words that may be a price with raised cents: "$", "$39", "39°", "$34%", "$1999", a "$" read as a mark ("*649*",
@@ -19,8 +19,9 @@ const TALL_ANCHOR_SCALE = 1.5;
 // Tesseract.js's own settings (its PSM.SINGLE_BLOCK), put back after the digit reads: the worker is shared, and
 // any other mode changes how every later screenshot reads.
 const OCR_DEFAULTS = { tessedit_char_whitelist: '', tessedit_pageseg_mode: '6' };
-// At most this many anchors are measured, tallest first, so a page full of numbers stays quick.
-const RAISED_MAX_ANCHORS = 6;
+// At most this many anchors are measured, tallest first, so a page full of numbers stays quick. A raised price's
+// own word can be short (Lowe's "99" of "$4.⁹⁹" was eighth tallest).
+const RAISED_MAX_ANCHORS = 12;
 
 // The words OCR found, with their line's text, from Tesseract's blocks.
 function ocrWords(data) {
@@ -41,7 +42,8 @@ function raisedPriceBoxes(image, words, lineHeight) {
       word =>
         PRICE_ANCHOR.test(word.text.trim()) &&
         /[$\d]/.test(word.text) &&
-        (/\$|\d{2}/.test(word.line) || word.bbox.y1 - word.bbox.y0 >= lineHeight * TALL_ANCHOR_SCALE)
+        (/\$|\d{2}/.test(word.line) || word.bbox.y1 - word.bbox.y0 >= lineHeight * TALL_ANCHOR_SCALE) &&
+        !sizeOrCount(word)
     )
     .sort((a, b) => b.bbox.y1 - b.bbox.y0 - (a.bbox.y1 - a.bbox.y0))
     .slice(0, RAISED_MAX_ANCHORS);
@@ -52,6 +54,14 @@ function raisedPriceBoxes(image, words, lineHeight) {
       found.push({ ...box, word: word.text, line: word.line });
   }
   return found;
+}
+
+// A number before a fraction is a size, and one before "Ratings" or "sold" a count, not a price: Disney's
+// "Cinderella Plush Doll – 14 1/2\"", whose small raised numerator looks like raised cents, became "$1412.11", and
+// Chewy's "8687 Ratings" beside the stars "$384.86". A rating before its review count ("47 (13)") became "$8.47".
+function sizeOrCount(word) {
+  const text = word.text.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|\\s)${text}\\s+(\\d\\/\\d|\\(\\d[\\d,]*\\)|(ratings?|reviews?|answered|questions?|sold|bought)\\b)`, 'i').test(word.line);
 }
 
 // Looks around one word for a row of tall digits followed by raised cents. Each tall glyph by the word is tried
@@ -96,6 +106,19 @@ function raisedPriceFrom(seed, glyphs) {
         grew = true;
       }
   }
+  // A big "$" stands over the digits, above and below, and can touch the first one (Lowe's bold "$39": "$3" is
+  // one glyph). It's kept with the dollars so that digit isn't lost; the read drops the "$".
+  const row = boundsOf(dollars);
+  const sign = glyphs.find(
+    glyph =>
+      !dollars.includes(glyph) &&
+      glyph.x1 <= row.x0 + 2 &&
+      row.x0 - glyph.x1 <= gap &&
+      glyph.y0 < row.y0 &&
+      glyph.y1 > row.y1 &&
+      glyph.h <= seed.h * 1.6
+  );
+  if (sign) dollars.push(sign);
   const dollarBox = boundsOf(dollars);
   const cents = glyphs
     .filter(
@@ -217,21 +240,30 @@ async function withRaisedCents(worker, page, data, lineHeight) {
   if (!boxes.length) return text;
   let fixed = text;
   try {
-    await worker.setParameters({ tessedit_char_whitelist: '0123456789', tessedit_pageseg_mode: '8' });
     for (const box of boxes) {
-      const dollars = (await worker.recognize(page, { rectangle: box.dollars }))?.data?.text?.trim();
-      const cents = (await worker.recognize(page, { rectangle: box.cents }))?.data?.text?.trim();
-      if (!/^\d{1,4}$/.test(dollars || '') || !/^\d{2}$/.test(cents || '')) continue;
+      const price = await readRaisedParts(worker, page, box);
+      if (!price) continue;
       const line = box.line.replace(/\n$/, '');
       const at = fixed.indexOf(line);
       if (at < 0) continue;
-      const price = `$${Number(dollars)}.${cents}`;
       fixed = fixed.slice(0, at) + line.replace(box.word, price) + fixed.slice(at + line.length);
     }
   } finally {
     await worker.setParameters(OCR_DEFAULTS);
   }
   return fixed;
+}
+
+// Reads a raised price's dollars and cents boxes, each as one word: "$39.98", or null when a part isn't digits.
+// The dollars may hold a big "$": read as a digit it would be a "4" ("$39" → "439"), so "$" is allowed and dropped.
+// Leaves the worker in single-word mode; the caller puts OCR_DEFAULTS back.
+async function readRaisedParts(worker, page, box) {
+  await worker.setParameters({ tessedit_char_whitelist: '$0123456789', tessedit_pageseg_mode: '8' });
+  const dollars = (await worker.recognize(page, { rectangle: box.dollars }))?.data?.text?.trim().replace(/^\$/, '');
+  await worker.setParameters({ tessedit_char_whitelist: '0123456789' });
+  const cents = (await worker.recognize(page, { rectangle: box.cents }))?.data?.text?.trim();
+  if (!/^\d{1,4}$/.test(dollars || '') || !/^\d{2}$/.test(cents || '')) return null;
+  return `$${Number(dollars)}.${cents}`;
 }
 
 // Big prices OCR read nothing for at all (Costco "$59⁹⁹", Dell "$19.99" beside a photo): rows of glyphs at least
@@ -280,7 +312,11 @@ function unreadPriceRows(image, words, lineHeight) {
         }
     }
     if (row.length < 2 || row.length > UNREAD_MAX_GLYPHS) continue;
-    rows.push({ box: boundsOf(row), raised: !!raisedPriceFrom(seed, row) });
+    const raised = raisedPriceFrom(seed, row);
+    rows.push({
+      box: boundsOf(row),
+      raised: raised && { dollars: padded(raised.dollars, image, 4), cents: padded(raised.cents, image, 4) },
+    });
   }
   return rows;
 }
@@ -292,6 +328,21 @@ function pageLevel(image) {
   let level = 0;
   for (let value = 1; value < 256; value++) if (counts[value] > counts[level]) level = value;
   return level;
+}
+
+// One unread row as a price, or null. A row with raised cents is read part by part, as the raised-cents pass does:
+// read as one line, Best Buy's "$948⁹⁹" came out "$9.48". Otherwise the row is one line of "$", digits and points.
+async function readUnreadRow(worker, page, image, box, raised) {
+  if (raised) {
+    const parts = await readRaisedParts(worker, page, raised);
+    if (parts) return parts;
+  }
+  await worker.setParameters({ tessedit_char_whitelist: '$.,0123456789', tessedit_pageseg_mode: '7' });
+  const read = (await worker.recognize(page, { rectangle: padded(box, image, 6) }))?.data?.text?.trim() || '';
+  // Raised cents have no point to read: the last two digits are the cents.
+  const match = (raised && read.match(/^\$(\d{1,4})(\d{2})$/)) || read.match(UNREAD_PRICE);
+  if (!match) return null;
+  return match[2] ? `$${Number(match[1])}.${match[2]}` : `$${Number(match[1])}`;
 }
 
 // Reads the unread rows and puts each price found on its own line, after the line of the nearest word above it
@@ -313,13 +364,9 @@ async function withUnreadPrices(worker, page, data, lineHeight, text) {
   if (!rows.length) return text;
   let fixed = text;
   try {
-    await worker.setParameters({ tessedit_char_whitelist: '$.,0123456789', tessedit_pageseg_mode: '7' });
     for (const { box, raised } of rows) {
-      const read = (await worker.recognize(page, { rectangle: padded(box, image, 6) }))?.data?.text?.trim() || '';
-      // Raised cents have no point to read: the last two digits are the cents.
-      const match = (raised && read.match(/^\$(\d{1,4})(\d{2})$/)) || read.match(UNREAD_PRICE);
-      if (!match) continue;
-      const price = match[2] ? `$${Number(match[1])}.${match[2]}` : `$${Number(match[1])}`;
+      const price = await readUnreadRow(worker, page, image, box, raised);
+      if (!price) continue;
       const height = box.y1 - box.y0;
       const above = words
         .filter(word => word.bbox.y1 <= box.y0 + height / 2 && word.bbox.x1 >= box.x0 - height * 4 && word.bbox.x0 <= box.x1 + height * 4)

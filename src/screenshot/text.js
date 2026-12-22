@@ -104,7 +104,7 @@ const MENU_WORDS = 8;
 // Suppressors Personal Protection Fishing Camping …"), or names several store departments.
 const TITLE_MENU_WORDS = 9;
 const DEPARTMENTS =
-  /^(women|men|kids|baby|home|shoes|beauty|accessories|deals|sale|clearance|gifts|services|brands|pharmacy|grocery|toys|electronics|health|seasonal|bakery|frozen|pantry|beverages|fresh|floral|jewelry|holiday|outlet|support|new|clothing|furniture|outdoor|bedding|arrivals|registry|coupons|savings|membership|locations|travel|optical|photo)$/i;
+  /^(women|men|kids|baby|home|shoes|beauty|accessories|deals|sale|clearance|gifts|services|brands|pharmacy|grocery|toys|electronics|health|seasonal|bakery|frozen|pantry|beverages|fresh|floral|jewelry|holiday|outlet|support|new|clothing|furniture|outdoor|bedding|arrivals|registry|coupons|savings|membership|locations|travel|optical|photo|appliances|bathroom|flooring|kitchen|lighting|tools|paint|plumbing|electrical|hardware|installations|maintenance)$/i;
 const DEPARTMENT_WORDS = 4;
 // A description runs on in lower case: at least this many words, half of them starting lower case.
 const PROSE_WORDS = 9;
@@ -114,18 +114,21 @@ const BADGE = /^(doorbuster|bestseller|exclusive|clearance|sale|new|limited|tren
 const HEADER_LINES = 4;
 
 // Ranked names and prices, and the order total if the page shows one.
-function screenshotOptions(text) {
+function screenshotOptions(text, nameText) {
   const raw = joinSplitDigits(String(text || ''));
   const amountOf = amountReader(raw);
   const rawLines = raw.split(/\r?\n/);
-  const lines = rawLines.map(cleanOcrLine);
+  // Names may come from a copy with a side column's words cut off (withoutColumnTails), line for line the same.
+  const nameRaw = nameText ? joinSplitDigits(String(nameText)).split(/\r?\n/) : rawLines;
+  const nameLines = nameRaw.length === rawLines.length ? nameRaw : rawLines;
+  const lines = nameLines.map(cleanOcrLine);
   const bar = browserBar(rawLines);
   // An order page also lists "Total $x" (with tax and shipping); "Subtotal" doesn't count.
   const total = amountOf(raw.match(new RegExp('(?<!sub)\\btotal\\b[^$\\n]{0,40}' + AMOUNT.source, 'i')));
   const prices = ranked('price', priceOptions(rawLines, amountOf));
   const mainPrice = prices[0]?.line ?? -1;
   return {
-    names: ranked('name', nameOptions(lines, rawLines, bar.end, mainPrice)).slice(0, 3),
+    names: ranked('name', nameOptions(lines, nameLines, bar.end, mainPrice)).slice(0, 3),
     prices: prices.slice(0, 4).map(({ line, ...price }) => price),
     total: validAmount(total) ? total : null,
     site: bar.site,
@@ -210,7 +213,16 @@ function isNameLine(line, continuation = false) {
   )
     return false;
   if (line.length < 30 && OCR_LABELS.test(line)) return false;
-  if (isMenuLine(line) || (!continuation && isProse(line)) || BREADCRUMB.test(line) || SENTENCE.test(line)) return false;
+  // A title's parenthetical wrapped onto its own lines ("(B&N Exclusive Edition)", "(2026 B&N Children's" / "Book of
+  // the Year)"): cleaning drops a line's leading "(", so its ")" looks unmatched and its year and initials unwordy.
+  if (continuation === 'paren') {
+    const letters = (line.match(/\p{L}/gu) || []).length;
+    return !isMenuLine(line) && !PRODUCT_META.test(line) && /\p{L}{3,}/u.test(line) && letters >= line.length * 0.35;
+  }
+  // A box set's titles go on " / " after its first line ("The Hobbit / The" / "Fellowship of the Ring /"); a breadcrumb
+  // never carries a title on.
+  const crumb = continuation ? BREADCRUMB.test(line.replace(/\s\/(\s|$)/g, ' ')) : BREADCRUMB.test(line);
+  if (isMenuLine(line) || (!continuation && isProse(line)) || crumb || SENTENCE.test(line)) return false;
   if (NOT_NAME.some(pattern => pattern.test(line))) return false;
   if (!wordy(line) && !wordy(line.replace(DIMENSIONS, ' ').replace(/\s+/g, ' ').trim())) return false;
   const letters = (line.match(/\p{L}/gu) || []).length;
@@ -409,6 +421,11 @@ function nameOptions(lines, rawLines, skipUntil = -1, mainPrice = -1) {
     if (priceSplit.has(index)) return false;
     const before = (rawLines[index - 1] || '').trim();
     if (/\p{Ll}{3,}[.!]$/u.test(before)) return false;
+    // Inside a parenthesis the line before left open, or opening one of its own.
+    const unclosed = (before.match(/\(/g) || []).length > (before.match(/\)/g) || []).length;
+    // A review count's "(0)" is checked as read: cleaning drops its "(".
+    const raw = (rawLines[index] || '').trim();
+    if (unclosed || /^\W{0,2}\(/.test(raw)) return !PRODUCT_META.test(raw) && nameAt(index, 'paren');
     return nameAt(index, /([,&-]|\bwith|\band)$/.test(before) ? 'open' : true);
   };
   const names = [];
@@ -435,8 +452,10 @@ function nameOptions(lines, rawLines, skipUntil = -1, mainPrice = -1) {
     const speck = index => (rawLines[index] || '').trim().length > 0 && (rawLines[index] || '').trim().length <= 3 &&
       !/[$€£]\s?\d/.test(rawLines[index] || '') &&
       !/\p{L}{2}/u.test(lines[index] || '');
+    // After a colon a subtitle follows, and it may repeat the title's words ("… Boxed Set:" / "The Hobbit / The").
+    const afterColon = index => /:\s*$/.test(rawLines[index - 1] || '');
     for (;;) {
-      if (end + 1 < lines.length && continues(end + 1) && !repeats(end + 1)) end++;
+      if (end + 1 < lines.length && continues(end + 1) && (afterColon(end + 1) || !repeats(end + 1))) end++;
       else if (speck(end + 1) && end + 2 < lines.length && nameAt(end + 2, true) && !repeats(end + 2)) end += 2;
       else break;
     }
@@ -529,7 +548,9 @@ function priceOptions(rawLines, amountOf) {
     let onLine = 0;
     const matches = [...text.matchAll(new RegExp(AMOUNT.source, 'g'))];
     // The address bar's line ("landsend.com/products/… Mm $1 =)") holds icons OCR reads as amounts.
-    const otherProducts = PROMO_LINE.test(text) || matches.length >= CAROUSEL_ROW || URL_LINE.test(text);
+    // A store menu's amounts are icons or offers ("Design & Ideas $99 Maintenance" in Lowe's department bar).
+    const otherProducts =
+      PROMO_LINE.test(text) || matches.length >= CAROUSEL_ROW || URL_LINE.test(text) || isMenuLine(text);
     for (const [index, match] of matches.entries()) {
       const value = amountOf(match);
       const before = text.slice(0, match.index);

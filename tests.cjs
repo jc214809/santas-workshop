@@ -1843,6 +1843,14 @@ async function choicesShown() {
   for (const line of ['Hear overview and reviews 00:56', 'Actual Color: Mussel Gray', 'Most Orders Ship within 24 Hours', '5th gen Visit the Amazon Echo Store', 'Save 20% with Trade-In', 'Low Price Guarantee', 'Pack Size: Single', 'Collect 29 points with IKEA Family', 'IKEA Family price', 'How do you want your item', 'Explore what you can get', 'Black Friday savings thru 11/30', 'Columbus Morse My Items Account', 'Universal Smart Integration: Stream content from Apple/Android devices', '3 Free shipping © Free 90-day returns', 'Freeshipping © Free Holiday returns', 'Hardcover eBook Audiobook Large Print', 'Paperback'])
     assert.ok(!isNameLine(line), line);
   assert.ok(vm.runInContext('isMenuLine', context)('Store Mac iPad iPhone Watch Vision AirPods TV & Home Entertainment Accessories Support'));
+  // A home-improvement store's department bar is a menu, and an amount OCR finds in it (an icon or an offer) ranks
+  // below the product's price (Lowe's "Design & Ideas $99 Maintenance" over "$4.99").
+  const lowesMenu = 'Shop All Installations Deals Design & Ideas $99 Maintenance Appliances Bathroom Flooring Holiday';
+  assert.ok(vm.runInContext('isMenuLine', context)(lowesMenu));
+  assert.equal(
+    context.test.screenshotOptions(`${lowesMenu}\nRTIC Outdoors 30-fl oz Stainless Steel Insulated Tumbler - White\n$4.99\nYou save $10.99\n`).prices[0].value,
+    4.99
+  );
   for (const line of ['Soft toy, shark, 39 ¼ "', 'Soft toy, shark, 39 % "', 'Side table, black-brown, 21 5/8x215/8 "'])
     assert.ok(isNameLine(line), line);
   for (const [text, name, price] of storePages) {
@@ -2140,8 +2148,33 @@ async function choicesShown() {
   for (const text of ['$474.00', '*649*', '"79%', '4°%°', '$QQoo', '34999', '39-00'])
     assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text, line: `${text} O\n` }], 30).length, 1, text);
   assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '*1', line: '*1 1 4 payments starting at\n' }], 30).length, 1);
-  assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '*1', line: '*1 1 4 payments starting at\n' }], 40).length, 0);
+  assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '*1', line: '*1 1 4 payments starting at\n' }], 65).length, 0);
+  // Dollars a bit shorter than a text line still count (Amazon's "$39⁹⁹" digits stand 41 px on 44 px lines).
+  assert.equal(raisedPriceBoxes(priceImage, [anchorWord], 55).length, 1, 'dollars at 0.9 of a line');
+  // A raised price's own word can be short among many taller number words (Lowe's "99" was eighth tallest).
+  const tallDecoys = Array.from({ length: 8 }, (_, i) => ({
+    text: '$1',
+    bbox: { x0: 150, y0: 90 + i, x1: 160, y1: 119 },
+    line: '$1 off\n',
+  }));
+  const shortAnchor = { ...anchorWord, text: '98', bbox: { x0: 94, y0: 30, x1: 117, y1: 52 }, line: '98 off\n' };
+  assert.equal(raisedPriceBoxes(priceImage, [...tallDecoys, shortAnchor], 30).length, 1, 'ninth tallest anchor');
+  // A big "$" standing over the digits, above and below, is kept with the dollars, even touching the first digit
+  // (Lowe's bold "$39⁹⁸": "$3" is one glyph, taller than the "9"); the dollars read drops it.
+  const signWord = { ...anchorWord, bbox: { x0: 64, y0: 28, x1: 125, y1: 82 } };
+  const signed = raisedPriceBoxes(glyphImage([[14, 22, 48, 64], [66, 30, 30, 50], [100, 30, 10, 22], [113, 30, 10, 22]]), [signWord], 30);
+  assert.equal(signed.length, 1);
+  assert.ok(signed[0].dollars.left <= 14, 'the "$3" glyph is in the dollars box');
+  // A taller glyph that doesn't stand below the digits (a capital letter before them) isn't a "$".
+  const lettered = raisedPriceBoxes(glyphImage([[14, 5, 22, 75], [40, 30, 22, 50], [66, 30, 22, 50], [94, 30, 10, 22], [107, 30, 10, 22]]), [anchorWord], 30);
+  assert.ok(lettered[0].dollars.left > 30, 'the letter is left out');
   assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: 'Size' }], 30).length, 0);
+  // A number before a fraction is a size whose small numerator looks like raised cents ("Doll – 14 1/2\"").
+  assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '14', line: 'Cinderella Plush Doll — 14 1/2"\n' }], 30).length, 0);
+  assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '$14', line: '$14 1 week\n' }], 30).length, 1, 'no fraction');
+  // A count before "Ratings" (Chewy's "8687 Ratings" beside the stars) isn't a price either.
+  assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '8687', line: '4.6 8687 Ratings 38 Answered Questions\n' }], 30).length, 0);
+  assert.equal(raisedPriceBoxes(priceImage, [{ ...anchorWord, text: '47', line: 'Yk Kk kh 47 (13) SKU: 2004901\n' }], 30).length, 0, 'a rating');
   // A small top-aligned glyph right after the cents is the next word ("$104⁹⁴/bundle"), not a third cents digit.
   const slashed = raisedPriceBoxes(glyphImage([...dollarGlyphs, [94, 30, 10, 22], [107, 30, 10, 22], [120, 30, 6, 20]]), [anchorWord], 30);
   assert.equal(slashed.length, 1);
@@ -2166,7 +2199,11 @@ async function choicesShown() {
   const withRaisedCents = vm.runInContext('withRaisedCents', context);
   assert.equal(await withRaisedCents(raisedWorker, pricePage, ocrData, 30), 'Limit 2 per order\n$39.98 0\n');
   assert.equal(reads.length, 2);
-  assert.equal(settings[0].tessedit_char_whitelist, '0123456789');
+  assert.equal(settings[0].tessedit_char_whitelist, '$0123456789', 'dollars: a big "$" may be in the box');
+  assert.equal(settings[1].tessedit_char_whitelist, '0123456789', 'cents: digits only');
+  // The dollars' "$" is dropped; read as a digit it would have been "439".
+  raisedWorker.recognize = async (page, { rectangle }) => ({ data: { text: rectangle.left < 90 ? '$39\n' : '98\n' } });
+  assert.equal(await withRaisedCents(raisedWorker, pricePage, ocrData, 30), 'Limit 2 per order\n$39.98 0\n');
   // Tesseract.js's defaults: all characters, one block (PSM 6). Another mode changes every later read.
   assert.equal(
     JSON.stringify(settings.at(-1)),
@@ -2192,7 +2229,7 @@ async function choicesShown() {
   const unreadImage = glyphImage([[40, 30, 20, 50], [64, 30, 22, 50], [90, 30, 22, 50], [116, 30, 10, 22], [129, 30, 10, 22]]);
   const unreadRows = unreadPriceRows(unreadImage, [titleWord], 30);
   assert.equal(unreadRows.length, 1);
-  assert.equal(unreadRows[0].raised, true);
+  assert.ok(unreadRows[0].raised.dollars && unreadRows[0].raised.cents, 'raised rows keep their parts');
   assert.equal(unreadPriceRows(unreadImage, [titleWord], 40).length, 0, 'not tall enough');
   const readWord = { text: '$5999', confidence: 90, bbox: { x0: 38, y0: 28, x1: 140, y1: 82 }, line: '$5999\n' };
   assert.equal(unreadPriceRows(unreadImage, [readWord], 30).length, 0, 'OCR read it');
@@ -2206,6 +2243,11 @@ async function choicesShown() {
   unreadWorker.recognize = async () => ({ data: { text: '5999' } });
   assert.equal(await withUnreadPrices(unreadWorker, unreadPage, unreadData, 30, 'Dell Mouse\n'), 'Dell Mouse\n', 'no "$", no price');
   assert.equal(await withUnreadPrices({}, unreadPage, unreadData, 30, 'Dell Mouse\n'), 'Dell Mouse\n');
+  // A raised row is read part by part: read as one line, Best Buy's "$948⁹⁹" came out "$9.48".
+  unreadWorker.recognize = async (page, { rectangle }) => ({
+    data: { text: rectangle.width > 100 ? '$9.48\n' : rectangle.left < 110 ? '$948\n' : '99\n' },
+  });
+  assert.equal(await withUnreadPrices(unreadWorker, unreadPage, unreadData, 30, 'Dell Mouse\n'), 'Dell Mouse\n$948.99\n');
   // A price OCR read as a low-confidence word the raised-cents pass measures isn't read a second time.
   unreadWorker.recognize = async () => ({ data: { text: '$17.40' } });
   const lowWord = { ...readWord, confidence: 20 };
@@ -2345,6 +2387,49 @@ async function choicesShown() {
   const pieceLayout = 'Beats Solo 4 — On-Ear Wireless\n\n\nHeadphones — Slate Blue\n$129.99\n';
   assert.equal(readOptions(wholeBlock, pieceLayout).names[0].text, 'Beats Solo 4 — On-Ear Wireless Headphones — Slate Blue');
   assert.notEqual(context.test.screenshotOptions(blockText).names[0]?.text, merged.names[0].text, 'the layout read changes the name');
+
+  // A side column beside a phone page's title (Barnes & Noble: format and price on the right) puts a word at the end
+  // of each title line after a wide gap. Names come from the text without those tails; prices still from all of it.
+  const withoutColumnTails = vm.runInContext('withoutColumnTails', context);
+  const ocrLine = (...words) => ({
+    text: words.map(([text]) => text).join(' ') + '\n',
+    words: words.map(([text, x0, x1, height = 56]) => ({ text, bbox: { x0, y0: 0, x1, y1: height } })),
+  });
+  const columnData = {
+    blocks: [{ paragraphs: [{ lines: [
+      ocrLine(['Dlenzp', 100, 268], ['store,', 280, 407], ['B', 560, 600]),
+      ocrLine(['The', 50, 167], ['Unlikely', 189, 459], ['Tale', 476, 609], ['of', 632, 699], ['BN', 1101, 1154]),
+      ocrLine(['Exclusive', 940, 1150, 30]),
+      ocrLine(['Chase', 52, 247], ['and', 270, 393], ['Finnegan', 412, 719], ['soo', 922, 1155, 106]),
+      ocrLine(['By', 50, 100], ['Jane', 120, 230], ['Doe', 250, 340]),
+    ] }] }],
+  };
+  const columnText = 'Dlenzp store, B\nThe Unlikely Tale of BN\nExclusive\nChase and Finnegan soo\nBy Jane Doe\n$9.99\n';
+  assert.equal(
+    withoutColumnTails(columnData, columnText),
+    'Dlenzp store, B\n\nThe Unlikely Tale of\nChase and Finnegan\nBy Jane Doe\n$9.99\n',
+    'tails cut, the column line gives its place to the title, a single stray tail stays'
+  );
+  const columnOptions = readOptions(columnText, '', withoutColumnTails(columnData, columnText));
+  assert.equal(columnOptions.names[0].text, 'The Unlikely Tale of Chase and Finnegan');
+  assert.equal(columnOptions.prices[0].value, 9.99);
+  assert.equal(withoutColumnTails({}, columnText), columnText, 'no words, no change');
+  // A names text with other lines than the text is ignored.
+  assert.equal(JSON.stringify(context.test.screenshotOptions(columnText, 'x')), JSON.stringify(context.test.screenshotOptions(columnText)));
+
+  // A box set's title goes on after its colon even when the subtitle repeats its words, and its " / " lines aren't
+  // a breadcrumb once a title has started; a breadcrumb still never starts one.
+  const boxSet = context.test.screenshotOptions(
+    'Books / Science Fiction & Fantasy /\nBestseller\nThe Hobbit and The Lord\nof the Rings Boxed Set:\nThe Hobbit / The\nFellowship of the Ring\nBy J. R. R. Tolkien\n$78.00\n'
+  );
+  assert.equal(boxSet.names[0].text, 'The Hobbit and The Lord of the Rings Boxed Set The Hobbit / The Fellowship of the Ring');
+  assert.ok(!boxSet.names.some(name => name.text.startsWith('Books')));
+  // A title's parenthetical wrapped onto lines of its own continues it; a review count "(0)" doesn't.
+  assert.equal(
+    context.test.screenshotOptions("Chase and Finnegan\n(B&N Exclusive Edition)\n(2026 B&N Children's\nBook of the Year)\n$9.99\n").names[0].text,
+    "Chase and Finnegan Exclusive Edition) 2026 B&N Children's Book of the Year)"
+  );
+  assert.equal(context.test.screenshotOptions('Floral Square Scarf\n(0) Write a \\\\piew\n$39.50\n').names[0].text, 'Floral Square Scarf');
   // A failed layout read gives no text, and the worker is still set back.
   const layoutSettings = [];
   const failingWorker = {
