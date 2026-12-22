@@ -23,7 +23,7 @@ const NOT_NAME = [
   /^[\p{Lu}][\p{L} ]{2,30}:\s+\S+(\s+\p{Ll}+){2}/u,
   // A checkout step ("Customize your accessory Step 2 of 3").
   /\bstep\s?\d+\s?of\s?\d+\b/i,
-  // A store line ("Pickup at Hilliard/Rome Rd", "Delivery to 43230").
+  // A store line ("Pickup at Main St/Oak Rd", "Delivery to 12345").
   /^(pickup|pick up|delivery|delivering|ship(ping)?)\s(at|to|from)\b/i,
   // A nutrition strip ("Sugar Sodium SatFat Protein").
   /\b(sugar|sodium|protein|calories)\b.*\b(sodium|protein|sat ?fat|calories)\b/i,
